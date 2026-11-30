@@ -38,7 +38,8 @@ if (!File.prototype.arrayBuffer) {
 }
 
 async function makePdf(n) {
-  const doc = await PDFDocument.create();
+  // No creation/modification dates: the same pages give the same bytes (and size) every time.
+  const doc = await PDFDocument.create({ updateMetadata: false });
   for (let i = 0; i < n; i += 1) doc.addPage([300 + i * 100, 500]);
   return doc.save();
 }

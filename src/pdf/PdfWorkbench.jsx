@@ -31,8 +31,10 @@ import { SignDialog } from './SignDialog.jsx';
 import { Ribbon } from './Ribbon.jsx';
 import { StatusBar } from './StatusBar.jsx';
 import { BookmarksPanel, SearchPanel } from './SidePanels.jsx';
+import { CommentsPanel } from './CommentsPanel.jsx';
+import { withCreated } from './comments.js';
 import {
-  BookmarkIcon, CloseIcon, DeleteIcon, DownloadIcon, ExtractIcon, OpenIcon, PagesIcon, PdfFileIcon, AddIcon, PrintIcon, RedoIcon, RotateLeftIcon,
+  BookmarkIcon, CloseIcon, CommentsIcon, DeleteIcon, DownloadIcon, ExtractIcon, OpenIcon, PagesIcon, PdfFileIcon, AddIcon, PrintIcon, RedoIcon, RotateLeftIcon,
   RotateRightIcon, SearchIcon, UndoIcon,
 } from './icons.jsx';
 import './pdf.css';
@@ -43,6 +45,7 @@ const PANELS = [
   { value: 'pages', label: 'Pages', icon: PagesIcon },
   { value: 'search', label: 'Search', icon: SearchIcon },
   { value: 'bookmarks', label: 'Bookmarks', icon: BookmarkIcon },
+  { value: 'comments', label: 'Comments', icon: CommentsIcon },
 ];
 // Phones get the side panel as a drawer over the page, closed until asked for.
 const narrow = () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 640px)').matches;
@@ -89,7 +92,8 @@ export function PdfWorkbench({
   const [panel, setPanel] = useState(() => (narrow() ? null : 'pages'));
   // Story 2: markup, forms and signing (Read view only).
   const [tool, setTool] = useState('select');
-  const [opts, setOpts] = useState({ hlColor: '#ffd60a', inkColor: '#0b2a6b', textColor: '#0b2a6b', textSize: 12, stamp: 'PAID' });
+  const [opts, setOpts] = useState({ hlColor: '#ffd60a', inkColor: '#0b2a6b', textColor: '#0b2a6b', textSize: 12, stamp: 'PAID',
+    shapeColor: '#c4161c', shapeWidth: 2, shapeFill: null, shapeFillOpacity: 1 });
   const [markSel, setMarkSel] = useState(null);
   const [placing, setPlacing] = useState(null); // { src, w, h, kind } waiting for a click
   const [signKind, setSignKind] = useState(null); // 'signature' | 'initials' while the dialog is open
@@ -657,13 +661,13 @@ export function PdfWorkbench({
     setPages(next);
   };
   const editFor = (key) => ({
-    add: (mark) => apply((ps) => addMark(ps, key, mark), true),
+    add: (mark) => apply((ps) => addMark(ps, key, withCreated(mark)), true),
     begin: () => record(latest.current),
     patch: (id, p) => apply((ps) => updateMark(ps, key, id, p), false),
     remove: (id) => apply((ps) => removeMark(ps, key, id), true),
     removeMany: (ids) => apply((ps) => removeMarks(ps, key, ids), true),
     // Box Delete: my marks inside go and the deletion is added, as one undo step.
-    replaceMany: (ids, mark) => apply((ps) => addMark(removeMarks(ps, key, ids), key, mark), true),
+    replaceMany: (ids, mark) => apply((ps) => addMark(removeMarks(ps, key, ids), key, withCreated(mark)), true),
     discard: (id) => apply((ps) => removeMark(ps, key, id), false),
     // A new mark left empty: take it away together with the undo step that added it.
     cancelAdd: (id) => { setHistory((h) => h.slice(0, -1)); setFuture(clearedFuture.current); apply((ps) => removeMark(ps, key, id), false); },
@@ -806,7 +810,7 @@ export function PdfWorkbench({
         const existing = (page.marks || []).find((m) => m.type === 'edit' && m.lineId === c.line.id);
         next = existing
           ? updateMark(next, page.key, existing.id, { text: c.text })
-          : addMark(next, page.key, editMark(c.line, c.text, { ...(colors.get(`${page.key}:${c.line.id}`) || {}), view: views.get(page.key) }));
+          : addMark(next, page.key, withCreated(editMark(c.line, c.text, { ...(colors.get(`${page.key}:${c.line.id}`) || {}), view: views.get(page.key) })));
       }
       return next;
     }, true);
@@ -1000,6 +1004,58 @@ export function PdfWorkbench({
     anchor.current = i;
   };
 
+  /* Comments panel (PH-229): a click goes to the mark's page, picks the mark with the Select tool, scrolls it into
+     the middle of the view once its page's layer has drawn it, and puts focus on that layer (so ⌫ and the arrows
+     act on it). */
+  const reveal = useRef(null);
+  const pickMark = (i, id) => {
+    const key = pages[i]?.key;
+    if (!key) return;
+    goTo(i, { read: true });
+    setTool('select');
+    setPlacing(null);
+    setActiveKey(key);
+    setMarkSel(id);
+    reveal.current = { id, tries: 0 };
+    if (narrow()) setPanel(null);
+    setRevealTick((n) => n + 1);
+  };
+  const [revealTick, setRevealTick] = useState(0);
+  useEffect(() => {
+    let timer;
+    const look = () => {
+      const r = reveal.current;
+      if (!r) return;
+      const el = root.current?.querySelector(`[data-mk-mark="${String(r.id).replace(/["\\]/g, '')}"]`);
+      if (el) {
+        reveal.current = null;
+        quietUntil.current = Date.now() + 150;
+        el.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+        el.closest('.mk-pdf-layer')?.focus({ preventScroll: true });
+        return;
+      }
+      r.tries += 1;
+      if (r.tries < 40) timer = setTimeout(look, 50); else reveal.current = null;
+    };
+    timer = setTimeout(look, 0);
+    return () => clearTimeout(timer);
+  }, [revealTick]);
+  const deleteFromList = (id) => {
+    removeMarkById(id);
+    if (markSel === id) setMarkSel(null);
+  };
+  // The picked mark, for the tool strip's shape options.
+  const selectedMark = markSel ? pages.find((p) => p.key === focusKey)?.marks?.find((m) => m.id === markSel)
+    || pages.flatMap((p) => p.marks || []).find((m) => m.id === markSel) : null;
+  /** Change the picked shape's stroke, width or fill (one undo step each). */
+  const styleMark = (patch) => {
+    const page = latest.current.find((p) => (p.marks || []).some((m) => m.id === markSel));
+    if (!page) return;
+    const e = editFor(page.key);
+    e.begin();
+    e.patch(markSel, patch);
+  };
+
   /** A jump from the side panel; on a phone the drawer closes so the page shows. */
   const jumpFromPanel = (i) => { goTo(i, { read: true }); if (narrow()) closePanel(); };
   // In the Pages grid the Pages panel isn't shown (the grid is the pages), so its icon goes back to Read view.
@@ -1181,7 +1237,8 @@ export function PdfWorkbench({
       </div>
       <Ribbon a={ribbon} />
       <MarkTools tool={tool} view={view} opts={opts} setOpts={setOpts}
-        selected={markSel} onDeleteMark={() => { removeMarkById(markSel); setMarkSel(null); }}
+        selected={markSel} selectedMark={view === 'read' ? selectedMark : null} onStyle={styleMark}
+        onDeleteMark={() => { removeMarkById(markSel); setMarkSel(null); }}
         placing={placing} onCancelPlace={() => setPlacing(null)}
         hasForm={formFields > 0} lockForms={lockForms} setLockForms={setLockForms}
         lineCount={lineCounts[focusKey] ?? null} onFind={() => setFindOpen(true)} canRead={!!ocr}
@@ -1229,6 +1286,11 @@ export function PdfWorkbench({
               <div className="mk-pdf-panel-body">
                 <SearchPanel q={searchQ} setQ={setSearchQ} pages={pages} getLines={getLines} onJump={jumpFromPanel}
                   unread={ocr ? unread.length : 0} onReadScans={ocr && !busy ? () => readPages(unread) : null} />
+              </div>
+            )}
+            {panel === 'comments' && (
+              <div className="mk-pdf-panel-body">
+                <CommentsPanel pages={pages} selected={markSel} onPick={pickMark} onDelete={deleteFromList} />
               </div>
             )}
             {panel === 'bookmarks' && (

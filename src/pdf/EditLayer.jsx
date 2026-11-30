@@ -8,16 +8,22 @@ import {
 } from './marks.js';
 import { EditedLine, TextLines, lineBox } from './TextLines.jsx';
 import {
-  MARKUP_STYLES, boxContents, charAt, charsOf, hitText, markupMark, ordered, selRects, selSegments, selText, textOffsets, wordAt,
+  boxContents, charAt, charsOf, hitText, markupMark, ordered, selRects, selSegments, selText, textOffsets, wordAt,
 } from './select.js';
 import { imageAt } from './pageObjects.js';
 import { isRemoval, removalMark } from './redact.js';
+import { markName } from './comments.js';
+import {
+  CALLOUT_PAD, CALLOUT_WIDTH, DEFAULT_SIZE, HANDLES, LINE_HEIGHT, SHAPE_TOOLS, arrowHead, calloutAnchor, calloutHeight,
+  calloutLines, handlePoint, lineBounds, resizeRect, snap45, squareFrom,
+} from './shapes.js';
 
 const RESIZABLE = new Set(['hl', 'image', 'stamp']);
 const KEEP_RATIO = new Set(['image', 'stamp']);
-const NAMES = { hl: 'Highlight', ink: 'Drawing', text: 'Text', stamp: 'Stamp', note: 'Note', image: 'Signature', edit: 'Edited line', markup: 'Markup' };
-const markName = (m) => (m.type === 'markup' ? MARKUP_STYLES[m.style]?.label || 'Markup'
-  : m.type === 'remove' ? (m.mode === 'redact' ? 'Redaction' : 'Deletion') : NAMES[m.type]);
+const isLine = (m) => m?.type === 'shape' && (m.shape === 'line' || m.shape === 'arrow');
+const isBoxShape = (m) => m?.type === 'shape' && !isLine(m);
+const isCallout = (m) => m?.type === 'shape' && m.shape === 'callout';
+const r2 = (n) => Math.round(n * 100) / 100;
 const POPUP_GAP = 8;
 
 /** Width and height in points of typed text at `size` (Helvetica metrics, as the PDF writer uses). */
@@ -178,6 +184,7 @@ export function EditLayer({
     }
     if (tool === 'select') { selectDown(e, p); return; }
     e.preventDefault();
+    if (SHAPE_TOOLS.has(tool)) { shapeDown(e, p, rot); return; }
     if (tool === 'hl') {
       setDraft({ type: 'hl', a: p, b: p });
       track(e, (q) => setDraft({ type: 'hl', a: p, b: q }), (q) => {
@@ -215,6 +222,47 @@ export function EditLayer({
       onNote(mark, true);
     }
   };
+
+  /* Shape tools (PH-229): drag to draw (Shift: square, circle, 45° lines); a click makes a default-size shape.
+     A callout's drag goes from the point it calls out to where its box goes. The new shape is picked with the
+     Select tool on, so it can be moved and resized straight away; a callout opens for typing. */
+  function shapeDown(e, p, rot) {
+    const shape = tool;
+    const ends = (q, ev) => {
+      if (!ev?.shiftKey || shape === 'callout') return q;
+      return shape === 'line' || shape === 'arrow' ? snap45(p, q) : squareFrom(p, q);
+    };
+    setDraft({ type: 'shape', shape, a: p, b: p });
+    track(e, (q, ev) => setDraft({ type: 'shape', shape, a: p, b: ends(q, ev) }), (q, ev) => {
+      setDraft(null);
+      if (ev?.type === 'pointercancel') return;
+      const b = ends(q, ev);
+      const moved = Math.hypot(b[0] - p[0], b[1] - p[1]) >= 4;
+      const s = vp.scale;
+      const style = { color: opts.shapeColor, width: opts.shapeWidth, fill: opts.shapeFill || null, fillOpacity: opts.shapeFillOpacity ?? 1 };
+      let mark = { id: newMarkId(), type: 'shape', shape, ...style, rot };
+      if (shape === 'line' || shape === 'arrow') {
+        const end = moved ? b : [p[0] + DEFAULT_SIZE.w * s, p[1]];
+        const pts = [vp.toPdf(p).map(r2), vp.toPdf(end).map(r2)];
+        mark = { ...mark, pts, box: lineBounds(pts, style.width, shape === 'arrow') };
+      } else if (shape === 'callout') {
+        const size = opts.textSize;
+        const at = moved ? b : [p[0] + 40 * s, p[1] - 50 * s];
+        const up = { w: CALLOUT_WIDTH, h: calloutHeight('', size, CALLOUT_WIDTH) };
+        const left = at[0] < p[0] ? at[0] - up.w * s : at[0];
+        mark = { ...mark, text: '', size, tip: vp.toPdf(p).map(r2), box: boxAt(left, at[1] - (up.h * s) / 2, up) };
+      } else {
+        const r = moved
+          ? { left: Math.min(p[0], b[0]), top: Math.min(p[1], b[1]), width: Math.abs(b[0] - p[0]), height: Math.abs(b[1] - p[1]) }
+          : { left: p[0], top: p[1], width: DEFAULT_SIZE.w * s, height: (shape === 'oval' ? DEFAULT_SIZE.w : DEFAULT_SIZE.h) * s };
+        mark = { ...mark, box: boxOf(r) };
+      }
+      edit.add(mark);
+      onTool?.('select');
+      onSelect(mark.id);
+      if (shape === 'callout') setEditing({ id: mark.id, isNew: true });
+    });
+  }
 
   /* Select tool: a press on the page's words selects text (drag by letter, double-click a word,
      triple-click a line, Shift-click extends); elsewhere a click picks the image under it and a
@@ -342,6 +390,50 @@ export function EditLayer({
     });
   };
 
+  /** A callout's box can't get shorter than its text needs (`r` a view rect; a sideways callout grows in width). */
+  const fitCallout = (m, r) => {
+    const sideways = turn(m) % 180 !== 0;
+    const upW = (sideways ? r.height : r.width) / vp.scale;
+    const need = calloutHeight(m.text, m.size || 12, upW) * vp.scale;
+    return sideways ? { ...r, width: Math.max(r.width, need) } : { ...r, height: Math.max(r.height, need) };
+  };
+
+  /** Drag one of a shape's 8 box handles (Shift on a corner keeps its proportions). */
+  const onShapeResize = (e, m, h) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const start = pt(e);
+    const r0 = rectOf(m.box);
+    let begun = false;
+    track(e, (q, ev) => {
+      if (!begun) { edit.begin(); begun = true; }
+      let r = resizeRect(r0, h, q[0] - start[0], q[1] - start[1], { keepRatio: !!ev?.shiftKey, min: 6 });
+      if (isCallout(m)) r = fitCallout(m, r);
+      edit.patch(m.id, { box: boxOf(r) });
+    });
+  };
+
+  /** Drag a line's end (0 or 1; Shift snaps to 45°) or a callout's tip ('tip'). */
+  const onPointDrag = (e, m, which) => {
+    e.stopPropagation();
+    e.preventDefault();
+    let begun = false;
+    track(e, (q, ev) => {
+      if (!begun) { edit.begin(); begun = true; }
+      if (which === 'tip') { edit.patch(m.id, { tip: vp.toPdf(q).map(r2) }); return; }
+      const other = vp.toView(m.pts[1 - which]);
+      const at = vp.toPdf(ev?.shiftKey ? snap45(other, q) : q).map(r2);
+      const pts = which === 0 ? [at, m.pts[1]] : [m.pts[0], at];
+      edit.patch(m.id, { pts, box: lineBounds(pts, m.width ?? 2, m.shape === 'arrow') });
+    });
+  };
+
+  /** Type into a callout: the text wraps at the box's width and the box grows to fit it (its top-left stays). */
+  const withCalloutText = (m, text) => {
+    const r = rectOf(m.box);
+    return { ...m, text, box: boxOf(fitCallout({ ...m, text }, r)) };
+  };
+
   const onKeyDown = (e) => {
     if (e.target.tagName === 'TEXTAREA' || e.target.closest?.('[data-mk-field]')) return;
     const mod = e.metaKey || e.ctrlKey;
@@ -363,7 +455,7 @@ export function EditLayer({
     const m = marks.find((x) => x.id === selected);
     if (!m) return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); edit.remove(m.id); onSelect(null); return; }
-    if (e.key === 'Enter' && (m.type === 'text' || m.type === 'note')) { e.preventDefault(); if (m.type === 'text') { edit.begin(); setEditing({ id: m.id, isNew: false }); } else onNote(m, false); return; }
+    if (e.key === 'Enter' && (m.type === 'text' || m.type === 'note' || isCallout(m))) { e.preventDefault(); if (m.type === 'note') onNote(m, false); else { edit.begin(); setEditing({ id: m.id, isNew: false }); } return; }
     if (m.type === 'edit' || isRemoval(m)) return;
     const step = e.shiftKey ? 10 : 1;
     const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
@@ -382,7 +474,8 @@ export function EditLayer({
     if (!open) return; // already closed (blur and a click can both get here)
     const m = marks.find((x) => x.id === open.id);
     setEditing(null);
-    if (m && !m.text.trim()) { if (open.isNew) edit.cancelAdd(m.id); else edit.discard(m.id); }
+    // A callout keeps its box and leader with no words.
+    if (m && m.type === 'text' && !m.text.trim()) { if (open.isNew) edit.cancelAdd(m.id); else edit.discard(m.id); }
   }
 
   /** Save the open line: a new edit, a change to an edit, or back to the original. */
@@ -534,6 +627,47 @@ export function EditLayer({
     }
   }
 
+  /** A shape as SVG in view pixels; `hit` gives the wide invisible stroke that makes thin lines easy to pick. */
+  function shapeSvg(m, hit = false) {
+    const sw = (m.width ?? 2) * vp.scale;
+    const paint = hit
+      ? { stroke: 'transparent', strokeWidth: Math.max(14, sw + 10), fill: 'none', className: 'mk-pdf-ink-hit' }
+      : { stroke: m.color, strokeWidth: sw, fill: 'none' };
+    const fill = !hit && m.fill ? { fill: m.fill, fillOpacity: m.fillOpacity ?? 1 } : null;
+    const hitFill = hit && m.fill ? { fill: 'transparent' } : null;
+    const seg = (a, b, k) => {
+      const [x1, y1] = vp.toView(a);
+      const [x2, y2] = vp.toView(b);
+      return <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} {...paint} strokeLinecap="round" />;
+    };
+    if (m.shape === 'line') return seg(m.pts[0], m.pts[1]);
+    if (m.shape === 'arrow') {
+      const { end, head } = arrowHead(m.pts[0], m.pts[1], m.width ?? 2);
+      if (hit) return seg(m.pts[0], m.pts[1]);
+      return (
+        <>
+          {seg(m.pts[0], end, 'shaft')}
+          <polygon points={head.map((q) => vp.toView(q).join(',')).join(' ')} fill={m.color} stroke="none" />
+        </>
+      );
+    }
+    const r = rectOf(m.box);
+    if (m.shape === 'oval') return <ellipse cx={r.left + r.width / 2} cy={r.top + r.height / 2} rx={r.width / 2} ry={r.height / 2} {...paint} {...fill} {...hitFill} />;
+    const box = <rect x={r.left} y={r.top} width={r.width} height={r.height} {...paint} {...fill} {...hitFill} />;
+    if (m.shape !== 'callout') return box;
+    const from = m.tip && calloutAnchor(m.box, m.tip);
+    return <>{from && seg(from, m.tip, 'leader')}{box}</>;
+  }
+  /** The shape being drawn, as a mark in PDF points (so the preview matches what is made). */
+  function draftShape(d) {
+    const style = { color: opts.shapeColor, width: opts.shapeWidth, fill: opts.shapeFill || null, fillOpacity: opts.shapeFillOpacity ?? 1 };
+    if (d.shape === 'line' || d.shape === 'arrow' || d.shape === 'callout') {
+      return { ...style, shape: d.shape === 'callout' ? 'line' : d.shape, pts: [vp.toPdf(d.a), vp.toPdf(d.b)] };
+    }
+    const box = boxOf({ left: Math.min(d.a[0], d.b[0]), top: Math.min(d.a[1], d.b[1]), width: Math.abs(d.b[0] - d.a[0]), height: Math.abs(d.b[1] - d.a[1]) });
+    return { ...style, shape: d.shape, box };
+  }
+
   const fieldValue = (f) => (values?.[f.name] !== undefined ? values[f.name] : f.initial);
 
   return (
@@ -585,6 +719,13 @@ export function EditLayer({
             </g>
           );
         })}
+        {marks.filter((m) => m.type === 'shape').map((m) => (
+          <g key={m.id} data-mk-mark={m.id} className={cx('mk-pdf-shape', m.fill && !isLine(m) && 'mk-pdf-shape-fill')} onPointerDown={(e) => onMarkDown(e, m)}>
+            {shapeSvg(m, true)}
+            {shapeSvg(m)}
+          </g>
+        ))}
+        {draft?.type === 'shape' && shapeSvg(draftShape(draft))}
         {draft?.type === 'ink' && (
           <path d={draft.pts.map((q, i) => `${i ? 'L' : 'M'}${q.join(' ')}`).join(' ')} stroke={opts.inkColor} strokeWidth={2 * vp.scale} fill="none" strokeLinecap="round" strokeLinejoin="round" />
         )}
@@ -608,14 +749,14 @@ export function EditLayer({
         }} />
       )}
 
-      {marks.filter((m) => m.type !== 'ink').map((m) => {
+      {marks.filter((m) => m.type !== 'ink' && (m.type !== 'shape' || isCallout(m))).map((m) => {
         const r = rectOf(m.box);
         const up = uprightSize(m.box, m.rot || 0);
         const w = up.w * vp.scale;
         const h = up.h * vp.scale;
         const inner = { left: (r.width - w) / 2, top: (r.height - h) / 2, width: w, height: h, transform: `rotate(${turn(m)}deg)` };
         const isEditing = editing?.id === m.id;
-        const bad = m.type === 'text' ? unsupportedChars(m.text) : '';
+        const bad = m.type === 'text' || isCallout(m) ? unsupportedChars(m.text) : '';
         return (
           <div key={m.id} data-mk-mark={m.id} role="button" tabIndex={tool === 'select' || (tool === 'edittext' && m.type === 'edit') ? 0 : -1}
             onKeyDown={(e) => { if (tool === 'edittext' && m.type === 'edit' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); openEdit(m); } }}
@@ -624,7 +765,7 @@ export function EditLayer({
             style={{ left: r.left, top: r.top, width: r.width, height: r.height, ...(m.type === 'hl' ? { background: m.color } : null), ...(m.type === 'edit' && lineOpen?.line.id === m.lineId ? { visibility: 'hidden' } : null) }}
             onPointerDown={(e) => onMarkDown(e, m)}
             onFocus={() => { if (tool === 'select') { setPick(null); onSelect(m.id); } }}
-            onDoubleClick={() => { if (m.type === 'text') { edit.begin(); setEditing({ id: m.id, isNew: false }); } if (m.type === 'note') onNote(m, false); }}>
+            onDoubleClick={() => { if (m.type === 'text' || isCallout(m)) { edit.begin(); setEditing({ id: m.id, isNew: false }); } if (m.type === 'note') onNote(m, false); }}>
             {m.type === 'markup' && (m.rects || []).map((q, k) => {
               const v = rectOf(q);
               return <span key={k} className="mk-pdf-markup-bar" style={{ left: v.left - r.left, top: v.top - r.top, width: v.width, height: Math.max(v.height, 1), background: m.color }} />;
@@ -648,6 +789,17 @@ export function EditLayer({
                 {m.type === 'image' && <img src={m.src} alt="" draggable={false} />}
                 {m.type === 'note' && <span className="mk-pdf-note" title={m.text}>!</span>}
                 {m.type === 'edit' && <EditedLine m={m} scale={vp.scale} />}
+                {isCallout(m) && (isEditing
+                  ? <textarea autoFocus aria-label="Callout text" className="mk-pdf-text-edit mk-pdf-callout-edit" value={m.text}
+                      style={{ fontSize: m.size * vp.scale, lineHeight: `${m.size * LINE_HEIGHT * vp.scale}px`, color: m.color, padding: CALLOUT_PAD * vp.scale }}
+                      onChange={(e) => edit.patch(m.id, (old) => withCalloutText(old, e.target.value))}
+                      onKeyDown={(e) => { if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) e.currentTarget.blur(); }}
+                      onBlur={finishEditing} />
+                  : (
+                    <span className="mk-pdf-callout-text" style={{ fontSize: m.size * vp.scale, lineHeight: `${m.size * LINE_HEIGHT * vp.scale}px`, color: m.color, padding: CALLOUT_PAD * vp.scale }}>
+                      {calloutLines(m.text, m.size || 12, up.w).map((ln, k) => <span key={k}>{ln || '\u00a0'}</span>)}
+                    </span>
+                  ))}
               </div>
             )}
             {isEditing && bad && <span className="mk-pdf-warn" role="status">PDF text can’t show {bad}; it becomes ?</span>}
@@ -668,7 +820,22 @@ export function EditLayer({
         }} />
       )}
 
-      {sel && selRect && (
+      {sel && selRect && tool === 'select' && isBoxShape(sel) && HANDLES.map((h) => {
+        const [x, y] = handlePoint(rectOf(sel.box), h);
+        return <span key={h} className={`mk-pdf-handle mk-pdf-handle-pt mk-pdf-handle-${h}`} role="presentation" style={{ left: x, top: y }}
+          onPointerDown={(e) => onShapeResize(e, sel, h)} />;
+      })}
+      {sel && tool === 'select' && isLine(sel) && sel.pts.map((q, k) => {
+        const [x, y] = vp.toView(q);
+        return <span key={k} className="mk-pdf-handle mk-pdf-handle-pt mk-pdf-handle-end" role="presentation" style={{ left: x, top: y }}
+          onPointerDown={(e) => onPointDrag(e, sel, k)} />;
+      })}
+      {sel && tool === 'select' && isCallout(sel) && sel.tip && (() => {
+        const [x, y] = vp.toView(sel.tip);
+        return <span className="mk-pdf-handle mk-pdf-handle-pt mk-pdf-handle-tip" role="presentation" style={{ left: x, top: y }}
+          onPointerDown={(e) => onPointDrag(e, sel, 'tip')} />;
+      })()}
+      {sel && selRect && !isLine(sel) && (
         <div className="mk-pdf-selbox" style={{ left: selRect.left - 3, top: selRect.top - 3, width: selRect.width + 6, height: selRect.height + 6 }}>
           {RESIZABLE.has(sel.type) && tool === 'select' && (
             <span className="mk-pdf-handle" role="presentation" onPointerDown={(e) => onResizeDown(e, sel)} />

@@ -9,7 +9,9 @@
                             text and signatures stay upright as the person saw them
    Types: hl {color} · ink {points [[x,y]…], color, width} · text {text, size, color}
           stamp {label, date} · note {text} · image {src (PNG data URL), kind}
-          markup {style hl|ul|st, color, text, rects} (Select tool, PH-225; see select.js). */
+          markup {style hl|ul|st, color, text, rects} (Select tool, PH-225; see select.js)
+          shape {shape rect|oval|line|arrow|callout, color, width, fill, fillOpacity, pts?, tip?, text?, size?} (PH-229, shapes.js)
+   Marks made since PH-229 carry `created` (ms since 1970) for the Comments panel; older ones have none. */
 
 let nextMark = 1;
 export const newMarkId = () => `m${nextMark++}`;
@@ -83,12 +85,14 @@ export function inkBox(points, width = 2) {
   return { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, w: Math.max(...xs) - Math.min(...xs) + width, h: Math.max(...ys) - Math.min(...ys) + width };
 }
 
-/** Move a mark by (dx, dy) PDF points; ink points and markup bars move with it. */
+/** Move a mark by (dx, dy) PDF points; ink points, markup bars, a line's ends and a callout's tip move with it. */
 export function shiftMark(mark, dx, dy) {
   const box = { ...mark.box, x: mark.box.x + dx, y: mark.box.y + dy };
   const out = { ...mark, box };
   if (mark.points) out.points = mark.points.map(([x, y]) => [x + dx, y + dy]);
   if (mark.rects) out.rects = mark.rects.map((r) => ({ ...r, x: r.x + dx, y: r.y + dy }));
+  if (mark.pts) out.pts = mark.pts.map(([x, y]) => [x + dx, y + dy]);
+  if (mark.tip) out.tip = [mark.tip[0] + dx, mark.tip[1] + dy];
   return out;
 }
 

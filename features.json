@@ -868,6 +868,18 @@
       "spec": null,
       "mockup": "https://claude.ai/artifact/84KQLdkXLrEAYZvEZf8gb2",
       "fromRequest": null
+    },
+    {
+      "id": "BLK-073",
+      "name": "PdfWorkbench: shapes and Comments panel",
+      "area": "PDF",
+      "status": "live",
+      "since": "2026-11-30",
+      "description": "Edit tab → Shapes: Rectangle, Oval, Line, Arrow and Callout (box + leader + text) with stroke colour, stroke width, fill none/colour and opacity (also for a picked shape); Shift for square, circle and 45° lines. Picked with 8 resize handles (boxes), end handles (lines, arrows) or box + tip (callout); move, arrow-key nudge, Delete, Undo/Redo; kept in the browser; drawn into downloads and prints as vector paths. New marks carry a created date. Comments panel (4th left-rail icon): every mark by page with type icon, words and date, filter by type, click scrolls to and picks it, Delete from the list. For Project Hub PH-229.",
+      "branch": "ph-229-pdf-shapes",
+      "spec": null,
+      "mockup": "https://claude.ai/artifact/84KQLdkXLrEAYZvEZf8gb2",
+      "fromRequest": null
     }
   ]
 }

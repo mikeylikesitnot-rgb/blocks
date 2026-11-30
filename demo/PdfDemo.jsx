@@ -6,7 +6,8 @@ import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
    the words are gone from the file, not just covered (PH-226). Work is kept in this browser (PH-227): reload and the
    document comes back; Close shows Recent files. The demo keeps its own database (storageKey "demo"). Read view scrolls
    through every page; ⌘+wheel or a pinch zooms at the cursor, the zoom menu has Fit page; Redo (⇧⌘Z) and Print (⌘P) are
-   in the top bar (PH-228). */
+   in the top bar (PH-228). Edit tab → Shapes draws rectangles, ovals, lines, arrows and callouts; the Comments
+   icon in the left rail lists every mark by page (PH-229). */
 export function PdfDemo() {
   return (
     <div style={{ height: 'min(86vh, 980px)' }}>

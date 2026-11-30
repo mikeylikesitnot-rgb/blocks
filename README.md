@@ -397,6 +397,16 @@ pages, built like the download, printed from a hidden iframe of a blob URL (a ne
 `'page'`. On phones the page area has its own height (70dvh) so the pages scroll inside it. Apps that test the
 workbench: pages other than the current one are drawn only when the view has a size (jsdom draws the current page).
 
+**v0.68.0 Shapes and Comments panel (Project Hub PH-229).** No prop changes. Edit tab → Shapes: Rectangle, Oval, Line,
+Arrow and Callout (box + leader + text), with stroke colour, stroke width, fill none/colour and fill opacity in the
+options strip (also for a picked shape); Shift draws squares, circles and 45° lines. After drawing, the Select tool is
+on with the shape picked: 8 handles for boxes, end handles for lines and arrows, the box and the tip for a callout;
+arrows nudge, ⌫ deletes, Undo/Redo. New mark type `shape` (`{ shape, color, width, fill, fillOpacity, box, rot, pts?,
+tip?, text?, size? }`, see `src/pdf/shapes.js`), drawn into downloads and prints as vector paths (not written as
+annotations). New marks carry `created` (ms). The left rail has a 4th panel, Comments: every mark by page with a type
+icon, its words and date (older marks have none), a type filter, click to scroll to and pick it, Delete from the list.
+Tool values `rect`, `oval`, `line`, `arrow`, `callout` are new; kept view state may now name them.
+
 ## Work on the kit
 
 ```bash

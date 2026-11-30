@@ -47,3 +47,9 @@ export const FitWidthIcon = make(<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4" />
 export const RedoIcon = make(<><path d="m15 14 5-5-5-5" /><path d="M20 9H10a6 6 0 0 0 0 12h3" /></>);
 export const PrintIcon = make(<><path d="M7 9V3h10v6" /><rect x="3" y="9" width="18" height="8" rx="1" /><path d="M7 14h10v7H7z" /></>);
 export const FitPageIcon = make(<><rect x="6" y="3" width="12" height="18" rx="1" /><path d="M9 8h6M9 12h6M9 16h4" /></>);
+export const RectIcon = make(<rect x="4" y="6" width="16" height="12" rx="1" />);
+export const OvalIcon = make(<ellipse cx="12" cy="12" rx="8.5" ry="6.5" />);
+export const LineIcon = make(<path d="M5 19 19 5" />);
+export const ArrowIcon = make(<><path d="M5 19 18 6" /><path d="M10 6h8v8" /></>);
+export const CalloutIcon = make(<><rect x="9" y="4" width="12" height="9" rx="1" /><path d="M9 11 3 20M12 7.5h6M12 10h4" /></>);
+export const CommentsIcon = make(<><path d="M3 5h12v9H8l-4 3v-3H3z" /><path d="M15 9h6v8h-1v3l-3-3h-6v-3" /></>);

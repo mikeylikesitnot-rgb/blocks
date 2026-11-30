@@ -1,6 +1,9 @@
 import { Button } from '../Button.jsx';
 import { Select } from '../Inputs.jsx';
 import { MARK_COLORS, STAMPS, TEXT_SIZES } from './marks.js';
+import { FILL_OPACITIES, SHAPE_TOOLS, STROKE_WIDTHS } from './shapes.js';
+
+const FILL_COLORS = [...MARK_COLORS, { value: '#ffffff', label: 'White' }];
 
 export const TOOLS = [
   { value: 'select', label: 'Select', hint: 'Drag across words to select them (double-click a word, triple-click a line, Shift-click to extend); click an image or a mark to pick it, drag a mark to move it (arrow keys for highlights, underlines and strikes); drag on empty space for a box. Esc clears. Blue boxes are form fields.' },
@@ -11,12 +14,22 @@ export const TOOLS = [
   { value: 'note', label: 'Note', hint: 'Click to pin a note. Other PDF apps show it as a comment.' },
   { value: 'stamp', label: 'Stamp', hint: 'Pick a stamp, then click to place it with today’s date.' },
   { value: 'date', label: 'Date', hint: 'Click to put today’s date.' },
+  { value: 'rect', label: 'Rectangle', hint: 'Drag to draw (Shift for a square), or click for one. Then drag its handles to resize.' },
+  { value: 'oval', label: 'Oval', hint: 'Drag to draw (Shift for a circle), or click for one. Then drag its handles to resize.' },
+  { value: 'line', label: 'Line', hint: 'Drag from one end to the other (Shift snaps to 45°).' },
+  { value: 'arrow', label: 'Arrow', hint: 'Drag from the tail to the point (Shift snaps to 45°).' },
+  { value: 'callout', label: 'Callout', hint: 'Drag from what you are pointing at to where the box goes, then type. ⌘Enter or Esc finishes.' },
 ];
 
-function Swatches({ value, onChange, label }) {
+function Swatches({ value, onChange, label, colors = MARK_COLORS, none }) {
   return (
     <div className="mk-pdf-swatches" role="radiogroup" aria-label={label}>
-      {MARK_COLORS.map((c) => (
+      {none && (
+        <label className="mk-pdf-swatch mk-pdf-swatch-none" title={none}>
+          <input type="radio" name={`mk-pdf-${label}`} checked={!value} onChange={() => onChange(null)} aria-label={none} />
+        </label>
+      )}
+      {colors.map((c) => (
         <label key={c.value} className="mk-pdf-swatch" title={c.label} style={{ '--mk-pdf-swatch': c.value }}>
           <input type="radio" name={`mk-pdf-${label}`} checked={value === c.value} onChange={() => onChange(c.value)} aria-label={c.label} />
         </label>
@@ -25,10 +38,38 @@ function Swatches({ value, onChange, label }) {
   );
 }
 
+/** Stroke colour, stroke width, fill (none or a colour) and its opacity, for a shape tool or the picked shape. */
+function ShapeOptions({ style, onChange, callout, textSize, onTextSize }) {
+  return (
+    <>
+      <span className="mk-pdf-optlabel">Stroke</span>
+      <Swatches label="Stroke colour" value={style.color} onChange={(v) => onChange({ color: v })} />
+      <Select aria-label="Stroke width" className="mk-pdf-size-pick" value={style.width} onChange={(e) => onChange({ width: Number(e.target.value) })}>
+        {STROKE_WIDTHS.map((w) => <option key={w} value={w}>{w} pt</option>)}
+      </Select>
+      <span className="mk-pdf-optlabel">Fill</span>
+      <Swatches label="Fill colour" colors={FILL_COLORS} none="No fill" value={style.fill} onChange={(v) => onChange({ fill: v })} />
+      {style.fill && (
+        <Select aria-label="Fill opacity" className="mk-pdf-size-pick" value={style.fillOpacity ?? 1} onChange={(e) => onChange({ fillOpacity: Number(e.target.value) })}>
+          {FILL_OPACITIES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </Select>
+      )}
+      {callout && onTextSize && (
+        <Select aria-label="Text size" className="mk-pdf-size-pick" value={textSize} onChange={(e) => onTextSize(Number(e.target.value))}>
+          {TEXT_SIZES.map((s) => <option key={s} value={s}>{s} pt</option>)}
+        </Select>
+      )}
+    </>
+  );
+}
+
 /* The thin strip under the ribbon: the active tool's name, hint and options (colours, size, stamp),
    the placing prompt for a signature, Delete mark, and Lock form. The tools themselves are in the Ribbon. */
-export function MarkTools({ tool, view = 'read', opts, setOpts, selected, onDeleteMark, placing, onCancelPlace, hasForm, lockForms, setLockForms, lineCount, onFind, canRead, turnedRead }) {
-  const active = TOOLS.find((t) => t.value === tool) || TOOLS[0];
+export function MarkTools({ tool, view = 'read', opts, setOpts, selected, selectedMark, onStyle, onDeleteMark, placing, onCancelPlace, hasForm, lockForms, setLockForms, lineCount, onFind, canRead, turnedRead }) {
+  const picked = tool === 'select' && selectedMark?.type === 'shape' ? TOOLS.find((t) => t.value === selectedMark.shape) : null;
+  const active = picked
+    ? { label: picked.label, hint: `Drag to move; drag the handles to resize${selectedMark.shape === 'callout' ? ' or move the point' : ''}. Arrow keys nudge (Shift: 10). ${selectedMark.shape === 'callout' ? 'Double-click or Enter to type. ' : ''}Changes here apply to this shape.` }
+    : TOOLS.find((t) => t.value === tool) || TOOLS[0];
   const set = (k) => (v) => setOpts((o) => ({ ...o, [k]: v }));
   if (view !== 'read') {
     return (
@@ -61,6 +102,20 @@ export function MarkTools({ tool, view = 'read', opts, setOpts, selected, onDele
                   {TEXT_SIZES.map((s) => <option key={s} value={s}>{s} pt</option>)}
                 </Select>
               </>
+            )}
+            {SHAPE_TOOLS.has(tool) && (
+              <ShapeOptions callout={tool === 'callout'} textSize={opts.textSize} onTextSize={set('textSize')}
+                style={{ color: opts.shapeColor, width: opts.shapeWidth, fill: opts.shapeFill, fillOpacity: opts.shapeFillOpacity }}
+                onChange={(p) => setOpts((o) => ({
+                  ...o,
+                  ...('color' in p ? { shapeColor: p.color } : null),
+                  ...('width' in p ? { shapeWidth: p.width } : null),
+                  ...('fill' in p ? { shapeFill: p.fill } : null),
+                  ...('fillOpacity' in p ? { shapeFillOpacity: p.fillOpacity } : null),
+                }))} />
+            )}
+            {tool === 'select' && selectedMark?.type === 'shape' && onStyle && (
+              <ShapeOptions style={selectedMark} onChange={onStyle} />
             )}
             {tool === 'stamp' && (
               <Select aria-label="Stamp" className="mk-pdf-size-pick" value={opts.stamp} onChange={(e) => set('stamp')(e.target.value)}>

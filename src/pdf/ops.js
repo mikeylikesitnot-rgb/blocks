@@ -12,6 +12,7 @@ import { baseName, pagesFor } from './model.js';
 import { anchorFor, fitSize, hexToRgb, standardFontName, unsupportedChars, uprightSize } from './marks.js';
 import { dropUnreachable, pruneResources, removeFromPage } from './content.js';
 import { cutWords, removalRects } from './redact.js';
+import { CALLOUT_PAD, LINE_HEIGHT, arrowHead, calloutAnchor, calloutLines } from './shapes.js';
 
 /**
  * Load each source once per build; pdf-lib documents are not reused across builds.
@@ -315,6 +316,9 @@ export async function drawMark(ctx, page, mark) {
       page.drawText(text, { x: mark.base[0], y: mark.base[1], size: fitted, font: f, color: color(mark.color) });
       return;
     }
+    case 'shape':
+      await drawShape(ctx, page, mark);
+      return;
     case 'note': {
       const c = ctx.out.context;
       const annot = c.obj({
@@ -325,6 +329,56 @@ export async function drawMark(ctx, page, mark) {
         C: hexToRgb('#ffd60a'),
       });
       page.node.addAnnot(c.register(annot));
+      return;
+    }
+    default:
+  }
+}
+
+/**
+ * A shape (PH-229) drawn into the page as vector paths, like highlights and ink: what you see is what prints, in
+ * every viewer. They are not also written as annotations: a viewer would draw both (see docs/decisions/pdf.md).
+ */
+async function drawShape(ctx, page, mark) {
+  const { box } = mark;
+  const stroke = { borderColor: color(mark.color || '#c4161c'), borderWidth: mark.width ?? 2 };
+  const fill = mark.fill ? { color: color(mark.fill), opacity: mark.fillOpacity ?? 1 } : {};
+  const w = mark.width ?? 2;
+  const line = (a, b) => page.drawLine({ start: { x: a[0], y: a[1] }, end: { x: b[0], y: b[1] }, thickness: w, color: stroke.borderColor, lineCap: LineCapStyle.Round });
+  switch (mark.shape) {
+    case 'rect':
+      page.drawRectangle({ x: box.x, y: box.y, width: box.w, height: box.h, ...stroke, ...fill });
+      return;
+    case 'oval':
+      page.drawEllipse({ x: box.x + box.w / 2, y: box.y + box.h / 2, xScale: box.w / 2, yScale: box.h / 2, ...stroke, ...fill });
+      return;
+    case 'line':
+      if (mark.pts?.length === 2) line(mark.pts[0], mark.pts[1]);
+      return;
+    case 'arrow': {
+      if (mark.pts?.length !== 2) return;
+      const [a, b] = mark.pts;
+      const { end, head } = arrowHead(a, b, w);
+      line(a, end);
+      page.drawSvgPath(`M${head.map(([x, y]) => `${x} ${-y}`).join(' L')} Z`, { x: 0, y: 0, color: stroke.borderColor });
+      return;
+    }
+    case 'callout': {
+      const rot = mark.rot || 0;
+      const from = mark.tip && calloutAnchor(box, mark.tip);
+      if (from) line(from, mark.tip);
+      page.drawRectangle({ x: box.x, y: box.y, width: box.w, height: box.h, ...stroke, ...fill });
+      const text = safeText(mark.text || '');
+      if (!text.trim()) return;
+      const f = await font(ctx, StandardFonts.Helvetica);
+      const size = mark.size || 12;
+      const up = uprightSize(box, rot);
+      const anchor = anchorFor(box, rot);
+      calloutLines(text, size, up.w, (s) => f.widthOfTextAtSize(s, size)).forEach((ln, i) => {
+        if (!ln) return;
+        const at = place(anchor, rot, CALLOUT_PAD, up.h - CALLOUT_PAD - size * LINE_HEIGHT * i - size * 0.93);
+        page.drawText(ln, { x: at.x, y: at.y, size, font: f, color: stroke.borderColor, rotate: degrees(rot) });
+      });
       return;
     }
     default:

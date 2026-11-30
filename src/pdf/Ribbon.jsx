@@ -5,7 +5,8 @@ import { cx } from '../cx.js';
 import {
   CompressIcon, CursorIcon, DateIcon, DeleteIcon, DrawIcon, EditIcon, ExcelIcon, ExtractIcon, FindIcon, GridIcon,
   HighlightIcon, ImageIcon, InitialsIcon, LeftIcon, NoteIcon, PagesIcon, RightIcon, RotateLeftIcon, RotateRightIcon,
-  ScanIcon, SignIcon, SplitIcon, StampIcon, TextFileIcon, TypeIcon, WordIcon, AddIcon, PrintIcon,
+  ScanIcon, SignIcon, SplitIcon, StampIcon, TextFileIcon, TypeIcon, WordIcon, AddIcon, PrintIcon, RectIcon, OvalIcon, LineIcon,
+  ArrowIcon, CalloutIcon,
 } from './icons.jsx';
 
 export const RIBBON_TABS = [
@@ -97,6 +98,13 @@ export function Ribbon({ a }) {
           {mode('ink', DrawIcon, 'Draw')}
           {mode('note', NoteIcon, 'Note')}
           {mode('stamp', StampIcon, 'Stamp')}
+        </Group>
+        <Group name="Shapes">
+          {mode('rect', RectIcon, 'Rectangle')}
+          {mode('oval', OvalIcon, 'Oval')}
+          {mode('line', LineIcon, 'Line')}
+          {mode('arrow', ArrowIcon, 'Arrow')}
+          {mode('callout', CalloutIcon, 'Callout')}
         </Group>
         <Group name="Scans">{readScans}</Group>
       </>

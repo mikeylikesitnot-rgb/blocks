@@ -242,3 +242,34 @@ textarea.mk-pdf-field { resize: none; padding-top: 2px; }
 @media (max-width: 640px) {
   .mk-pdf-recent .mk-btn { min-height: 44px; min-width: 44px; }
 }
+
+/* PH-229: shapes and the Comments panel. */
+.mk-pdf-optlabel { font-size: var(--mk-text-xs); color: var(--mk-muted); }
+.mk-pdf-swatch-none { --mk-pdf-swatch: var(--mk-surface); background: linear-gradient(135deg, transparent 45%, var(--mk-tint-danger-fg) 45% 55%, transparent 55%), var(--mk-surface); }
+.mk-pdf-layer .mk-pdf-ink g.mk-pdf-shape-fill { pointer-events: visiblePainted; }
+.mk-pdf-layer-draw .mk-pdf-ink g.mk-pdf-shape-fill, .mk-pdf-layer-place .mk-pdf-ink g.mk-pdf-shape-fill, .mk-pdf-layer-edit .mk-pdf-ink g.mk-pdf-shape-fill { pointer-events: none; }
+.mk-pdf-mark-shape .mk-pdf-mark-in { align-items: stretch; }
+.mk-pdf-callout-text { flex: 1; display: flex; flex-direction: column; box-sizing: border-box; font-family: Helvetica, Arial, sans-serif; white-space: pre; overflow: hidden; }
+.mk-pdf-callout-edit { box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; background: rgb(255 255 255 / .6); }
+.mk-pdf-handle.mk-pdf-handle-pt { right: auto; bottom: auto; transform: translate(-50%, -50%); z-index: 2; }
+.mk-pdf-handle-pt::before { content: ''; position: absolute; inset: -6px; }
+.mk-pdf-handle-n, .mk-pdf-handle-s { cursor: ns-resize; }
+.mk-pdf-handle-e, .mk-pdf-handle-w { cursor: ew-resize; }
+.mk-pdf-handle-ne, .mk-pdf-handle-sw { cursor: nesw-resize; }
+.mk-pdf-handle-end, .mk-pdf-handle-tip { cursor: crosshair; border-radius: 50%; }
+.mk-pdf-handle-tip { background: var(--mk-focus); }
+@media (pointer: coarse) { .mk-pdf-handle-pt::before { inset: -16px; } }
+.mk-pdf-comments { display: flex; flex-direction: column; gap: var(--mk-space-3); }
+.mk-pdf-comments-page { margin: 0 0 var(--mk-space-1); font-size: var(--mk-text-xs); font-weight: var(--mk-weight-label); color: var(--mk-muted); text-transform: uppercase; letter-spacing: .04em; }
+.mk-pdf-comment { display: flex; align-items: flex-start; gap: 2px; border-radius: var(--mk-radius); }
+.mk-pdf-comment-on { background: var(--mk-tint-info-bg); }
+.mk-pdf-comment .mk-pdf-comment-main { flex: 1; min-width: 0; justify-content: flex-start; align-items: flex-start; gap: var(--mk-space-2); padding-block: 6px; }
+.mk-pdf-comment-icon { flex: none; font-size: 16px; margin-top: 1px; color: var(--mk-muted); }
+.mk-pdf-comment-body { display: flex; flex-direction: column; min-width: 0; text-align: left; }
+.mk-pdf-comment-body b { font-weight: var(--mk-weight-label); }
+.mk-pdf-comment-text { font-weight: 400; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mk-pdf-comment-date { font-weight: 400; font-size: var(--mk-text-xs); color: var(--mk-muted); }
+.mk-pdf-comment-del { flex: none; margin-top: 4px; }
+@media (max-width: 640px) {
+  .mk-pdf-comment .mk-btn, .mk-pdf-comments-filter { min-height: 44px; min-width: 44px; }
+}
