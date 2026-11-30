@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '../Button.jsx';
 import { Select } from '../Inputs.jsx';
 import { cx } from '../cx.js';
@@ -21,6 +21,8 @@ export function CommentsPanel({ pages, selected, onPick, onDelete }) {
   const [kind, setKind] = useState('all');
   const counts = kindCounts(pages);
   const shown = counts[kind] ? kind : 'all';
+  // The last mark of the filtered type went: back to All (so a later mark of that type doesn't bring the filter back).
+  useEffect(() => { if (kind !== 'all' && !counts[kind]) setKind('all'); }, [kind, counts[kind]]);
   const groups = commentGroups(pages, shown);
   if (!counts.all) return <p className="mk-pdf-panel-empty">No comments or marks yet. Notes, highlights, shapes, signatures and other marks show here.</p>;
   return (
@@ -39,7 +41,7 @@ export function CommentsPanel({ pages, selected, onPick, onDelete }) {
               const del = row.removal ? `Undo ${row.mode === 'redact' ? 'redaction' : 'deletion'}` : `Delete ${row.name.toLowerCase()}`;
               return (
                 <li key={row.id} className={cx('mk-pdf-comment', selected === row.id && 'mk-pdf-comment-on')}>
-                  <Button variant="ghost" size="sm" className="mk-pdf-hit mk-pdf-comment-main" aria-current={selected === row.id || undefined}
+                  <Button variant="ghost" size="sm" className="mk-pdf-hit mk-pdf-comment-main" aria-pressed={selected === row.id}
                     onClick={() => onPick(g.pageIndex, row.id)}>
                     <Icon className="mk-pdf-comment-icon" />
                     <span className="mk-pdf-comment-body">

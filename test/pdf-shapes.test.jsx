@@ -116,6 +116,9 @@ describe('PH-229 shapes', () => {
     drag(layer, px(100, 500), px(300, 500));
     await waitFor(() => expect(document.querySelectorAll('.mk-pdf-handle-end')).toHaveLength(2));
     expect(document.querySelector('[data-mk-mark] polygon')).toBeTruthy();
+    // Lines and arrows have no fill; each shape has its own SVG and can be reached by keyboard.
+    expect(screen.queryByRole('radiogroup', { name: 'Fill colour' })).toBeNull();
+    expect(document.querySelector('g[role="button"][aria-label="Arrow"]').getAttribute('tabindex')).toBe('0');
     tool('Callout');
     drag(layer, px(100, 300), px(250, 350));
     const box = await screen.findByRole('textbox', { name: 'Callout text' });
@@ -123,6 +126,14 @@ describe('PH-229 shapes', () => {
     fireEvent.blur(box);
     expect(await screen.findByText(/2 marks/)).toBeTruthy();
     expect(document.querySelector('.mk-pdf-handle-tip')).toBeTruthy();
+    // Opening the callout again and closing it unchanged leaves no empty Undo step.
+    const callout = screen.getByRole('button', { name: 'Callout: Sign here' });
+    fireEvent.doubleClick(callout);
+    fireEvent.blur(await screen.findByRole('textbox', { name: 'Callout text' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText(/1 mark\b/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
+    expect(await screen.findByText(/2 marks/)).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: 'Download' })[0]);
     await waitFor(() => expect(saved).toHaveLength(1));
     const content = await ops(saved[0].bytes);

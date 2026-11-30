@@ -253,7 +253,7 @@ export function EditLayer({
         mark = { ...mark, text: '', size, tip: vp.toPdf(p).map(r2), box: boxAt(left, at[1] - (up.h * s) / 2, up) };
       } else {
         const r = moved
-          ? { left: Math.min(p[0], b[0]), top: Math.min(p[1], b[1]), width: Math.abs(b[0] - p[0]), height: Math.abs(b[1] - p[1]) }
+          ? { left: Math.min(p[0], b[0]), top: Math.min(p[1], b[1]), width: Math.max(4 * s, Math.abs(b[0] - p[0])), height: Math.max(4 * s, Math.abs(b[1] - p[1])) }
           : { left: p[0], top: p[1], width: DEFAULT_SIZE.w * s, height: (shape === 'oval' ? DEFAULT_SIZE.w : DEFAULT_SIZE.h) * s };
         mark = { ...mark, box: boxOf(r) };
       }
@@ -455,7 +455,7 @@ export function EditLayer({
     const m = marks.find((x) => x.id === selected);
     if (!m) return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); edit.remove(m.id); onSelect(null); return; }
-    if (e.key === 'Enter' && (m.type === 'text' || m.type === 'note' || isCallout(m))) { e.preventDefault(); if (m.type === 'note') onNote(m, false); else { edit.begin(); setEditing({ id: m.id, isNew: false }); } return; }
+    if (e.key === 'Enter' && (m.type === 'text' || m.type === 'note' || isCallout(m))) { e.preventDefault(); if (m.type === 'note') onNote(m, false); else { edit.begin(); setEditing({ id: m.id, isNew: false, orig: m.text }); } return; }
     if (m.type === 'edit' || isRemoval(m)) return;
     const step = e.shiftKey ? 10 : 1;
     const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
@@ -474,6 +474,8 @@ export function EditLayer({
     if (!open) return; // already closed (blur and a click can both get here)
     const m = marks.find((x) => x.id === open.id);
     setEditing(null);
+    // Opened and closed without a change: no empty Undo step.
+    if (m && !open.isNew && m.text === open.orig && m.text.trim()) { edit.forget?.(); return; }
     // A callout keeps its box and leader with no words.
     if (m && m.type === 'text' && !m.text.trim()) { if (open.isNew) edit.cancelAdd(m.id); else edit.discard(m.id); }
   }
@@ -719,12 +721,6 @@ export function EditLayer({
             </g>
           );
         })}
-        {marks.filter((m) => m.type === 'shape').map((m) => (
-          <g key={m.id} data-mk-mark={m.id} className={cx('mk-pdf-shape', m.fill && !isLine(m) && 'mk-pdf-shape-fill')} onPointerDown={(e) => onMarkDown(e, m)}>
-            {shapeSvg(m, true)}
-            {shapeSvg(m)}
-          </g>
-        ))}
         {draft?.type === 'shape' && shapeSvg(draftShape(draft))}
         {draft?.type === 'ink' && (
           <path d={draft.pts.map((q, i) => `${i ? 'L' : 'M'}${q.join(' ')}`).join(' ')} stroke={opts.inkColor} strokeWidth={2 * vp.scale} fill="none" strokeLinecap="round" strokeLinejoin="round" />
@@ -749,7 +745,21 @@ export function EditLayer({
         }} />
       )}
 
-      {marks.filter((m) => m.type !== 'ink' && (m.type !== 'shape' || isCallout(m))).map((m) => {
+      {marks.filter((m) => m.type !== 'ink').map((m) => {
+        // Shapes get their own SVG in the marks' order, so what is on top on screen is on top in the download.
+        const shapeLayer = m.type === 'shape' && (
+          <svg key={`${m.id}-svg`} className="mk-pdf-ink mk-pdf-shape-svg" width={vp.width} height={vp.height} aria-hidden={isCallout(m) || undefined}>
+            <g data-mk-mark={m.id} className={cx('mk-pdf-shape', m.fill && !isLine(m) && 'mk-pdf-shape-fill')} onPointerDown={(e) => onMarkDown(e, m)}
+              {...(isCallout(m) ? null : {
+                role: 'button', tabIndex: tool === 'select' ? 0 : -1, 'aria-label': markName(m), 'aria-pressed': selected === m.id,
+                onFocus: () => { if (tool === 'select') { setPick(null); onSelect(m.id); } },
+              })}>
+              {shapeSvg(m, true)}
+              {shapeSvg(m)}
+            </g>
+          </svg>
+        );
+        if (m.type === 'shape' && !isCallout(m)) return shapeLayer;
         const r = rectOf(m.box);
         const up = uprightSize(m.box, m.rot || 0);
         const w = up.w * vp.scale;
@@ -757,7 +767,7 @@ export function EditLayer({
         const inner = { left: (r.width - w) / 2, top: (r.height - h) / 2, width: w, height: h, transform: `rotate(${turn(m)}deg)` };
         const isEditing = editing?.id === m.id;
         const bad = m.type === 'text' || isCallout(m) ? unsupportedChars(m.text) : '';
-        return (
+        return [shapeLayer, (
           <div key={m.id} data-mk-mark={m.id} role="button" tabIndex={tool === 'select' || (tool === 'edittext' && m.type === 'edit') ? 0 : -1}
             onKeyDown={(e) => { if (tool === 'edittext' && m.type === 'edit' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); openEdit(m); } }}
             aria-label={`${markName(m)}${m.text ? `: ${m.text}` : m.label ? `: ${m.label}` : ''}`} aria-pressed={selected === m.id}
@@ -765,7 +775,7 @@ export function EditLayer({
             style={{ left: r.left, top: r.top, width: r.width, height: r.height, ...(m.type === 'hl' ? { background: m.color } : null), ...(m.type === 'edit' && lineOpen?.line.id === m.lineId ? { visibility: 'hidden' } : null) }}
             onPointerDown={(e) => onMarkDown(e, m)}
             onFocus={() => { if (tool === 'select') { setPick(null); onSelect(m.id); } }}
-            onDoubleClick={() => { if (m.type === 'text' || isCallout(m)) { edit.begin(); setEditing({ id: m.id, isNew: false }); } if (m.type === 'note') onNote(m, false); }}>
+            onDoubleClick={() => { if (isEditing) return; if (m.type === 'text' || isCallout(m)) { edit.begin(); setEditing({ id: m.id, isNew: false, orig: m.text }); } if (m.type === 'note') onNote(m, false); }}>
             {m.type === 'markup' && (m.rects || []).map((q, k) => {
               const v = rectOf(q);
               return <span key={k} className="mk-pdf-markup-bar" style={{ left: v.left - r.left, top: v.top - r.top, width: v.width, height: Math.max(v.height, 1), background: m.color }} />;
@@ -804,7 +814,7 @@ export function EditLayer({
             )}
             {isEditing && bad && <span className="mk-pdf-warn" role="status">PDF text can’t show {bad}; it becomes ?</span>}
           </div>
-        );
+        )];
       })}
 
       {tool === 'edittext' && text && (

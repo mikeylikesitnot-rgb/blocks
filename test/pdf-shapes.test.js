@@ -4,7 +4,7 @@ import { buildPdf } from '../src/pdf/ops.js';
 import { pagesFor, rotatePages } from '../src/pdf/model.js';
 import { addMark, shiftMark } from '../src/pdf/marks.js';
 import {
-  arrowHead, calloutAnchor, calloutHeight, lineBounds, resizeRect, snap45, squareFrom, wrapText, CALLOUT_PAD, LINE_HEIGHT,
+  arrowHead, calloutAnchor, calloutHeight, drawableMark, helveticaWidth, lineBounds, resizeRect, snap45, squareFrom, wrapText, CALLOUT_PAD, LINE_HEIGHT,
 } from '../src/pdf/shapes.js';
 import { commentGroups, kindCounts, markDate, markName, markSnippet, withCreated } from '../src/pdf/comments.js';
 
@@ -67,6 +67,18 @@ describe('shape geometry', () => {
     const k = resizeRect(r, 'se', 100, 0, { keepRatio: true });
     expect(k.width / k.height).toBeCloseTo(2, 6);
     expect(k.width).toBe(200);
+  });
+
+  it('measures with the PDF font (what the download wraps by) and checks kept shapes before drawing them', () => {
+    expect(helveticaWidth('Sign here', 12)).toBeCloseTo(51.36, 2);
+    expect(helveticaWidth('a😀', 10)).toBeCloseTo(helveticaWidth('a?', 10), 6);
+    expect(drawableMark({ id: 'm1', type: 'note', box: box(0, 0, 1, 1) })).toBe(true);
+    expect(drawableMark(shape('m2', 'rect', { box: box(0, 0, 10, 10) }))).toBe(true);
+    expect(drawableMark(shape('m3', 'line', { box: box(0, 0, 10, 10) }))).toBe(false); // no ends
+    expect(drawableMark(shape('m4', 'arrow', { box: box(0, 0, 10, 10), pts: [[0, 0], [1, 'x']] }))).toBe(false);
+    expect(drawableMark(shape('m5', 'oval', { box: { x: 0, y: 0, w: null, h: 1 } }))).toBe(false);
+    expect(drawableMark(shape('m6', 'callout', { box: box(0, 0, 10, 10), tip: [1, 2] }))).toBe(true);
+    expect(drawableMark(null)).toBe(false);
   });
 
   it('moving a shape moves its line ends and callout tip', () => {

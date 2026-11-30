@@ -39,7 +39,7 @@ function Swatches({ value, onChange, label, colors = MARK_COLORS, none }) {
 }
 
 /** Stroke colour, stroke width, fill (none or a colour) and its opacity, for a shape tool or the picked shape. */
-function ShapeOptions({ style, onChange, callout, textSize, onTextSize }) {
+function ShapeOptions({ style, onChange, callout, line, textSize, onTextSize }) {
   return (
     <>
       <span className="mk-pdf-optlabel">Stroke</span>
@@ -47,9 +47,9 @@ function ShapeOptions({ style, onChange, callout, textSize, onTextSize }) {
       <Select aria-label="Stroke width" className="mk-pdf-size-pick" value={style.width} onChange={(e) => onChange({ width: Number(e.target.value) })}>
         {STROKE_WIDTHS.map((w) => <option key={w} value={w}>{w} pt</option>)}
       </Select>
-      <span className="mk-pdf-optlabel">Fill</span>
-      <Swatches label="Fill colour" colors={FILL_COLORS} none="No fill" value={style.fill} onChange={(v) => onChange({ fill: v })} />
-      {style.fill && (
+      {!line && <span className="mk-pdf-optlabel">Fill</span>}
+      {!line && <Swatches label="Fill colour" colors={FILL_COLORS} none="No fill" value={style.fill} onChange={(v) => onChange({ fill: v })} />}
+      {!line && style.fill && (
         <Select aria-label="Fill opacity" className="mk-pdf-size-pick" value={style.fillOpacity ?? 1} onChange={(e) => onChange({ fillOpacity: Number(e.target.value) })}>
           {FILL_OPACITIES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </Select>
@@ -104,7 +104,7 @@ export function MarkTools({ tool, view = 'read', opts, setOpts, selected, select
               </>
             )}
             {SHAPE_TOOLS.has(tool) && (
-              <ShapeOptions callout={tool === 'callout'} textSize={opts.textSize} onTextSize={set('textSize')}
+              <ShapeOptions callout={tool === 'callout'} line={tool === 'line' || tool === 'arrow'} textSize={opts.textSize} onTextSize={set('textSize')}
                 style={{ color: opts.shapeColor, width: opts.shapeWidth, fill: opts.shapeFill, fillOpacity: opts.shapeFillOpacity }}
                 onChange={(p) => setOpts((o) => ({
                   ...o,
@@ -115,7 +115,7 @@ export function MarkTools({ tool, view = 'read', opts, setOpts, selected, select
                 }))} />
             )}
             {tool === 'select' && selectedMark?.type === 'shape' && onStyle && (
-              <ShapeOptions style={selectedMark} onChange={onStyle} />
+              <ShapeOptions style={selectedMark} onChange={onStyle} line={selectedMark.shape === 'line' || selectedMark.shape === 'arrow'} />
             )}
             {tool === 'stamp' && (
               <Select aria-label="Stamp" className="mk-pdf-size-pick" value={opts.stamp} onChange={(e) => set('stamp')(e.target.value)}>

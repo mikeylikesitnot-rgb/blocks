@@ -9,6 +9,9 @@
                   the leader points, text and size the words in Helvetica
    fill is null (none) or a colour; fillOpacity 0..1. width is the stroke in points. */
 
+import { StandardFontEmbedder, StandardFonts } from 'pdf-lib';
+import { unsupportedChars } from './marks.js';
+
 export const SHAPES = [
   { value: 'rect', label: 'Rectangle' },
   { value: 'oval', label: 'Oval' },
@@ -119,15 +122,16 @@ export function wrapText(text, maxW, widthOf) {
   return out;
 }
 
-let measureCtx;
-/** Width in points of `str` in Helvetica at `size` (the browser's canvas; a rough guess without one). */
+let helv;
+/**
+ * Width in points of `str` in Helvetica at `size`, with pdf-lib's own Helvetica widths, so the screen wraps a callout
+ * exactly where the download does. Letters the standard font can't draw are measured as "?" (what the PDF writes).
+ */
 export function helveticaWidth(str, size) {
-  try {
-    if (measureCtx === undefined) measureCtx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
-  } catch { measureCtx = null; }
-  if (!measureCtx) return String(str).length * size * 0.5;
-  measureCtx.font = `${size}px Helvetica, Arial, sans-serif`;
-  return measureCtx.measureText(String(str)).width;
+  if (!helv) helv = StandardFontEmbedder.for(StandardFonts.Helvetica);
+  const bad = unsupportedChars(str);
+  const text = bad ? [...String(str)].map((ch) => (bad.includes(ch) ? '?' : ch)).join('') : String(str);
+  try { return helv.widthOfTextAtSize(text, size); } catch { return text.length * size * 0.55; }
 }
 
 /** The lines of a callout's text for a box `uprightW` points wide. */
@@ -176,4 +180,17 @@ export function handlePoint(r, h) {
   const x = h.includes('w') ? r.left : h.includes('e') ? r.left + r.width : r.left + r.width / 2;
   const y = h.includes('n') ? r.top : h.includes('s') ? r.top + r.height : r.top + r.height / 2;
   return [x, y];
+}
+
+const num = (n) => typeof n === 'number' && Number.isFinite(n);
+const pair = (p) => Array.isArray(p) && p.length === 2 && num(p[0]) && num(p[1]);
+/** A kept mark is safe to draw (PH-229 checks shapes; other marks pass): a box, and two ends for a line or arrow. */
+export function drawableMark(m) {
+  if (!m || typeof m !== 'object' || typeof m.id !== 'string') return false;
+  if (m.type !== 'shape') return true;
+  const b = m.box;
+  if (!b || ![b.x, b.y, b.w, b.h].every(num) || !SHAPE_TOOLS.has(m.shape)) return false;
+  if (m.shape === 'line' || m.shape === 'arrow') return Array.isArray(m.pts) && m.pts.length === 2 && m.pts.every(pair);
+  if (m.shape === 'callout') return m.tip == null || pair(m.tip);
+  return true;
 }

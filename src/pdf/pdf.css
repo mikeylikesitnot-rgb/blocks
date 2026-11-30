@@ -271,5 +271,5 @@ textarea.mk-pdf-field { resize: none; padding-top: 2px; }
 .mk-pdf-comment-date { font-weight: 400; font-size: var(--mk-text-xs); color: var(--mk-muted); }
 .mk-pdf-comment-del { flex: none; margin-top: 4px; }
 @media (max-width: 640px) {
-  .mk-pdf-comment .mk-btn, .mk-pdf-comments-filter { min-height: 44px; min-width: 44px; }
+  .mk-pdf-comment .mk-btn, .mk-pdf-comments-filter select { min-height: 44px; min-width: 44px; }
 }

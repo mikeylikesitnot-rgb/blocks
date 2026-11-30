@@ -33,6 +33,7 @@ import { StatusBar } from './StatusBar.jsx';
 import { BookmarksPanel, SearchPanel } from './SidePanels.jsx';
 import { CommentsPanel } from './CommentsPanel.jsx';
 import { withCreated } from './comments.js';
+import { drawableMark, lineBounds } from './shapes.js';
 import {
   BookmarkIcon, CloseIcon, CommentsIcon, DeleteIcon, DownloadIcon, ExtractIcon, OpenIcon, PagesIcon, PdfFileIcon, AddIcon, PrintIcon, RedoIcon, RotateLeftIcon,
   RotateRightIcon, SearchIcon, UndoIcon,
@@ -335,7 +336,7 @@ export function PdfWorkbench({
     if (st && st.v !== 1) throw new Error('It was kept by a newer version of this page.');
     if (!st?.files?.length || !st.pages?.length) throw new Error('It is no longer kept in this browser.');
     const srcs = new Set(st.files.map((f) => f.id));
-    const keptPages = st.pages.filter((p) => p && srcs.has(p.src)).map((p) => ({ ...p, marks: Array.isArray(p.marks) ? p.marks : [] }));
+    const keptPages = st.pages.filter((p) => p && srcs.has(p.src)).map((p) => ({ ...p, marks: Array.isArray(p.marks) ? p.marks.filter(drawableMark) : [] }));
     if (!keptPages.length) throw new Error('It is no longer kept in this browser.');
     const newDocs = new Map();
     const newBytes = new Map();
@@ -670,6 +671,8 @@ export function PdfWorkbench({
     replaceMany: (ids, mark) => apply((ps) => addMark(removeMarks(ps, key, ids), key, withCreated(mark)), true),
     discard: (id) => apply((ps) => removeMark(ps, key, id), false),
     // A new mark left empty: take it away together with the undo step that added it.
+    // An undo step begun for nothing (a text box opened and closed unchanged): take it back.
+    forget: () => { setHistory((h) => h.slice(0, -1)); setFuture(clearedFuture.current); },
     cancelAdd: (id) => { setHistory((h) => h.slice(0, -1)); setFuture(clearedFuture.current); apply((ps) => removeMark(ps, key, id), false); },
   });
   /** Delete a mark wherever it is (the picked mark may be on any page in view). */
@@ -1030,7 +1033,14 @@ export function PdfWorkbench({
       if (el) {
         reveal.current = null;
         quietUntil.current = Date.now() + 150;
-        el.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+        // Scroll the page view only (not the host page): the mark to the middle of it.
+        const view = viewBox.current;
+        if (view) {
+          const vr = view.getBoundingClientRect();
+          const er = el.getBoundingClientRect();
+          view.scrollTop += er.top + er.height / 2 - (vr.top + vr.height / 2);
+          view.scrollLeft += Math.min(0, er.left - vr.left) + Math.max(0, er.right - vr.right);
+        }
         el.closest('.mk-pdf-layer')?.focus({ preventScroll: true });
         return;
       }
@@ -1053,7 +1063,8 @@ export function PdfWorkbench({
     if (!page) return;
     const e = editFor(page.key);
     e.begin();
-    e.patch(markSel, patch);
+    // A line's box is padded by its width (picking and box select use it).
+    e.patch(markSel, (m) => ({ ...m, ...patch, ...(m.pts && 'width' in patch ? { box: lineBounds(m.pts, patch.width, m.shape === 'arrow') } : null) }));
   };
 
   /** A jump from the side panel; on a phone the drawer closes so the page shows. */
