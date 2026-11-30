@@ -165,7 +165,7 @@ export function UnprotectDialog({ open, needsPassword, ownerOnly, onClose, check
     setBusy(true);
     try {
       if (await check(pw)) onRemoved(); else setWrong(true);
-    } finally { setBusy(false); }
+    } catch { setWrong(true); } finally { setBusy(false); }
   };
   return (
     <Modal open={open} onClose={onClose} title="Remove protection"

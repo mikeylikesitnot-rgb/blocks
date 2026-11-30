@@ -89,7 +89,8 @@ export function rc4(key, data) {
 
 /* ── AES through WebCrypto. PDF wants CBC without padding in places; WebCrypto always pads, so: ── */
 const keyCache = new Map();
-async function aesKey(raw) {
+async function aesKey(raw, cache = true) {
+  if (!cache) return subtle().importKey('raw', raw, 'AES-CBC', false, ['encrypt', 'decrypt']);
   const k = hex(raw);
   let got = keyCache.get(k);
   if (!got) {
@@ -100,9 +101,9 @@ async function aesKey(raw) {
   return got;
 }
 /** CBC with PKCS#5 padding (what PDF strings and streams use). */
-const cbcEncrypt = async (raw, iv, data) => new Uint8Array(await subtle().encrypt({ name: 'AES-CBC', iv }, await aesKey(raw), data));
+const cbcEncrypt = async (raw, iv, data, cache = true) => new Uint8Array(await subtle().encrypt({ name: 'AES-CBC', iv }, await aesKey(raw, cache), data));
 /** CBC over whole blocks, no padding: WebCrypto's last (padding) block is dropped. A single block with a zero IV is ECB. */
-const cbcEncryptRaw = async (raw, iv, data) => (await cbcEncrypt(raw, iv, data)).subarray(0, data.length);
+const cbcEncryptRaw = async (raw, iv, data, cache = true) => (await cbcEncrypt(raw, iv, data, cache)).subarray(0, data.length);
 /** CBC decrypt without a padding check: a block that decrypts to a full padding block is added, so WebCrypto's
     check always passes and nothing of the real data is cut; the caller strips the PDF padding itself. */
 async function cbcDecryptRaw(raw, iv, data) {
@@ -148,7 +149,7 @@ async function hash6(pw, salt, u = new Uint8Array(0)) {
     const one = concat(pw, k, u);
     const k1 = new Uint8Array(one.length * 64);
     for (let j = 0; j < 64; j += 1) k1.set(one, j * one.length);
-    e = await cbcEncryptRaw(k.subarray(0, 16), k.subarray(16, 32), k1);
+    e = await cbcEncryptRaw(k.subarray(0, 16), k.subarray(16, 32), k1, false); // one-off keys: not cached
     let sum = 0;
     for (let j = 0; j < 16; j += 1) sum += e[j];
     k = await digest(['SHA-256', 'SHA-384', 'SHA-512'][sum % 3], e);
@@ -257,6 +258,21 @@ function filterMethod(dict, name, v) {
   return 'none';
 }
 
+/** Key length in bits. V4 files often give it only in the crypt filter (in bytes, or bits when 40+); AESV2 is 128. */
+function keyBits(enc, V, stmf) {
+  if (V === 1) return 40;
+  if (V === 5) return 256;
+  const top = enc.lookup(N('Length'));
+  if (top instanceof PDFNumber) return top.asNumber();
+  if (V === 4) {
+    const cf = enc.lookupMaybe(N('CF'), PDFDict)?.lookupMaybe(stmf || N('StdCF'), PDFDict);
+    const n = cf?.lookup(N('Length'));
+    if (n instanceof PDFNumber) return n.asNumber() < 40 ? n.asNumber() * 8 : n.asNumber();
+    return 128;
+  }
+  return 40;
+}
+
 /** The security settings in an Encrypt dictionary, as plain values (kept with the open document to protect it again). */
 function readDict(enc, idArr) {
   const filter = enc.lookupMaybe(N('Filter'), PDFName);
@@ -270,7 +286,7 @@ function readDict(enc, idArr) {
   const id0 = idArr ? bytesOf(idArr.lookup(0)) : new Uint8Array(0);
   return {
     V, R,
-    length: V === 1 ? 40 : num(enc.lookup(N('Length')), 40),
+    length: keyBits(enc, V, stmf),
     P: num(enc.lookup(N('P')), -4) | 0,
     O: bytesOf(enc.lookup(N('O'))),
     U: bytesOf(enc.lookup(N('U'))),
@@ -333,7 +349,10 @@ export async function readProtection(bytes) {
   const enc = encRef && ctx.lookup(encRef);
   if (!(enc instanceof PDFDict)) return null;
   const idArr = ctx.trailerInfo.ID && ctx.lookup(ctx.trailerInfo.ID);
-  return readDict(enc, idArr instanceof PDFArray ? idArr : null);
+  const s = readDict(enc, idArr instanceof PDFArray ? idArr : null);
+  // Where the Encrypt dictionary is (not data to keep: hidden from JSON and copies).
+  Object.defineProperty(s, 'encRef', { value: encRef instanceof PDFRef ? encRef : null, enumerable: false });
+  return s;
 }
 
 /** Apply `fn(bytes) -> bytes` to every string in an object (recursively; streams are the caller's), in place. */
@@ -396,13 +415,13 @@ async function cryptObject(s, key, ref, object, dec) {
  * { R, method, restrictions, openPassword, as, state } (state holds the file key: keep it in memory only, never store it).
  * Throws an error with code 'PASSWORD' when the password is wrong, 'UNSUPPORTED' for other protection.
  */
-export async function decryptPdf(bytes, password = '') {
-  const s = await readProtection(bytes);
+export async function decryptPdf(bytes, password = '', settings = undefined) {
+  // `settings`: readProtection(bytes) already read (so a wrong password costs no parse); null = not protected.
+  const s = settings === undefined ? await readProtection(bytes) : settings;
   if (!s) return { bytes, lock: null };
   const got = await unlock(s, password);
   if (!got) throw codeError('PASSWORD', password ? 'That password is not right.' : 'This PDF needs a password.');
-  const first = await parse(bytes, { objStreams: false });
-  const encRef = first.trailerInfo.Encrypt instanceof PDFRef ? first.trailerInfo.Encrypt : null;
+  const encRef = s.encRef ?? (await readProtection(bytes))?.encRef ?? null;
   const ctx = await parse(bytes, {
     each: (ref, object) => (ref === encRef ? object : cryptObject(s, got.key, ref, object, true)),
   });
@@ -434,10 +453,14 @@ function encryptDict(ctx, s) {
   if (s.R >= 5) { entries.OE = PDFHexString.of(hex(s.OE)); entries.UE = PDFHexString.of(hex(s.UE)); entries.Perms = PDFHexString.of(hex(s.Perms)); }
   if (s.V >= 4) {
     const cfm = { aes256: 'AESV3', aes128: 'AESV2', rc4: 'V2' };
-    const used = s.stm !== 'none' ? s.stm : s.str;
-    entries.CF = { StdCF: { AuthEvent: 'DocOpen', CFM: cfm[used] || 'None', Length: s.R >= 5 ? 32 : s.length / 8 } };
+    const filter = (m) => ({ AuthEvent: 'DocOpen', CFM: cfm[m], Length: m === 'aes256' ? 32 : m === 'aes128' ? 16 : s.length / 8 });
+    // One crypt filter, or two when streams and strings use different methods.
+    const strName = s.str !== 'none' && s.stm !== 'none' && s.str !== s.stm ? 'StrCF' : 'StdCF';
+    entries.CF = {};
+    if (s.stm !== 'none') entries.CF.StdCF = filter(s.stm);
+    if (s.str !== 'none') entries.CF[strName] = filter(s.str);
     entries.StmF = s.stm === 'none' ? 'Identity' : 'StdCF';
-    entries.StrF = s.str === 'none' ? 'Identity' : 'StdCF';
+    entries.StrF = s.str === 'none' ? 'Identity' : strName;
     if (!s.encryptMetadata) entries.EncryptMetadata = false;
   }
   return ctx.obj(entries);

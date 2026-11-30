@@ -454,6 +454,10 @@ protection (same passwords and method) unless removed. Kept work never holds a p
 stored as it came (encrypted) and asks for its password after a reload. Work state gains `protect`
 (`{ kind: 'file', src }` or `{ kind: 'new', open, restrictions }`). New exports from `@mn/blocks/pdf`: `encryptPdf`,
 `decryptPdf`, `newProtection`, `readProtection`, `permissionBits`, `restrictionsOf`.
+v0.72.1 (review fixes): V4 key length read from the crypt filter; two crypt filters when stream and string methods
+differ; `decryptPdf(bytes, password, settings)` takes readProtection's result so a wrong password costs no parse;
+password prompts can't be left waiting; Cancel on a kept copy's prompt cancels the open; adding a protected file to a
+plain document says its download isn't protected.
 v0.68.1 (review fixes): shapes stack on screen in mark order like the download; callout wrapping uses pdf-lib's
 Helvetica widths on screen too; kept marks that can't be drawn (a shape without a box or line ends) are skipped on
 restore (`drawableMark` in `src/pdf/shapes.js`); no empty Undo step when a text box is reopened and closed unchanged.

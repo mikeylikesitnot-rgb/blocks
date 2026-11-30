@@ -199,6 +199,40 @@ describe('PdfWorkbench Protect', () => {
     await screen.findByText(/passwords aren’t kept after a reload/);
   });
 
+  it('Cancel on the kept copy’s password prompt cancels the open (no second prompt)', async () => {
+    const store = memoryPdfStore();
+    const enc = await encryptPdf(await makePdf(2), await newProtection({ userPassword: 'k', ownerPassword: 'o' }));
+    mount(store);
+    await pick(enc);
+    fireEvent.change(await screen.findByLabelText('Password'), { target: { value: 'k' } });
+    await act(async () => { fireEvent.click(within(dialog()).getByRole('button', { name: 'Open' })); });
+    await screen.findByText(/^2 pages/);
+    await waitFor(async () => expect((await store.list()).length).toBe(1));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Close PDF/ })); });
+    await screen.findByText('Open PDF');
+    await pick(enc);
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Open kept copy' })); });
+    await screen.findByText('Password needed');
+    await act(async () => { fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' })); });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(screen.queryByText('Password needed')).toBeNull();
+    expect(screen.getByText('Open PDF')).toBeTruthy();
+  });
+
+  it('adding a protected file to a plain document says its download is not protected', async () => {
+    mount();
+    await pick(await makePdf(1));
+    await screen.findByText(/^1 page/);
+    const enc = await encryptPdf(await makePdf(1), await newProtection({ userPassword: 'k', ownerPassword: 'o' }));
+    const file = new File([enc], 'Locked.pdf', { type: 'application/pdf' });
+    await act(async () => { fireEvent.change(document.querySelectorAll('input[type=file]')[1], { target: { files: [file] } }); });
+    fireEvent.change(await screen.findByLabelText('Password'), { target: { value: 'k' } });
+    await act(async () => { fireEvent.click(within(dialog()).getByRole('button', { name: 'Open' })); });
+    await screen.findByText(/^\+ 1 more · 2 pages/);
+    await screen.findByText(/downloads without a password/);
+    expect(screen.queryByRole('button', { name: 'Protected' })).toBeNull();
+  });
+
   it('a file with only owner restrictions opens without asking', async () => {
     const enc = await encryptPdf(await makePdf(1), await newProtection({ ownerPassword: 'o', restrictions: { copy: true } }));
     mount();

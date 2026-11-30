@@ -148,6 +148,23 @@ describe('decrypt fixtures (made by pypdf)', () => {
     expect((await unlock(got.lock.state, 'owner456')).as).toBe('owner');
     expect(await unlock(got.lock.state, 'nope')).toBeNull();
   });
+  test('a V4 file whose key length is only in its crypt filter opens (AESV2 is 128-bit)', async () => {
+    const text = Buffer.from(fixture('aes-128')).toString('latin1');
+    const cut = text.replace('/R 4\n/Length 128', `/R 4\n${' '.repeat(11)}`);
+    expect(cut).not.toBe(text);
+    const got = await decryptPdf(new Uint8Array(Buffer.from(cut, 'latin1')), 'user123');
+    expect(got.lock.method).toBe('AES-128');
+    expect(await textOf(got.bytes)).toContain('Protect fixture page one');
+  });
+  test('protecting again with different stream and string methods writes two crypt filters', async () => {
+    const got = await decryptPdf(fixture('aes-128'), 'user123');
+    const mixed = { ...got.lock.state, dict: { ...got.lock.state.dict, str: 'rc4' } };
+    const out = await encryptPdf(got.bytes, mixed);
+    const raw = Buffer.from(out).toString('latin1');
+    expect(raw).toContain('/StrF /StrCF');
+    expect(raw).toMatch(/\/StrCF <<[^>]*\/CFM \/V2/);
+    expect(await textOf(out, 'user123')).toContain('Protect fixture page one');
+  });
   test('a plain file passes through', async () => {
     const plain = await plainPdf();
     const got = await decryptPdf(plain, 'anything');

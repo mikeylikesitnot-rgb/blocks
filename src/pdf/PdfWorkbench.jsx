@@ -279,6 +279,7 @@ export function PdfWorkbench({
   const setProtect = (p) => { protectRef.current = p; setProtectState(p); };
   const secrets = useRef(null); // { userPassword, ownerPassword, restrictions }
   const [pwAsk, setPwAsk] = useState(null); // { name, check, cancel } while a protected file waits for its password
+  const askRef = useRef(null); // the prompt now showing: { done(result) }; a newer prompt or unmount settles it
 
   /** Every undoable action lands here: the page list before it goes on the Undo stack, and Redo is emptied. */
   const futureRef = useRef(future);
@@ -301,7 +302,7 @@ export function PdfWorkbench({
     if (!info) return { data, lock: null };
     const attempt = async (pw) => {
       try {
-        const got = await decryptPdf(data, pw);
+        const got = await decryptPdf(data, pw, info); // a wrong password is checked on the settings, without a parse
         return { data: got.bytes, lock: got.lock, original: data };
       } catch (err) {
         if (err.code === 'PASSWORD') return null;
@@ -310,20 +311,32 @@ export function PdfWorkbench({
     };
     const open = await attempt(''); // only owner restrictions: opens without asking
     if (open) return open;
+    askRef.current?.done(null); // an older prompt still waiting is cancelled
     return new Promise((resolve, reject) => {
+      let settled = false;
+      const me = {
+        done: (result, err) => {
+          if (settled) return;
+          settled = true;
+          if (askRef.current === me) { askRef.current = null; setPwAsk(null); }
+          if (err) reject(err); else resolve(result);
+        },
+      };
+      askRef.current = me;
       setPwAsk({
         name: fileName,
         check: async (pw) => {
           try {
             const got = await attempt(pw);
-            if (got) { setPwAsk(null); resolve(got); }
-            return !!got;
-          } catch (err) { setPwAsk(null); reject(err); return true; }
+            if (got) me.done(got);
+            return !!got || settled; // a late answer for a prompt that was cancelled changes nothing
+          } catch (err) { me.done(null, err); return true; }
         },
-        cancel: () => { setPwAsk(null); resolve(null); },
+        cancel: () => me.done(null),
       });
     });
   };
+  useEffect(() => () => { askRef.current?.done(null); }, []);
 
   /** Read files without touching what is open; the caller keeps them (commit) or nothing changes. */
   const readFiles = async (list, base) => {
@@ -414,7 +427,10 @@ export function PdfWorkbench({
       const rows = await keepStore.list().catch(() => []);
       const same = rows.find((r) => r.files === 1 && r.name === list[0].name && r.size === list[0].size);
       if (same && await confirm({ title: 'Open your kept copy?', body: `${same.name} is in Recent files with your work on it. Open that, or open the file fresh as a new entry.`, confirmLabel: 'Open kept copy', cancelLabel: 'Open fresh' })) {
-        try { await restoreWork(same.id); return; } catch { /* the kept copy is unreadable: open the file fresh */ }
+        try { await restoreWork(same.id); return; } catch (err) {
+          if (err?.code === 'CANCELLED') return; // Cancel on its password prompt cancels the open
+          /* the kept copy is unreadable: open the file fresh */
+        }
       }
     }
     const { added, newFiles, newBytes, newDocs, newLocks } = await readFiles(list, 0);
@@ -458,7 +474,7 @@ export function PdfWorkbench({
         let u8 = data instanceof Uint8Array ? data : new Uint8Array(data);
         // A protected file is kept encrypted: its password is asked for again (PH-233).
         const un = await unlockBytes(u8, f.name);
-        if (!un) throw new Error(`${f.name} needs its password.`);
+        if (!un) { const e = new Error(`${f.name} needs its password.`); e.code = 'CANCELLED'; throw e; }
         if (un.lock) newLocks.set(f.id, { lock: un.lock, original: un.original });
         u8 = un.data;
         newBytes.set(f.id, u8);
@@ -582,6 +598,9 @@ export function PdfWorkbench({
     for (const [id, d] of newDocs) docs.current.set(id, d);
     for (const [id, b] of newBytes) bytes.current.set(id, b);
     for (const [id, l] of newLocks || []) locks.current.set(id, l);
+    if (newLocks?.size && !protectRef.current) {
+      toast.info('The added file was password-protected; this document downloads without a password. Convert → Protect… protects it.');
+    }
     setDocsVersion((v) => v + 1);
     const id = workId.current;
     if (id && keepStore) saveBytesFor(id, keptBytes(newBytes, newLocks));
@@ -743,7 +762,7 @@ export function PdfWorkbench({
       return encryptPdf(out, l.lock.state);
     }
     const s = secrets.current;
-    if (!s) { setDialog('protect'); throw new Error('Enter the passwords again in Protect (they are not kept after a reload).'); }
+    if (!s) { setTimeout(() => setDialog('protect'), 0); throw new Error('Enter the passwords again in Protect (they are not kept after a reload).'); }
     return encryptPdf(out, await newProtection(s));
   };
   const save = async (bytesOut, fileName) => saveFile(fileName, await seal(bytesOut));
@@ -786,6 +805,7 @@ export function PdfWorkbench({
       } finally { doc.destroy(); }
     }
     await save(out, name);
+    if (protectRef.current?.kind === 'file') toast('Downloaded with its own password · Convert → Remove protection saves it without');
     noteFallback(report);
   };
   const download = () => {
