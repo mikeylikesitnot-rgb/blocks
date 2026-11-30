@@ -12,7 +12,8 @@ import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
    Stamp adds page numbers, headers and footers, a watermark or Bates numbers, previewed on the pages (PH-231).
    Home → Combine (or Combine files… on the empty screen) merges several PDFs and photos in an order you set; Pages tab →
    Blank page, Duplicate, Replace, Crop (drag a box) and Resize (Letter/A4); right-click a thumbnail, or its ⋯ button,
-   for the same tools (PH-232). */
+   for the same tools (PH-232). Convert tab → Protect sets a password to open and no printing / copying / editing on
+   download (AES-256); opening a protected PDF asks for its password; Remove protection takes it off (PH-233). */
 export function PdfDemo() {
   return (
     <div style={{ height: 'min(86vh, 980px)' }}>

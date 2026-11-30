@@ -56,7 +56,8 @@ export function CombineDialog({ open, onClose, docOpen, currentPage, maxSize, co
     setError('');
     for (const row of fresh) {
       Promise.resolve().then(() => countPages(row.file)).then(
-        (n) => setRows((rs) => rs.map((r) => (r.id === row.id ? { ...r, pages: n } : r))),
+        // A password-protected PDF (PH-233) can't be counted yet: countPages gives { locked: true }; it asks on Combine.
+        (n) => setRows((rs) => rs.map((r) => (r.id === row.id ? { ...r, pages: n?.locked ? 0 : n, locked: !!n?.locked } : r))),
         (err) => setRows((rs) => rs.map((r) => (r.id === row.id ? { ...r, error: err?.message || 'This file could not be read.' } : r))),
       );
     }
@@ -107,7 +108,7 @@ export function CombineDialog({ open, onClose, docOpen, currentPage, maxSize, co
                 <span className="mk-pdf-combine-n" aria-hidden>{i + 1}</span>
                 <span className="mk-pdf-combine-name">
                   <b>{r.name}</b>
-                  <small>{r.error ? r.error : `${r.pages === null ? 'Counting pages…' : plural(r.pages, 'page')} · ${formatBytes(r.size)}`}</small>
+                  <small>{r.error ? r.error : `${r.locked ? 'Password-protected: asks for its password on Combine' : r.pages === null ? 'Counting pages…' : plural(r.pages, 'page')} · ${formatBytes(r.size)}`}</small>
                 </span>
                 <span className="mk-pdf-combine-acts">
                   <Button variant="ghost" size="sm" icon={UpIcon} label={`Move ${r.name} up`} data-mk-move="up" disabled={i === 0} onClick={() => move(i, i - 1, 'up')} />

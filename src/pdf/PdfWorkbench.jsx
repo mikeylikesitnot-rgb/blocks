@@ -37,6 +37,8 @@ import { EditLayer } from './EditLayer.jsx';
 import { MarkTools } from './MarkTools.jsx';
 import { SignDialog } from './SignDialog.jsx';
 import { Ribbon } from './Ribbon.jsx';
+import { PasswordPrompt, ProtectDialog, UnprotectDialog } from './ProtectDialog.jsx';
+import { decryptPdf, encryptPdf, newProtection, randomPassword, readProtection, unlock } from './crypt.js';
 import { StatusBar } from './StatusBar.jsx';
 import { BookmarksPanel, SearchPanel } from './SidePanels.jsx';
 import { CommentsPanel } from './CommentsPanel.jsx';
@@ -46,7 +48,7 @@ import { cleanStamp, stampIdsPast, stampPlan, newStampId } from './stamps.js';
 import { withCreated } from './comments.js';
 import { drawableMark, lineBounds } from './shapes.js';
 import {
-  BookmarkIcon, CloseIcon, CommentsIcon, DeleteIcon, DownloadIcon, ExtractIcon, OpenIcon, PagesIcon, PdfFileIcon, AddIcon, PrintIcon, RedoIcon, RotateLeftIcon,
+  LockIcon, BookmarkIcon, CloseIcon, CommentsIcon, DeleteIcon, DownloadIcon, ExtractIcon, OpenIcon, PagesIcon, PdfFileIcon, AddIcon, PrintIcon, RedoIcon, RotateLeftIcon,
   RotateRightIcon, SearchIcon, UndoIcon, BlankPageIcon, CombineIcon, CropIcon, DuplicateIcon, LeftIcon, MoreIcon, ReplaceIcon, ResizeIcon, RightIcon,
 } from './icons.jsx';
 import './pdf.css';
@@ -66,6 +68,14 @@ const LETTER = { view: [0, 0, 612, 792], rotate: 0 }; // a page whose geometry i
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const MIME = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', txt: 'text/plain;charset=utf-8', png: 'application/zip' };
 let nextSrc = 1;
+/** The kept download protection (PH-233), checked: a file's own needs that file's lock (its password was given again). */
+function keptProtect(p, lockMap) {
+  if (!p || typeof p !== 'object') return null;
+  if (p.kind === 'file') return lockMap.has(p.src) ? { kind: 'file', src: p.src } : null;
+  if (p.kind !== 'new') return null;
+  const r = p.restrictions || {};
+  return { kind: 'new', open: !!p.open, restrictions: { print: !!r.print, copy: !!r.copy, edit: !!r.edit } };
+}
 
 /* Read a PDF and organise its pages, all in the browser: merge, reorder, rotate,
    delete, extract, split and compress; fill its form, mark it up and sign it. Needs pdfjs-dist, pdf-lib and fflate
@@ -258,6 +268,17 @@ export function PdfWorkbench({
 
   const totalSize = files.reduce((n, f) => n + f.size, 0);
   const name = files[0]?.name || 'document.pdf';
+  // PH-233 Protect. locks: src id -> { lock, original } for files that came protected (lock.state holds the file key; in
+  // memory only). protect: what downloads get: null, { kind: 'file', src } (that file's own protection again) or
+  // { kind: 'new', open, restrictions } (AES-256 with the passwords in `secrets`). Only `protect` is kept in the
+  // browser, never a password or key: after a reload a protected file asks for its password again, and new
+  // protection asks for its passwords again before the next download.
+  const locks = useRef(new Map());
+  const [protect, setProtectState] = useState(null);
+  const protectRef = useRef(null);
+  const setProtect = (p) => { protectRef.current = p; setProtectState(p); };
+  const secrets = useRef(null); // { userPassword, ownerPassword, restrictions }
+  const [pwAsk, setPwAsk] = useState(null); // { name, check, cancel } while a protected file waits for its password
 
   /** Every undoable action lands here: the page list before it goes on the Undo stack, and Redo is emptied. */
   const futureRef = useRef(future);
@@ -272,12 +293,45 @@ export function PdfWorkbench({
     setPages(next);
   };
 
+  /** A protected PDF's plain copy (PH-233): { data, lock, original }, asking for its password until it is right;
+      null when the person cancels. A file that isn't protected comes back as it is. */
+  const unlockBytes = async (data, fileName) => {
+    let info = null;
+    try { info = await readProtection(data); } catch (err) { if (err.code === 'UNSUPPORTED') throw new Error(`${fileName}: ${err.message}`); }
+    if (!info) return { data, lock: null };
+    const attempt = async (pw) => {
+      try {
+        const got = await decryptPdf(data, pw);
+        return { data: got.bytes, lock: got.lock, original: data };
+      } catch (err) {
+        if (err.code === 'PASSWORD') return null;
+        throw new Error(`${fileName} could not be unlocked: ${err.message}`);
+      }
+    };
+    const open = await attempt(''); // only owner restrictions: opens without asking
+    if (open) return open;
+    return new Promise((resolve, reject) => {
+      setPwAsk({
+        name: fileName,
+        check: async (pw) => {
+          try {
+            const got = await attempt(pw);
+            if (got) { setPwAsk(null); resolve(got); }
+            return !!got;
+          } catch (err) { setPwAsk(null); reject(err); return true; }
+        },
+        cancel: () => { setPwAsk(null); resolve(null); },
+      });
+    });
+  };
+
   /** Read files without touching what is open; the caller keeps them (commit) or nothing changes. */
   const readFiles = async (list, base) => {
     const added = [];
     const newFiles = [];
     const newBytes = new Map();
     const newDocs = new Map();
+    const newLocks = new Map();
     try {
       for (const file of list) {
         if (file.size > maxSize) { toast.error(`${file.name} is over ${formatBytes(maxSize)}.`); continue; }
@@ -288,6 +342,9 @@ export function PdfWorkbench({
         } else {
           data = new Uint8Array(await file.arrayBuffer());
         }
+        const un = await unlockBytes(data, file.name);
+        if (!un) continue; // Cancel on the password prompt: this file is left out
+        data = un.data;
         const doc = await openPdf(data, workerSrc);
         if (base + added.length + doc.numPages > maxPages) {
           doc.destroy();
@@ -298,15 +355,23 @@ export function PdfWorkbench({
         const id = `s${nextSrc++}`;
         newBytes.set(id, data);
         newDocs.set(id, doc);
+        if (un.lock) newLocks.set(id, { lock: un.lock, original: un.original });
         const fileName = isPhoto(file) ? String(file.name).replace(/\.(jpe?g|png)$/i, '.pdf') : file.name;
-        newFiles.push({ id, name: fileName, size: data.length, fields: await formFieldCount(data) });
+        newFiles.push({ id, name: fileName, size: un.original?.length || data.length, fields: await formFieldCount(data), ...(un.lock ? { protected: true } : null) });
         added.push(...pagesFor(id, doc.numPages));
       }
     } catch (err) {
       for (const d of newDocs.values()) d.destroy();
       throw err;
     }
-    return { added, newFiles, newBytes, newDocs };
+    return { added, newFiles, newBytes, newDocs, newLocks };
+  };
+  /** What is kept in the browser for these files: a protected file's original (still encrypted) bytes, never the plain copy. */
+  const keptBytes = (newBytes, newLocks) => new Map([...newBytes].map(([id, b]) => [id, newLocks?.get(id)?.original || b]));
+  /** The protection a download gets from the files just opened: the first protected one's own. */
+  const fileProtect = (newFiles, newLocks) => {
+    const f = newFiles.find((x) => newLocks?.has(x.id));
+    return f ? { kind: 'file', src: f.id } : null;
   };
 
   const run = async (fn) => {
@@ -315,8 +380,11 @@ export function PdfWorkbench({
   };
 
   /** Swap in another document (or none): old pdf.js documents close, caches empty, Undo starts fresh. */
-  const showDoc = ({ newDocs = new Map(), newBytes = new Map(), newFiles = [], newPages = [], ocrMap = new Map() }) => {
+  const showDoc = ({ newDocs = new Map(), newBytes = new Map(), newFiles = [], newPages = [], ocrMap = new Map(), newLocks = new Map(), newProtect = null }) => {
     for (const d of docs.current.values()) d.destroy();
+    locks.current = newLocks;
+    secrets.current = null;
+    setProtect(newProtect);
     if (reading) { readRun.current += 1; cancelRead.current?.(); cancelRead.current = null; setReading(null); }
     docs.current = newDocs;
     bytes.current = newBytes;
@@ -349,10 +417,12 @@ export function PdfWorkbench({
         try { await restoreWork(same.id); return; } catch { /* the kept copy is unreadable: open the file fresh */ }
       }
     }
-    const { added, newFiles, newBytes, newDocs } = await readFiles(list, 0);
+    const { added, newFiles, newBytes, newDocs, newLocks } = await readFiles(list, 0);
     if (!added.length) return;
     await flushSaves(); // the document being left keeps its last change
-    showDoc({ newDocs, newBytes, newFiles, newPages: added });
+    const newProtect = fileProtect(newFiles, newLocks);
+    showDoc({ newDocs, newBytes, newFiles, newPages: added, newLocks, newProtect });
+    if (newProtect) toast.info('This PDF is protected. Downloads keep its protection; Convert → Remove protection takes it off.');
     setFormValues({}); setLockForms(false); setTool('select');
     setSelected(added[0] ? [added[0].key] : []);
     setCurrent(0);
@@ -362,7 +432,7 @@ export function PdfWorkbench({
     workId.current = id;
     openedAt.current = Date.now();
     if (keepStore) {
-      saveBytesFor(id, newBytes).then((ok) => {
+      saveBytesFor(id, keptBytes(newBytes, newLocks)).then((ok) => {
         if (ok) keep(async () => { if (workId.current === id) await keepStore.setLast(id); });
         else keepStore.remove(id).catch(() => {}); // no half-kept entry in Recent
       });
@@ -380,11 +450,17 @@ export function PdfWorkbench({
     if (!keptPages.length) throw new Error('It is no longer kept in this browser.');
     const newDocs = new Map();
     const newBytes = new Map();
+    const newLocks = new Map();
     try {
       for (const f of st.files) {
         const data = got.bytes.get(f.id);
         if (!data) throw new Error(`The kept copy of ${f.name} is missing.`);
-        const u8 = data instanceof Uint8Array ? data : new Uint8Array(data);
+        let u8 = data instanceof Uint8Array ? data : new Uint8Array(data);
+        // A protected file is kept encrypted: its password is asked for again (PH-233).
+        const un = await unlockBytes(u8, f.name);
+        if (!un) throw new Error(`${f.name} needs its password.`);
+        if (un.lock) newLocks.set(f.id, { lock: un.lock, original: un.original });
+        u8 = un.data;
         newBytes.set(f.id, u8);
         newDocs.set(f.id, await openPdf(u8, workerSrc));
       }
@@ -400,7 +476,10 @@ export function PdfWorkbench({
     // Form values of created fields are keyed by mark id: a deleted field's value mustn't pass to a new mark.
     markIdsPast(highestId([...keptPages.flatMap((p) => p.marks.map((m) => m.id)), ...Object.keys(st.formValues?.[FIELD_VALUES] || {})], 'm'));
     await flushSaves();
-    showDoc({ newDocs, newBytes, newFiles: st.files, newPages: keptPages, ocrMap: new Map(Array.isArray(st.ocr) ? st.ocr : []) });
+    showDoc({
+      newDocs, newBytes, newFiles: st.files, newPages: keptPages, ocrMap: new Map(Array.isArray(st.ocr) ? st.ocr : []),
+      newLocks, newProtect: st.protect === undefined ? fileProtect(st.files, newLocks) : keptProtect(st.protect, newLocks),
+    });
     const at = Math.max(0, Math.min(keptPages.length - 1, Number(st.current) || 0));
     setFormValues(st.formValues || {}); setLockForms(!!st.lockForms);
     const keptStamps = (Array.isArray(st.stamps) ? st.stamps : []).map(cleanStamp).filter((x) => x?.id);
@@ -481,10 +560,10 @@ export function PdfWorkbench({
     return () => clearTimeout(t);
   };
   useEffect(() => {
-    const snap = { files, pages, formValues, lockForms, ocr: ocrRef.current, stamps };
+    const snap = { files, pages, formValues, lockForms, ocr: ocrRef.current, stamps, protect };
     const opened = openedAt.current;
     return debounced('doc', (id) => keepStore.save(id, recentRow(snap.files, snap.pages, opened), docState(snap)));
-  }, [keepStore, files, pages, formValues, lockForms, ocrVersion, stamps]);
+  }, [keepStore, files, pages, formValues, lockForms, ocrVersion, stamps, protect]);
   useEffect(() => {
     const snap = viewState({ current, tool, view, zoom, panel, opts });
     return debounced('view', (id) => keepStore.saveView(id, snap));
@@ -499,12 +578,13 @@ export function PdfWorkbench({
   }, []);
 
   /** Files read by readFiles join the open document (pdf.js documents, bytes kept in the browser, the file list). */
-  const commitFiles = ({ newFiles, newBytes, newDocs }) => {
+  const commitFiles = ({ newFiles, newBytes, newDocs, newLocks }) => {
     for (const [id, d] of newDocs) docs.current.set(id, d);
     for (const [id, b] of newBytes) bytes.current.set(id, b);
+    for (const [id, l] of newLocks || []) locks.current.set(id, l);
     setDocsVersion((v) => v + 1);
     const id = workId.current;
-    if (id && keepStore) saveBytesFor(id, newBytes);
+    if (id && keepStore) saveBytesFor(id, keptBytes(newBytes, newLocks));
     setFiles((f) => [...f, ...newFiles]);
   };
   /** Add files' pages at position `at` (default: after the current page). */
@@ -653,7 +733,43 @@ export function PdfWorkbench({
   };
   const removals = removalCounts(pages);
   const permanent = permanentNote(removals);
-  const save = (bytesOut, fileName) => saveFile(fileName, bytesOut);
+  /** A PDF on its way out gets the protection set for downloads (PH-233). */
+  const seal = async (out) => {
+    const p = protectRef.current;
+    if (!p) return out;
+    if (p.kind === 'file') {
+      const l = locks.current.get(p.src);
+      if (!l) throw new Error('The protected file’s password is needed again: reopen it, or Remove protection.');
+      return encryptPdf(out, l.lock.state);
+    }
+    const s = secrets.current;
+    if (!s) { setDialog('protect'); throw new Error('Enter the passwords again in Protect (they are not kept after a reload).'); }
+    return encryptPdf(out, await newProtection(s));
+  };
+  const save = async (bytesOut, fileName) => saveFile(fileName, await seal(bytesOut));
+  /** Protect…: new AES-256 protection for downloads; the passwords stay in memory only. */
+  const applyProtect = ({ userPassword, ownerPassword, restrictions }) => {
+    secrets.current = { userPassword, ownerPassword: ownerPassword || randomPassword(), restrictions };
+    setProtect({ kind: 'new', open: !!userPassword, restrictions: { ...restrictions } });
+    setDialog(null);
+    toast(userPassword ? 'Downloads will need the password to open (AES-256)' : 'Downloads will carry the restrictions (AES-256)');
+  };
+  const fileLock = protect?.kind === 'file' ? locks.current.get(protect.src)?.lock || null : null;
+  /** Remove protection of the file's own: its password (the owner password when it opens without one). */
+  const checkRemove = async (pw) => {
+    if (!fileLock) return false;
+    const got = await unlock(fileLock.state, pw);
+    return !!got && (fileLock.openPassword || got.as === 'owner');
+  };
+  const removeProtect = () => {
+    setProtect(null);
+    secrets.current = null;
+    setDialog(null);
+    toast('Protection removed · downloads open without a password');
+  };
+  const protectInfo = !protect ? null : protect.kind === 'file'
+    ? (fileLock && { kind: 'file', open: fileLock.openPassword, restrictions: fileLock.restrictions, method: fileLock.method })
+    : { ...protect, method: 'AES-256', needsPasswords: !secrets.current };
   const editedPages = pages.filter((p) => (p.marks || []).some((m) => m.type === 'edit')).length;
   /** Download; with removeOld, pages with edited lines become images so the old words are really gone. */
   const downloadAll = async (removeOld) => {
@@ -669,14 +785,17 @@ export function PdfWorkbench({
         out = await replacePages(out, images);
       } finally { doc.destroy(); }
     }
-    save(out, name);
+    await save(out, name);
     noteFallback(report);
   };
-  const download = () => { if (editedPages || permanent) setDialog('download'); else run(() => downloadAll(false)); };
+  const download = () => {
+    if (protect?.kind === 'new' && !secrets.current) { setDialog('protect'); return; } // passwords to re-enter first
+    if (editedPages || permanent) setDialog('download'); else run(() => downloadAll(false));
+  };
   const extract = (keys = selected) => run(async () => {
     const picked = selectedInOrder(pages, keys);
     const report = {};
-    save(await buildPdf(bytes.current, picked, output(report)), `${baseName(name)} pages.pdf`);
+    await save(await buildPdf(bytes.current, picked, output(report)), `${baseName(name)} pages.pdf`);
     toast(`Saved ${picked.length} page${picked.length === 1 ? '' : 's'} as a new PDF`);
     noteFallback(report);
   });
@@ -694,6 +813,7 @@ export function PdfWorkbench({
   const split = async (groups) => {
     const report = {};
     const parts = await splitPdf(bytes.current, pages, groups, name, output(report));
+    for (const part of parts) part.bytes = await seal(part.bytes);
     saveFile(`${baseName(name)} split.zip`, zipFiles(parts), 'application/zip');
     toast(`Split into ${parts.length} file${parts.length === 1 ? '' : 's'}`);
     noteFallback(report);
@@ -737,7 +857,14 @@ export function PdfWorkbench({
   const countPages = async (file) => {
     if (isPhoto(file)) return 1;
     if (file.size > maxSize) throw new Error(`Over ${formatBytes(maxSize)}.`);
-    const d = await openPdf(new Uint8Array(await file.arrayBuffer()), workerSrc);
+    let data = new Uint8Array(await file.arrayBuffer());
+    let info = null;
+    try { info = await readProtection(data); } catch (err) { if (err.code === 'UNSUPPORTED') throw err; }
+    if (info) {
+      // Only owner restrictions: it opens without a password, so count it; otherwise it asks on Combine.
+      try { data = (await decryptPdf(data, '')).bytes; } catch (err) { if (err.code === 'PASSWORD') return { locked: true }; throw err; }
+    }
+    const d = await openPdf(data, workerSrc);
     try { return d.numPages; } finally { d.destroy(); }
   };
   /** Combine: the files in order replace the open document (it stays in Recent when kept) or go after the current page. */
@@ -1502,6 +1629,7 @@ export function PdfWorkbench({
         {keepStore && <RecentFiles items={recent} onOpen={openRecent} onRemove={removeRecent} onClearAll={clearRecent} disabled={opening} />}
         <CombineDialog open={dialog === 'combine'} onClose={() => setDialog(null)} docOpen={false} currentPage={1} maxSize={maxSize}
           countPages={countPages} onCombine={combine} />
+        <PasswordPrompt ask={pwAsk} />
       </div>
     );
   }
@@ -1532,6 +1660,8 @@ export function PdfWorkbench({
     combine: () => setDialog('combine'), blank: () => openPageDialog('blank'), duplicate: () => duplicate(ribbonKeys()),
     replace: () => openPageDialog('replace', current, ribbonKeys()), resize: () => openPageDialog('resize', current, ribbonKeys()),
     crop: () => { setView('read'); pickTool(view === 'read' && tool === 'crop' ? 'select' : 'crop'); },
+    // PH-233.
+    protect: () => setDialog('protect'), unprotect: () => setDialog('unprotect'), isProtected: !!protect,
   };
   // What the pages show: the applied stamps, with the one being set up in the dialog in place of the one it edits.
   const shownStamps = stampKind && stampDraft ? [...stamps.filter((x) => x.id !== stampDraft.id), stampDraft] : stamps;
@@ -1632,6 +1762,12 @@ export function PdfWorkbench({
               {marksTotal > 0 && ` · ${marksTotal} mark${marksTotal === 1 ? '' : 's'}`}
             </span>
           </div>
+          {protectInfo && (
+            <button type="button" className={cx('mk-pdf-lock', protectInfo.needsPasswords && 'mk-pdf-lock-warn')} onClick={() => setDialog('protect')}
+              title={protectInfo.needsPasswords ? 'Downloads are set to be protected: enter the passwords again' : `Downloads are protected (${protectInfo.method}). Click to change or remove.`}>
+              <LockIcon /> {protectInfo.needsPasswords ? 'Passwords needed' : 'Protected'}
+            </button>
+          )}
         </div>
         <div className="mk-pdf-acts">
           <Button variant="ghost" size="sm" icon={CloseIcon} label={keeping ? 'Close PDF (kept in Recent files)' : 'Close PDF'} onClick={closeDoc} disabled={busy} />
@@ -1819,7 +1955,12 @@ export function PdfWorkbench({
         onRead={readReplacement} onReplace={(ix) => run(() => replaceWith(ix))} onDiscard={discardReplace} />
       <SplitDialog open={dialog === 'split'} count={pages.length} onClose={() => setDialog(null)} onSplit={split} />
       <CompressDialog open={dialog === 'compress'} nowSize={{ bytes: totalSize, count: files.length }} scanCount={scanCount} onClose={() => setDialog(null)}
-        onBuild={buildCompressed} onSave={(b) => save(b, `${baseName(name)} compressed.pdf`)} />
+        onBuild={buildCompressed} onSave={(b) => run(() => save(b, `${baseName(name)} compressed.pdf`))} />
+      <ProtectDialog open={dialog === 'protect'} current={protectInfo} onClose={() => setDialog(null)} onApply={applyProtect}
+        onRemove={() => setDialog('unprotect')} />
+      <UnprotectDialog open={dialog === 'unprotect'} needsPassword={!!fileLock} ownerOnly={!!fileLock && !fileLock.openPassword}
+        onClose={() => setDialog(null)} check={checkRemove} onRemoved={removeProtect} />
+      <PasswordPrompt ask={pwAsk} />
     </div>
   );
 }

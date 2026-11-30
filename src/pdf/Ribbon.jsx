@@ -7,7 +7,7 @@ import {
   HighlightIcon, ImageIcon, InitialsIcon, LeftIcon, NoteIcon, PagesIcon, RightIcon, RotateLeftIcon, RotateRightIcon,
   ScanIcon, SignIcon, SplitIcon, StampIcon, TextFileIcon, TypeIcon, WordIcon, AddIcon, PrintIcon, RectIcon, OvalIcon, LineIcon,
   ArrowIcon, CalloutIcon, TextFieldIcon, CheckboxIcon, DateFieldIcon, SignFieldIcon, DetectIcon, PageNumberIcon, HeaderFooterIcon,
-  WatermarkIcon, BatesIcon, BlankPageIcon, CombineIcon, CropIcon, DuplicateIcon, ReplaceIcon, ResizeIcon,
+  WatermarkIcon, BatesIcon, BlankPageIcon, CombineIcon, CropIcon, DuplicateIcon, ReplaceIcon, ResizeIcon, LockIcon, UnlockIcon,
 } from './icons.jsx';
 
 export const RIBBON_TABS = [
@@ -181,6 +181,12 @@ export function Ribbon({ a }) {
           {exp('png', ImageIcon, 'Images')}
         </Group>
         <Group name="Scans">{readScans}</Group>
+        <Group name="Protect">
+          <Tool icon={LockIcon} label="Protect…" onClick={a.protect} disabled={a.busy}
+            title="Password to open, and no printing / copying / editing, on download (AES-256)" />
+          <Tool icon={UnlockIcon} label="Remove protection" onClick={a.unprotect} disabled={a.busy || !a.isProtected}
+            title={a.isProtected ? 'Download without a password' : 'This PDF is not protected'} />
+        </Group>
       </>
     ),
   };

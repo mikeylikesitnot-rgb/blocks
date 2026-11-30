@@ -916,6 +916,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-077",
+      "name": "PdfWorkbench: Protect",
+      "area": "PDF",
+      "status": "live",
+      "since": "2026-11-30",
+      "description": "Convert → Protect: Protect… sets a password to open (show/hide, strength hint) and no printing / no copying / no editing with an owner password; downloads, extracts, splits and Compress are AES-256 (V5/R6) encrypted by src/pdf/crypt.js (WebCrypto, no library); a lock badge shows while downloads are protected; Remove protection asks for the file's password. Opening a protected PDF asks for its password (wrong password says so) and decrypts RC4 40/128, AES-128 and AES-256 files to an editable copy whose downloads keep its protection unless removed. Passwords and keys are never kept in the browser. For Project Hub PH-233.",
+      "branch": "ph-233-pdf-protect",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

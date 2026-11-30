@@ -130,13 +130,22 @@ export function highestId(ids, prefix) {
 }
 
 /** The work state written for a document: what a reload needs to put it back exactly. Undo history is left out. */
-export function workState({ files, pages, formValues, lockForms, ocr, stamps = [], current, tool, view, zoom, panel, opts }) {
-  return { v: 1, files, pages, formValues, lockForms, ocr: [...ocr], stamps, current, tool, view, zoom, panel, opts };
+export function workState({ files, pages, formValues, lockForms, ocr, stamps = [], protect = null, current, tool, view, zoom, panel, opts }) {
+  return { v: 1, files, pages, formValues, lockForms, ocr: [...ocr], stamps, protect: keptProtection(protect), current, tool, view, zoom, panel, opts };
 }
 
 /** The document part (written when pages, marks, form values or read text change) and the small view part
    (written when the page, tool, view, zoom or panel changes), so turning a page doesn't rewrite every mark. */
-export const docState = ({ files, pages, formValues, lockForms, ocr, stamps = [] }) => ({ v: 1, files, pages, formValues, lockForms, ocr: [...ocr], stamps });
+export const docState = ({ files, pages, formValues, lockForms, ocr, stamps = [], protect = null }) => ({ v: 1, files, pages, formValues, lockForms, ocr: [...ocr], stamps, protect: keptProtection(protect) });
+
+/** PH-233: only that the download is protected, and how (never a password or key). A protected file's bytes are kept
+    as they came (encrypted), so a reload asks for its password; new protection asks for its passwords again. */
+export function keptProtection(p) {
+  if (!p) return null;
+  if (p.kind === 'file') return { kind: 'file', src: String(p.src) };
+  const r = p.restrictions || {};
+  return { kind: 'new', open: !!p.open, restrictions: { print: !!r.print, copy: !!r.copy, edit: !!r.edit } };
+}
 export const viewState = ({ current, tool, view, zoom, panel, opts }) => ({ current, tool, view, zoom, panel, opts });
 
 /** The Recent row for a document. */

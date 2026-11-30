@@ -444,6 +444,16 @@ on touch screens the crop tool lets the pages scroll (a tap puts a box to adjust
 the context-menu key no longer closes a menu it just opened; Undo/Redo work with focus on a ⋯ button; the page limit
 is checked for reused blank pages and for the pages a Replace actually adds; a file read for Replace is let go however
 the dialog closes; a reload never comes back in the Crop tool. MenuButton only skips scrolling to its menu when `fixed`.
+
+**v0.72.0 Protect (Project Hub PH-233).** No PdfWorkbench prop changes. Convert tab → Protect: Protect… (password to
+open, no printing / copying / editing with an owner password) and Remove protection; a lock badge in the top bar while
+downloads are protected. Downloads, extracts, splits and Compress are encrypted with AES-256 (V5/R6) by
+`src/pdf/crypt.js`, written with WebCrypto (MD5 and RC4 by hand), no new dependency. Opening a protected PDF asks for
+its password and decrypts R2-R6 (RC4 40/128, AES-128, AES-256) to a plain in-memory copy; downloads keep its own
+protection (same passwords and method) unless removed. Kept work never holds a password or key: a protected file is
+stored as it came (encrypted) and asks for its password after a reload. Work state gains `protect`
+(`{ kind: 'file', src }` or `{ kind: 'new', open, restrictions }`). New exports from `@mn/blocks/pdf`: `encryptPdf`,
+`decryptPdf`, `newProtection`, `readProtection`, `permissionBits`, `restrictionsOf`.
 v0.68.1 (review fixes): shapes stack on screen in mark order like the download; callout wrapping uses pdf-lib's
 Helvetica widths on screen too; kept marks that can't be drawn (a shape without a box or line ends) are skipped on
 restore (`drawableMark` in `src/pdf/shapes.js`); no empty Undo step when a text box is reopened and closed unchanged.

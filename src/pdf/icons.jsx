@@ -70,3 +70,5 @@ export const ReplaceIcon = make(<><rect x="3" y="3" width="8" height="10" rx="1"
 export const CropIcon = make(<path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" />);
 export const ResizeIcon = make(<><rect x="4" y="4" width="16" height="16" rx="1.5" /><path d="M9 15l6-6M11 9h4v4" /></>);
 export const MoreIcon = make(<><circle cx="5.5" cy="12" r="1.2" fill="currentColor" /><circle cx="12" cy="12" r="1.2" fill="currentColor" /><circle cx="18.5" cy="12" r="1.2" fill="currentColor" /></>);
+export const LockIcon = make(<><rect x="5" y="11" width="14" height="10" rx="1.5" /><path d="M8 11V7.5a4 4 0 0 1 8 0V11" /></>);
+export const UnlockIcon = make(<><rect x="5" y="11" width="14" height="10" rx="1.5" /><path d="M8 11V7.5a4 4 0 0 1 7.7-1.5" /></>);
