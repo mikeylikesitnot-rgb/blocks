@@ -153,9 +153,42 @@ describe('PdfWorkbench', () => {
     await open();
     fireEvent.click(screen.getAllByRole('option')[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Move page later' }));
-    fireEvent.keyDown(window, { key: 'ArrowRight', altKey: true });
+    fireEvent.keyDown(screen.getAllByRole('option')[1], { key: 'ArrowRight', altKey: true });
     const file = await download();
     expect(await widths(file.bytes)).toEqual([200, 300, 100]);
+  });
+
+  it('keys work only inside the workbench, with Shift+arrows, Space and ⌘A', async () => {
+    await open();
+    const opts = () => screen.getAllByRole('option');
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+    expect(screen.getByText('Page 1 of 3')).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: 'Delete' });
+    expect(opts()).toHaveLength(3);
+    fireEvent.keyDown(opts()[0], { key: 'ArrowDown', shiftKey: true });
+    expect(screen.getByText('2 selected')).toBeTruthy();
+    fireEvent.keyDown(opts()[1], { key: ' ' });
+    expect(screen.getByText('Page 2 of 3')).toBeTruthy();
+    fireEvent.keyDown(opts()[1], { key: 'a', metaKey: true });
+    expect(screen.getByText('3 selected')).toBeTruthy();
+  });
+
+  it('refuses to delete every page', async () => {
+    await open();
+    fireEvent.keyDown(screen.getAllByRole('option')[0], { key: 'a', metaKey: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getAllByRole('option')).toHaveLength(3);
+    expect(await screen.findByText(/needs at least one page/)).toBeTruthy();
+  });
+
+  it('keeps the open PDF when another file fails to open', async () => {
+    await open();
+    const input = document.querySelector('input[type=file]');
+    const bad = new File([new Uint8Array([1, 2, 3])], 'broken.pdf', { type: 'application/pdf' });
+    await act(async () => { fireEvent.change(input, { target: { files: [bad] } }); });
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getAllByRole('option')).toHaveLength(3);
+    expect(screen.getByText(/Deal 2291\.pdf · 3 pages/)).toBeTruthy();
   });
 
   it('adds a second PDF after the current page', async () => {

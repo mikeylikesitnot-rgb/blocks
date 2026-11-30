@@ -24,7 +24,11 @@ async function loadSources(sources, pages) {
  */
 export async function buildPdf(sources, pages, { replace } = {}) {
   if (!pages.length) throw new Error('There are no pages to save.');
-  const docs = await loadSources(sources, pages);
+  return assemble(await loadSources(sources, pages), pages, replace);
+}
+
+/** Write `pages` from already-loaded pdf-lib documents (so Split parses each source once). */
+async function assemble(docs, pages, replace) {
   const out = await PDFDocument.create();
   for (const p of pages) {
     const image = replace?.get(p.key);
@@ -45,13 +49,15 @@ export async function buildPdf(sources, pages, { replace } = {}) {
 /** One file per group of positions (from parseRanges, or one group per page). */
 export async function splitPdf(sources, pages, groups, name) {
   const base = baseName(name);
+  const docs = await loadSources(sources, pages);
   const files = [];
   for (const group of groups) {
     const picked = group.map((i) => pages[i]);
+    if (!picked.length || picked.some((p) => !p)) throw new Error('A range is outside the document.');
     const first = group[0] + 1;
     const last = group[group.length - 1] + 1;
     const label = first === last ? `p${first}` : `p${first}-${last}`;
-    files.push({ name: `${base} ${label}.pdf`, bytes: await buildPdf(sources, picked) });
+    files.push({ name: `${base} ${label}.pdf`, bytes: await assemble(docs, picked) });
   }
   return files;
 }

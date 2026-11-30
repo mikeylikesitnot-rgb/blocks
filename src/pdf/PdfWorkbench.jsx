@@ -34,7 +34,9 @@ export function PdfWorkbench({
   const [error, setError] = useState('');
   const [opening, setOpening] = useState(false);
   const [dialog, setDialog] = useState(null); // 'split' | 'compress'
-  const [scanCount, setScanCount] = useState(0);
+  const [scanCount, setScanCount] = useState(null); // null = still checking
+  const scanCache = useRef(new Map()); // `${src}:${index}` -> scanned?
+  const root = useRef(null);
   const bytes = useRef(new Map()); // src id -> Uint8Array
   const docs = useRef(new Map()); // src id -> pdf.js document
   const [docsVersion, setDocsVersion] = useState(0);
@@ -64,28 +66,34 @@ export function PdfWorkbench({
     setPages(next);
   }, [pages]);
 
-  /** Read files into sources; returns the new pages in order. */
+  /** Read files without touching what is open; the caller keeps them (commit) or nothing changes. */
   const readFiles = async (list, base) => {
     const added = [];
     const newFiles = [];
-    for (const file of list) {
-      if (file.size > maxSize) { toast.error(`${file.name} is over ${formatBytes(maxSize)}.`); continue; }
-      const data = new Uint8Array(await file.arrayBuffer());
-      const doc = await openPdf(data, workerSrc);
-      if (base + added.length + doc.numPages > maxPages) {
-        doc.destroy();
-        toast.error(`${file.name} would go past ${maxPages} pages.`);
-        continue;
+    const newBytes = new Map();
+    const newDocs = new Map();
+    try {
+      for (const file of list) {
+        if (file.size > maxSize) { toast.error(`${file.name} is over ${formatBytes(maxSize)}.`); continue; }
+        const data = new Uint8Array(await file.arrayBuffer());
+        const doc = await openPdf(data, workerSrc);
+        if (base + added.length + doc.numPages > maxPages) {
+          doc.destroy();
+          toast.error(`${file.name} would go past ${maxPages} pages.`);
+          continue;
+        }
+        if (file.size > warnSize) toast.info(`${file.name} is large (${formatBytes(file.size)}); pages may draw slowly.`);
+        const id = `s${nextSrc++}`;
+        newBytes.set(id, data);
+        newDocs.set(id, doc);
+        newFiles.push({ id, name: file.name, size: file.size });
+        added.push(...pagesFor(id, doc.numPages));
       }
-      if (file.size > warnSize) toast.info(`${file.name} is large (${formatBytes(file.size)}); pages may draw slowly.`);
-      const id = `s${nextSrc++}`;
-      bytes.current.set(id, data);
-      docs.current.set(id, doc);
-      newFiles.push({ id, name: file.name, size: file.size });
-      added.push(...pagesFor(id, doc.numPages));
+    } catch (err) {
+      for (const d of newDocs.values()) d.destroy();
+      throw err;
     }
-    if (newFiles.length) setDocsVersion((v) => v + 1);
-    return { added, newFiles };
+    return { added, newFiles, newBytes, newDocs };
   };
 
   const run = async (fn) => {
@@ -96,11 +104,15 @@ export function PdfWorkbench({
   const openFiles = (list) => run(async () => {
     if (!list.length) return;
     if (history.length && !(await confirm({ title: 'Open another PDF?', body: 'Changes to this one that you have not downloaded will be lost.', confirmLabel: 'Open', danger: true }))) return;
+    // Read first: a file that fails leaves the open document as it was.
+    const { added, newFiles, newBytes, newDocs } = await readFiles(list, 0);
+    if (!added.length) return;
     for (const d of docs.current.values()) d.destroy();
-    docs.current = new Map();
-    bytes.current = new Map();
-    setFiles([]); setPages([]);
-    const { added, newFiles } = await readFiles(list, 0);
+    docs.current = newDocs;
+    bytes.current = newBytes;
+    scanCache.current = new Map();
+    setDocsVersion((v) => v + 1);
+    anchor.current = null;
     setFiles(newFiles);
     setPages(added);
     setHistory([]);
@@ -109,8 +121,11 @@ export function PdfWorkbench({
   });
 
   const addFiles = (list) => run(async () => {
-    const { added, newFiles } = await readFiles(list, pages.length);
+    const { added, newFiles, newBytes, newDocs } = await readFiles(list, pages.length);
     if (!added.length) return;
+    for (const [id, d] of newDocs) docs.current.set(id, d);
+    for (const [id, b] of newBytes) bytes.current.set(id, b);
+    setDocsVersion((v) => v + 1);
     const at = pages.length ? current + 1 : 0;
     setFiles((f) => [...f, ...newFiles]);
     change(insertPages(pages, at, added));
@@ -119,15 +134,23 @@ export function PdfWorkbench({
     toast(`${added.length} page${added.length === 1 ? '' : 's'} added after page ${at}`);
   });
 
-  // Count scanned pages when Compress opens (no text layer = scan).
+  /** Is this page a scan (no text layer)? Checked once per source page. */
+  const scanned = async (p) => {
+    const k = `${p.src}:${p.index}`;
+    if (!scanCache.current.has(k)) scanCache.current.set(k, await isScanned(docs.current.get(p.src), p.index));
+    return scanCache.current.get(k);
+  };
+
+  // Count scanned pages when Compress opens; the dialog says "Checking…" until done.
   useEffect(() => {
-    if (dialog !== 'compress') return;
+    if (dialog !== 'compress') return undefined;
     let gone = false;
+    setScanCount(null);
     (async () => {
       let n = 0;
-      for (const p of pages) if (await isScanned(docs.current.get(p.src), p.index)) n += 1;
+      for (const p of pages) if (await scanned(p)) n += 1;
       if (!gone) setScanCount(n);
-    })().catch(() => setScanCount(0));
+    })().catch(() => { if (!gone) setScanCount(0); });
     return () => { gone = true; };
   }, [dialog, pages]);
 
@@ -139,22 +162,26 @@ export function PdfWorkbench({
     const keys = new Set(prev.map((p) => p.key));
     setSelected((s) => s.filter((k) => keys.has(k)));
     setCurrent((c) => Math.min(c, Math.max(0, prev.length - 1)));
+    anchor.current = null;
   }, [history]);
 
   const rotate = (delta) => change(rotatePages(pages, selected, delta));
   const remove = useCallback(() => {
     if (!selected.length) return;
+    if (selected.length >= pages.length) { toast.error('A PDF needs at least one page. Use Extract to keep only some.'); return; }
     const next = removePages(pages, selected);
     const n = selected.length;
     change(next);
     setCurrent((c) => Math.min(c, Math.max(0, next.length - 1)));
     setSelected(next[0] ? [next[Math.min(current, next.length - 1)].key] : []);
+    anchor.current = null;
     toast(`${n} page${n === 1 ? '' : 's'} deleted · Undo brings ${n === 1 ? 'it' : 'them'} back`);
   }, [pages, selected, current, change, toast]);
   const move = (from, to) => {
     if (to < 0 || to >= pages.length) return;
     change(movePage(pages, from, to));
     setCurrent(to);
+    anchor.current = to;
   };
 
   const save = (bytesOut, fileName) => saveFile(fileName, bytesOut);
@@ -174,7 +201,7 @@ export function PdfWorkbench({
     const replace = new Map();
     for (const p of pages) {
       const doc = docs.current.get(p.src);
-      if (await isScanned(doc, p.index)) replace.set(p.key, await pageAsJpeg(doc, p.index, p.rotate));
+      if (await scanned(p)) replace.set(p.key, await pageAsJpeg(doc, p.index, p.rotate));
     }
     return buildPdf(bytes.current, pages, { replace });
   };
@@ -194,33 +221,48 @@ export function PdfWorkbench({
     setCurrent(i);
   };
 
-  // Keys: ←/→ (or ↑/↓) change page in Read; Alt+←/→ move the current page; Delete; ⌘Z.
-  useEffect(() => {
-    const onKey = (e) => {
-      if (!pages.length || dialog) return;
-      const t = e.target;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      if (document.querySelector('[role=dialog], dialog[open]')) return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
-      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(); return; }
-      const back = e.key === 'ArrowLeft' || e.key === 'ArrowUp';
-      const fwd = e.key === 'ArrowRight' || e.key === 'ArrowDown';
-      if (!back && !fwd) return;
+  /* Keys work only inside the workbench, so the host page keeps its own scrolling and shortcuts.
+     ←/→ (↑/↓) change page, Shift adds to the pick, Alt moves the page; Space toggles; ⌘A picks all
+     and Delete removes (both only with a page focused); ⌘Z undoes. */
+  const onKeyDown = (e) => {
+    if (!pages.length || dialog || opening) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    const inList = !!t?.closest?.('[role=listbox]');
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
+    if (!inList) return;
+    if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); setSelected(pages.map((p) => p.key)); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(); return; }
+    if (e.key === ' ') {
       e.preventDefault();
-      if (e.altKey) { move(current, current + (fwd ? 1 : -1)); return; }
-      const next = Math.max(0, Math.min(pages.length - 1, current + (fwd ? 1 : -1)));
-      setCurrent(next);
+      const key = pages[current].key;
+      setSelected((s) => (s.includes(key) ? s.filter((k) => k !== key) : [...s, key]));
+      return;
+    }
+    const back = e.key === 'ArrowLeft' || e.key === 'ArrowUp';
+    const fwd = e.key === 'ArrowRight' || e.key === 'ArrowDown';
+    if (!back && !fwd) return;
+    e.preventDefault();
+    if (e.altKey) { move(current, current + (fwd ? 1 : -1)); return; }
+    const next = Math.max(0, Math.min(pages.length - 1, current + (fwd ? 1 : -1)));
+    if (e.shiftKey) {
+      if (anchor.current === null) anchor.current = current;
+      const [a, b] = [Math.min(anchor.current, next), Math.max(anchor.current, next)];
+      setSelected(pages.slice(a, b + 1).map((p) => p.key));
+    } else {
       setSelected([pages[next].key]);
       anchor.current = next;
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
+    }
+    setCurrent(next);
+  };
 
-  // Keep the current thumbnail in view.
+  // Keep the current thumbnail in view, and move focus to it when focus is already in the list.
   useEffect(() => {
-    document.querySelector(`[data-mk-pdf-pos="${current}"]`)?.scrollIntoView?.({ block: 'nearest' });
-  }, [current, view]);
+    const el = root.current?.querySelector(`[data-mk-pdf-pos="${current}"]`);
+    el?.scrollIntoView?.({ block: 'nearest' });
+    if (el && root.current.querySelector('[role=listbox]')?.contains(document.activeElement)) el.focus();
+  }, [current, view, pages]);
 
   const drag = useRef(null);
   const [over, setOver] = useState(null);
@@ -249,7 +291,7 @@ export function PdfWorkbench({
   const cur = pages[current] || pages[0];
 
   return (
-    <div className={cx('mk-pdf', className)} data-docs={docsVersion}>
+    <div ref={root} className={cx('mk-pdf', className)} data-docs={docsVersion} onKeyDown={onKeyDown}>
       {fileInput(openInput, openFiles, true)}
       {fileInput(addInput, addFiles, true)}
       <div className="mk-pdf-head">
@@ -310,9 +352,9 @@ export function PdfWorkbench({
           </div>
         )}
       </div>
-      <p className="mk-pdf-hint">Files stay in this browser. ⌘/Ctrl-click or Shift-click to pick several pages; drag or Alt+←/→ to move; Delete; ⌘Z to undo.</p>
+      <p className="mk-pdf-hint">Files stay in this browser. Pick several pages with ⌘/Ctrl-click, Shift-click, Shift+arrows, Space or ⌘A; move with drag or Alt+←/→; Delete; ⌘Z to undo.</p>
       <SplitDialog open={dialog === 'split'} count={pages.length} onClose={() => setDialog(null)} onSplit={split} />
-      <CompressDialog open={dialog === 'compress'} nowSize={totalSize} scanCount={scanCount} onClose={() => setDialog(null)}
+      <CompressDialog open={dialog === 'compress'} nowSize={{ bytes: totalSize, count: files.length }} scanCount={scanCount} onClose={() => setDialog(null)}
         onBuild={buildCompressed} onSave={(b) => save(b, `${baseName(name)} compressed.pdf`)} />
     </div>
   );

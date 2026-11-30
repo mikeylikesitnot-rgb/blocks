@@ -59,7 +59,7 @@ export function CompressDialog({ open, nowSize, scanCount, onClose, onBuild, onS
   const ready = result && result.mode === mode;
 
   return (
-    <Modal open={open} onClose={onClose} title="Compress" subtitle={`Now ${formatBytes(nowSize)}.`}
+    <Modal open={open} onClose={onClose} title="Compress" subtitle={`Original file${nowSize.count === 1 ? '' : 's'} as opened: ${formatBytes(nowSize.bytes)}.`}
       footer={<>
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         {ready
@@ -69,16 +69,18 @@ export function CompressDialog({ open, nowSize, scanCount, onClose, onBuild, onS
       <div className="mk-pdf-opts" role="radiogroup" aria-label="How much to compress">
         <label className="mk-pdf-opt"><input type="radio" name="mk-pdf-comp" checked={mode === 'light'} onChange={() => pick('light')} />
           <span><b>Light</b><small>Re-save the file without changing pages. Text stays selectable.</small></span></label>
-        <label className={`mk-pdf-opt${scanCount ? '' : ' mk-pdf-opt-off'}`}>
+        <label className={`mk-pdf-opt${scanCount ? '' : ' mk-pdf-opt-off'}`} aria-busy={scanCount === null}>
           <input type="radio" name="mk-pdf-comp" disabled={!scanCount} checked={mode === 'scans'} onChange={() => pick('scans')} />
-          <span><b>Shrink scans</b><small>{scanCount
-            ? `Redraw ${scanCount} scanned page${scanCount === 1 ? '' : 's'} at 150 dpi. Typed pages are unchanged.`
-            : 'No scanned pages in this file.'}</small></span></label>
+          <span><b>Shrink scans</b><small>{scanCount === null
+            ? 'Checking for scanned pages…'
+            : scanCount
+              ? `Redraw ${scanCount} scanned page${scanCount === 1 ? '' : 's'} at 150 dpi. Typed pages are unchanged.`
+              : 'No scanned pages in this file.'}</small></span></label>
       </div>
       {ready && (
         <p className="mk-pdf-size" aria-live="polite">
-          {formatBytes(nowSize)} → <b>{formatBytes(result.bytes.length)}</b>
-          {result.bytes.length >= nowSize && ' (no smaller; the original is already tight)'}
+          Original {formatBytes(nowSize.bytes)} → new <b>{formatBytes(result.bytes.length)}</b>
+          {result.bytes.length >= nowSize.bytes && ' (no smaller; the original is already tight)'}
         </p>
       )}
       {error && <p className="mk-pdf-err" role="alert">{error}</p>}
