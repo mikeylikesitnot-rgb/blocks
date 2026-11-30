@@ -1,9 +1,8 @@
 import { Button } from '../Button.jsx';
 import { Select } from '../Inputs.jsx';
-import { MenuButton } from '../MenuButton.jsx';
 import { MARK_COLORS, STAMPS, TEXT_SIZES } from './marks.js';
 
-const TOOLS = [
+export const TOOLS = [
   { value: 'select', label: 'Select', hint: 'Click a mark to pick it; drag to move. Delete removes it. Blue boxes are form fields: click and type.' },
   { value: 'edittext', label: 'Edit text', hint: 'Click any line of the page to change it. Enter saves, Esc cancels.' },
   { value: 'hl', label: 'Highlight', hint: 'Drag across the text to highlight it.' },
@@ -26,31 +25,33 @@ function Swatches({ value, onChange, label }) {
   );
 }
 
-/* The markup tools above the page: tool buttons, Sign, and the active tool's options. */
-export function MarkTools({ tool, setTool, opts, setOpts, onSign, selected, onDeleteMark, placing, onCancelPlace, hasForm, lockForms, setLockForms, lineCount, onFind, canRead, turnedRead }) {
+/* The thin strip under the ribbon: the active tool's name, hint and options (colours, size, stamp),
+   the placing prompt for a signature, Delete mark, and Lock form. The tools themselves are in the Ribbon. */
+export function MarkTools({ tool, view = 'read', opts, setOpts, selected, onDeleteMark, placing, onCancelPlace, hasForm, lockForms, setLockForms, lineCount, onFind, canRead, turnedRead }) {
   const active = TOOLS.find((t) => t.value === tool) || TOOLS[0];
   const set = (k) => (v) => setOpts((o) => ({ ...o, [k]: v }));
-  return (
-    <div className="mk-pdf-tools">
-      <div className="mk-pdf-toolrow">
-        {/* The tools scroll sideways on phones; Sign stays outside so its menu isn't clipped. */}
-        <div className="mk-pdf-toolscroll" role="toolbar" aria-label="Mark up">
-          {TOOLS.map((t) => (
-            <Button key={t.value} size="sm" variant={tool === t.value ? 'soft' : 'ghost'} aria-pressed={tool === t.value}
-              className={tool === t.value ? 'mk-pdf-tool-on' : ''} onClick={() => setTool(t.value)}>{t.label}</Button>
-          ))}
+  if (view !== 'read') {
+    return (
+      <div className="mk-pdf-strip">
+        <div className="mk-pdf-optrow">
+          <b className="mk-pdf-strip-name">Pages grid</b>
+          <span className="mk-pdf-hint">Pick pages with ⌘/Ctrl-click, Shift-click or Shift+arrows; drag or Alt+←/→ to move; Delete removes; double-click opens a page.</span>
         </div>
-        <MenuButton label="Sign" variant="primary" size="sm" align="end"
-          items={[{ label: 'Signature', onClick: () => onSign('signature') }, { label: 'Initials', onClick: () => onSign('initials') }]} />
       </div>
+    );
+  }
+  return (
+    <div className="mk-pdf-strip">
       <div className="mk-pdf-optrow">
         {placing ? (
           <>
+            <b className="mk-pdf-strip-name">{placing.kind === 'initials' ? 'Initials' : 'Signature'}</b>
             <span className="mk-pdf-hint">Click on the page where the {placing.kind === 'initials' ? 'initials go' : 'signature goes'}. Drag it after to adjust.</span>
             <Button size="xs" variant="ghost" onClick={onCancelPlace}>Cancel</Button>
           </>
         ) : (
           <>
+            <b className="mk-pdf-strip-name">{active.label}</b>
             {tool === 'hl' && <Swatches label="Highlight colour" value={opts.hlColor} onChange={set('hlColor')} />}
             {tool === 'ink' && <Swatches label="Pen colour" value={opts.inkColor} onChange={set('inkColor')} />}
             {(tool === 'text' || tool === 'date') && (

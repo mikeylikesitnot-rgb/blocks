@@ -69,7 +69,7 @@ async function open(bytes) {
   render(<OverlayProvider><PdfWorkbench workerSrc="/w.js" /></OverlayProvider>);
   const file = new File([bytes], 'Deal.pdf', { type: 'application/pdf' });
   await act(async () => { fireEvent.change(document.querySelector('input[type=file]'), { target: { files: [file] } }); });
-  await screen.findByText(/Deal\.pdf · 2 pages/);
+  await screen.findByText(/^2 pages/);
   return waitFor(() => { const l = document.querySelector('.mk-pdf-layer'); if (!l) throw new Error('no layer'); return l; });
 }
 const tool = (name) => fireEvent.click(screen.getByRole('button', { name }));

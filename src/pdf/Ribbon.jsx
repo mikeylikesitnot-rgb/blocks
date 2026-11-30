@@ -1,0 +1,157 @@
+import { useState } from 'react';
+import { Button } from '../Button.jsx';
+import { Tabs } from '../Layout.jsx';
+import { MenuButton } from '../MenuButton.jsx';
+import { cx } from '../cx.js';
+import {
+  CompressIcon, CursorIcon, DateIcon, DeleteIcon, DrawIcon, EditIcon, ExcelIcon, ExtractIcon, FindIcon, GridIcon,
+  HighlightIcon, ImageIcon, InitialsIcon, LeftIcon, NoteIcon, PagesIcon, RightIcon, RotateLeftIcon, RotateRightIcon,
+  ScanIcon, SignIcon, SplitIcon, StampIcon, TextFileIcon, TypeIcon, WordIcon, AddIcon,
+} from './icons.jsx';
+
+export const RIBBON_TABS = [
+  { value: 'home', label: 'Home' },
+  { value: 'edit', label: 'Edit' },
+  { value: 'pages', label: 'Pages' },
+  { value: 'sign', label: 'Sign' },
+  { value: 'convert', label: 'Convert' },
+];
+
+/** One ribbon tool: icon over label. `pressed` is set only for tools that stay on (modes). */
+function Tool({ icon, label, ariaLabel, onClick, pressed, disabled, title, accent }) {
+  return (
+    <Button variant="ghost" size="sm" icon={icon} onClick={onClick} disabled={disabled} title={title}
+      aria-label={ariaLabel} aria-pressed={pressed}
+      className={cx('mk-pdf-tool', pressed && 'mk-pdf-tool-on', accent && 'mk-pdf-tool-accent')}>
+      {label}
+    </Button>
+  );
+}
+
+function Group({ name, children }) {
+  return (
+    <div className="mk-pdf-group" role="group" aria-label={name}>
+      <div className="mk-pdf-group-row">{children}</div>
+      <span className="mk-pdf-group-name" aria-hidden>{name}</span>
+    </div>
+  );
+}
+
+/*
+ * The ribbon: Home · Edit · Pages · Sign · Convert tabs, each a row of named groups of tools.
+ * `a` carries the workbench's state and actions; tools that can't run right now are disabled.
+ */
+export function Ribbon({ a }) {
+  const [tab, setTab] = useState('home');
+  const read = a.view === 'read';
+  const mode = (value, icon, label) => (
+    <Tool key={value} icon={icon} label={label} pressed={read && a.tool === value} disabled={!read || a.busy}
+      title={read ? undefined : 'Switch to Read view to use this tool'} onClick={() => a.setTool(value)} />
+  );
+  const signMenu = (
+    <MenuButton key="sign" disabled={!read || a.busy} caret={false}
+      className="mk-btn mk-btn-ghost mk-btn-sm mk-pdf-tool mk-pdf-tool-accent"
+      label={<><SignIcon className="mk-icon" />Sign</>}
+      items={[{ label: 'Signature', onClick: () => a.onSign('signature') }, { label: 'Initials', onClick: () => a.onSign('initials') }]} />
+  );
+  const readScans = (
+    <Tool icon={ScanIcon} label="Read scans" onClick={a.readScans} disabled={!a.canRead || !a.unread || a.busy}
+      title={!a.canRead ? 'Reading scans is not set up here' : !a.unread ? 'No unread scanned pages' : `Read ${a.unread} scanned page${a.unread === 1 ? '' : 's'}`} />
+  );
+  const exp = (kind, icon, label) => <Tool icon={icon} label={label} onClick={() => a.exportAs(kind)} disabled={a.busy} />;
+  const none = a.none || a.busy;
+
+  const groups = {
+    home: (
+      <>
+        <Group name="Tools">
+          {mode('select', CursorIcon, 'Select')}
+          {mode('edittext', EditIcon, 'Edit text')}
+          {mode('hl', HighlightIcon, 'Highlight')}
+          {mode('text', TypeIcon, 'Text')}
+        </Group>
+        <Group name="Mark up">
+          {mode('ink', DrawIcon, 'Draw')}
+          {mode('note', NoteIcon, 'Note')}
+          {mode('stamp', StampIcon, 'Stamp')}
+          {mode('date', DateIcon, 'Date')}
+        </Group>
+        <Group name="Sign">{signMenu}</Group>
+      </>
+    ),
+    edit: (
+      <>
+        <Group name="Text">
+          {mode('edittext', EditIcon, 'Edit text')}
+          <Tool icon={FindIcon} label="Find & replace" onClick={a.onFind} disabled={a.busy} />
+          {mode('text', TypeIcon, 'Text')}
+          {mode('date', DateIcon, 'Date')}
+        </Group>
+        <Group name="Mark up">
+          {mode('hl', HighlightIcon, 'Highlight')}
+          {mode('ink', DrawIcon, 'Draw')}
+          {mode('note', NoteIcon, 'Note')}
+          {mode('stamp', StampIcon, 'Stamp')}
+        </Group>
+        <Group name="Scans">{readScans}</Group>
+      </>
+    ),
+    pages: (
+      <>
+        <Group name="Turn">
+          <Tool icon={RotateLeftIcon} label="Rotate left" onClick={() => a.rotate(-90)} disabled={none} />
+          <Tool icon={RotateRightIcon} label="Rotate right" onClick={() => a.rotate(90)} disabled={none} />
+        </Group>
+        <Group name="Order">
+          <Tool icon={LeftIcon} label="Move earlier" ariaLabel="Move page earlier" onClick={a.moveEarlier} disabled={!a.canEarlier || a.busy} />
+          <Tool icon={RightIcon} label="Move later" ariaLabel="Move page later" onClick={a.moveLater} disabled={!a.canLater || a.busy} />
+        </Group>
+        <Group name="Pages">
+          <Tool icon={AddIcon} label="Insert PDF" onClick={a.insert} disabled={a.busy} title="Add a PDF or photo after the current page" />
+          <Tool icon={DeleteIcon} label="Delete" onClick={a.remove} disabled={none} />
+          <Tool icon={ExtractIcon} label="Extract" onClick={a.extract} disabled={none} />
+          <Tool icon={SplitIcon} label="Split" onClick={a.split} disabled={a.busy} />
+        </Group>
+        <Group name="Size"><Tool icon={CompressIcon} label="Compress" onClick={a.compress} disabled={a.busy} /></Group>
+        <Group name="View">
+          <Tool icon={GridIcon} label="Grid" ariaLabel="Pages grid" pressed={a.view === 'pages'}
+            onClick={() => a.setView(a.view === 'pages' ? 'read' : 'pages')} />
+          <Tool icon={PagesIcon} label="Read" ariaLabel="Read view" pressed={read} onClick={() => a.setView('read')} />
+        </Group>
+      </>
+    ),
+    sign: (
+      <>
+        <Group name="Sign">
+          <Tool icon={SignIcon} label="Signature" onClick={() => a.onSign('signature')} disabled={!read || a.busy} accent />
+          <Tool icon={InitialsIcon} label="Initials" onClick={() => a.onSign('initials')} disabled={!read || a.busy} />
+          {mode('date', DateIcon, 'Date')}
+        </Group>
+        <Group name="Fill">
+          {mode('select', CursorIcon, 'Fill form')}
+          {mode('text', TypeIcon, 'Text')}
+        </Group>
+      </>
+    ),
+    convert: (
+      <>
+        <Group name="Export">
+          {exp('docx', WordIcon, 'Word')}
+          {exp('xlsx', ExcelIcon, 'Excel')}
+          {exp('txt', TextFileIcon, 'Text')}
+          {exp('png', ImageIcon, 'Images')}
+        </Group>
+        <Group name="Scans">{readScans}</Group>
+      </>
+    ),
+  };
+
+  return (
+    <div className="mk-pdf-ribbonwrap">
+      <Tabs className="mk-pdf-tabs" label="Ribbon" items={RIBBON_TABS} value={tab} onChange={setTab} />
+      <div className="mk-pdf-ribbon" role="toolbar" aria-label={`${RIBBON_TABS.find((t) => t.value === tab).label} tools`}>
+        {groups[tab]}
+      </div>
+    </div>
+  );
+}

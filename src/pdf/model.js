@@ -80,3 +80,21 @@ export function pushHistory(history, pages, max = 30) {
   const out = [...history, pages];
   return out.length > max ? out.slice(out.length - max) : out;
 }
+
+/** Zoom steps, in percent of a 8.5in page at 96 dpi (816 px). */
+export const ZOOM_STEPS = [50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400];
+export const ZOOM_BASE = 816;
+
+/** The next zoom step in (dir 1) or out (dir -1) from `percent`; stays at the ends. */
+export function nextZoom(percent, dir) {
+  if (dir > 0) return ZOOM_STEPS.find((z) => z > percent + 1) ?? ZOOM_STEPS[ZOOM_STEPS.length - 1];
+  return [...ZOOM_STEPS].reverse().find((z) => z < percent - 1) ?? ZOOM_STEPS[0];
+}
+
+/** A typed page number ("3", " 12 ") as a 0-based index inside 0..count-1, or null if it isn't one. */
+export function parsePageBox(text, count) {
+  const t = String(text ?? '').trim();
+  if (!/^\d+$/.test(t) || count < 1) return null;
+  const n = Number(t);
+  return Math.max(0, Math.min(count - 1, n - 1));
+}

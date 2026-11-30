@@ -1,19 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../Button.jsx';
-import { Segmented } from '../Layout.jsx';
 import { Banner } from '../States.jsx';
 import { FileDrop, formatBytes } from '../Attachments.jsx';
 import { Modal, useConfirm, useToast } from '../Overlay.jsx';
 import { Textarea } from '../Inputs.jsx';
 import { cx } from '../cx.js';
 import {
-  baseName, insertPages, movePage, pagesFor, pushHistory, removePages, rotatePages, selectedInOrder,
+  baseName, insertPages, movePage, nextZoom, pagesFor, pushHistory, removePages, rotatePages, selectedInOrder, ZOOM_BASE,
 } from './model.js';
 import { buildPdf, formFieldCount, replacePages, splitPdf, zipFiles } from './ops.js';
 import { imageToPdfBytes, isScanned, openPdf, pageAsJpeg, pageAsPng, pageTextLines, samplePage, saveFile } from './render.js';
 import { readPage, stopOcr } from './ocr.js';
 import { toDocx, toText, toXlsx } from './export.js';
-import { MenuButton } from '../MenuButton.jsx';
 import { OcrBanner } from './OcrBanner.jsx';
 import { addMark, editMark, markCount, removeMark, updateMark } from './marks.js';
 import { lineBox } from './TextLines.jsx';
@@ -23,18 +21,31 @@ import { CompressDialog, DownloadDialog, ExportDialog, SplitDialog } from './Dia
 import { EditLayer } from './EditLayer.jsx';
 import { MarkTools } from './MarkTools.jsx';
 import { SignDialog } from './SignDialog.jsx';
+import { Ribbon } from './Ribbon.jsx';
+import { StatusBar } from './StatusBar.jsx';
+import { BookmarksPanel, SearchPanel } from './SidePanels.jsx';
+import { BookmarkIcon, CloseIcon, DeleteIcon, DownloadIcon, ExtractIcon, OpenIcon, PagesIcon, PdfFileIcon, AddIcon, RotateLeftIcon, RotateRightIcon, SearchIcon, UndoIcon } from './icons.jsx';
 import './pdf.css';
 
 const ACCEPT = ['application/pdf', '.pdf', 'image/jpeg', 'image/png', '.jpg', '.jpeg', '.png'];
 const isPhoto = (f) => /^image\/(jpeg|png)$/.test(f.type) || /\.(jpe?g|png)$/i.test(f.name || '');
+const PANELS = [
+  { value: 'pages', label: 'Pages', icon: PagesIcon },
+  { value: 'search', label: 'Search', icon: SearchIcon },
+  { value: 'bookmarks', label: 'Bookmarks', icon: BookmarkIcon },
+];
+// Phones get the side panel as a drawer over the page, closed until asked for.
+const narrow = () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 640px)').matches;
 const MIME = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', txt: 'text/plain;charset=utf-8', png: 'application/zip' };
 let nextSrc = 1;
 
 /* Read a PDF and organise its pages, all in the browser: merge, reorder, rotate,
    delete, extract, split and compress; fill its form, mark it up and sign it. Needs pdfjs-dist, pdf-lib and fflate
-   (optional peers) and an OverlayProvider above it. */
+   (optional peers) and an OverlayProvider above it. Laid out like a desktop PDF editor: top bar, ribbon,
+   options strip, side panel (Pages / Search / Bookmarks), the page, and a status bar. `fill` makes it take
+   its container's full height (give the container a height) instead of a fixed-height work area. */
 export function PdfWorkbench({
-  workerSrc, ocr, maxSize = 200e6, maxPages = 500, warnSize = 100e6, title, className = '',
+  workerSrc, ocr, maxSize = 200e6, maxPages = 500, warnSize = 100e6, title, fill = false, className = '',
 }) {
   const toast = useToast();
   const confirm = useConfirm();
@@ -57,7 +68,9 @@ export function PdfWorkbench({
   const addInput = useRef(null);
   const anchor = useRef(null);
   const viewBox = useRef(null);
-  const [viewWidth, setViewWidth] = useState(640);
+  const [availWidth, setAvailWidth] = useState(640); // room for the page at Fit width
+  const [zoom, setZoom] = useState('fit'); // 'fit' or a percent of an 8.5in page
+  const [panel, setPanel] = useState(() => (narrow() ? null : 'pages'));
   // Story 2: markup, forms and signing (Read view only).
   const [tool, setTool] = useState('select');
   const [opts, setOpts] = useState({ hlColor: '#ffd60a', inkColor: '#0b2a6b', textColor: '#0b2a6b', textSize: 12, stamp: 'PAID' });
@@ -84,14 +97,22 @@ export function PdfWorkbench({
   // Close every pdf.js document when the workbench goes away.
   useEffect(() => () => { for (const d of docs.current.values()) d.destroy(); stopOcr(); }, []);
 
-  // Width of the page view, so the page fills it (up to 900px).
+  // Room in the page view (less its padding), so Fit width fills it.
   useEffect(() => {
     const el = viewBox.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(() => setViewWidth(Math.max(200, Math.min(900, el.clientWidth - 48))));
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+      setAvailWidth(Math.max(200, Math.floor(el.clientWidth - pad)));
+    };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, [view, pages.length > 0]);
+  const fitPercent = Math.round((availWidth / ZOOM_BASE) * 100);
+  const viewWidth = zoom === 'fit' ? availWidth : Math.round((ZOOM_BASE * zoom) / 100);
+  const zoomBy = (dir) => setZoom((z) => nextZoom(z === 'fit' ? fitPercent : z, dir));
 
   const totalSize = files.reduce((n, f) => n + f.size, 0);
   const name = files[0]?.name || 'document.pdf';
@@ -164,6 +185,7 @@ export function PdfWorkbench({
     setFormValues({}); setLockForms(false); setMarkSel(null); setPlacing(null); setTool('select');
     setSelected(added[0] ? [added[0].key] : []);
     setCurrent(0);
+    setZoom('fit');
   });
 
   const addFiles = (list) => run(async () => {
@@ -474,6 +496,18 @@ export function PdfWorkbench({
     setCurrent(i);
   };
 
+  /** Go to page i (status bar, search, bookmarks): it becomes the current and only picked page. */
+  const goTo = (i, { read = false } = {}) => {
+    if (i < 0 || i >= pages.length) return;
+    setCurrent(i);
+    setSelected([pages[i].key]);
+    anchor.current = i;
+    if (read) setView('read');
+  };
+  /** A jump from the side panel; on a phone the drawer closes so the page shows. */
+  const jumpFromPanel = (i) => { goTo(i, { read: true }); if (narrow()) setPanel(null); };
+  const togglePanel = (p) => setPanel((cur) => (cur === p ? null : p));
+
   /* Keys work only inside the workbench, so the host page keeps its own scrolling and shortcuts.
      ←/→ (↑/↓) change page, Shift adds to the pick, Alt moves the page; Space toggles; ⌘A picks all
      and Delete removes (both only with a page focused); ⌘Z undoes. */
@@ -520,7 +554,7 @@ export function PdfWorkbench({
   const drag = useRef(null);
   const [over, setOver] = useState(null);
   const thumbs = useMemo(() => pages.map((p, i) => ({ p, i })), [pages]);
-  const thumbWidth = view === 'read' ? 108 : 168;
+  const thumbWidth = view === 'read' ? 120 : 168;
   const doc = (p) => docs.current.get(p.src);
 
   const fileInput = (ref, onPick, multiple) => (
@@ -530,7 +564,7 @@ export function PdfWorkbench({
 
   if (!pages.length) {
     return (
-      <div className={cx('mk-pdf', 'mk-pdf-empty', className)}>
+      <div className={cx('mk-pdf', 'mk-pdf-empty', fill && 'mk-pdf-fill', className)}>
         {error && <Banner>{error}</Banner>}
         <FileDrop accept={ACCEPT} maxSize={maxSize} multiple label={opening ? 'Opening…' : 'Open PDF'} disabled={opening}
           hint={`Drop PDFs or photos of documents (they are merged) · up to ${formatBytes(maxSize)} · nothing is uploaded`}
@@ -544,89 +578,126 @@ export function PdfWorkbench({
   const cur = pages[current] || pages[0];
   const formFields = files.reduce((n, f) => n + (f.fields || 0), 0);
   const marksTotal = markCount(pages);
+  const busy = opening || !!reading;
+  const unread = unreadScans(pages);
+  const pickTool = (t) => { setTool(t); setMarkSel(null); setPlacing(null); };
+  const ribbon = {
+    view, setView, tool, setTool: pickTool, busy,
+    onSign: (k) => setSignKind(k), onFind: () => setFindOpen(true),
+    canRead: !!ocr, unread: unread.length, readScans: () => readPages(unread),
+    none, rotate, remove, extract, split: () => setDialog('split'), compress: () => setDialog('compress'),
+    moveEarlier: () => move(current, current - 1), moveLater: () => move(current, current + 1),
+    canEarlier: current > 0, canLater: current < pages.length - 1,
+    insert: () => addInput.current?.click(), exportAs: setExportKind,
+  };
+  const panelLabel = PANELS.find((p) => p.value === panel)?.label;
+  const showPanel = panel && !(panel === 'pages' && view === 'pages'); // the grid already shows the pages
+
+  const thumbList = (cls) => (
+    <div className={cls} role="listbox" aria-label="Pages" aria-multiselectable="true">
+      {thumbs.map(({ p, i }) => (
+        <div key={p.key} role="option" aria-selected={sel.has(p.key)} tabIndex={i === current ? 0 : -1}
+          data-mk-pdf-pos={i} draggable
+          className={cx('mk-pdf-thumb', sel.has(p.key) && 'mk-pdf-sel', i === current && 'mk-pdf-cur', over === i && 'mk-pdf-over')}
+          onClick={(e) => pick(e, i)}
+          onDoubleClick={() => { setCurrent(i); setView('read'); }}
+          onDragStart={(e) => { drag.current = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); }}
+          onDragOver={(e) => { if (drag.current === null) return; e.preventDefault(); setOver(i); }}
+          onDragLeave={() => setOver((o) => (o === i ? null : o))}
+          onDragEnd={() => { drag.current = null; setOver(null); }}
+          onDrop={(e) => {
+            e.preventDefault();
+            const from = drag.current;
+            drag.current = null; setOver(null);
+            if (from !== null && from !== i) { move(from, i); toast(`Page moved to ${i + 1}`); }
+          }}>
+          <PageCanvas doc={doc(p)} index={p.index} rotate={p.rotate} width={thumbWidth} label={`Page ${i + 1}`} />
+          <span className="mk-pdf-num">{i + 1}</span>
+        </div>
+      ))}
+    </div>
+  );
 
   return (
-    <div ref={root} className={cx('mk-pdf', className)} data-docs={docsVersion} onKeyDown={onKeyDown}>
+    <div ref={root} className={cx('mk-pdf', 'mk-pdf-app', fill && 'mk-pdf-fill', className)} data-docs={docsVersion} onKeyDown={onKeyDown}>
       {fileInput(openInput, openFiles, true)}
       {fileInput(addInput, addFiles, true)}
-      <div className="mk-pdf-head">
-        <div className="mk-pdf-title">
-          {title && <h2>{title}</h2>}
-          <span className="mk-pdf-file" title={files.map((f) => f.name).join(', ')}>
-            {name}{files.length > 1 ? ` + ${files.length - 1} more` : ''} · {pages.length} page{pages.length === 1 ? '' : 's'}
-            {formFields > 0 && ` · ${formFields} form field${formFields === 1 ? '' : 's'}`}
-            {marksTotal > 0 && ` · ${marksTotal} mark${marksTotal === 1 ? '' : 's'}`}
-          </span>
+      <div className="mk-pdf-top">
+        <div className="mk-pdf-doc">
+          <PdfFileIcon className="mk-pdf-doc-icon" />
+          <div className="mk-pdf-title" title={files.map((f) => f.name).join(', ')}>
+            {title && <span className="mk-pdf-apptitle">{title}</span>}
+            <b className="mk-pdf-name">{name}</b>
+            <span className="mk-pdf-file">
+              {files.length > 1 ? `+ ${files.length - 1} more · ` : ''}{pages.length} page{pages.length === 1 ? '' : 's'}
+              {formFields > 0 && ` · ${formFields} form field${formFields === 1 ? '' : 's'}`}
+              {marksTotal > 0 && ` · ${marksTotal} mark${marksTotal === 1 ? '' : 's'}`}
+            </span>
+          </div>
         </div>
-        <Segmented label="View" value={view} onChange={setView}
-          items={[{ value: 'read', label: 'Read' }, { value: 'pages', label: 'Pages' }]} />
         <div className="mk-pdf-acts">
-          <Button variant="secondary" onClick={() => openInput.current?.click()} disabled={opening || !!reading}>Open…</Button>
-          <Button variant="secondary" onClick={() => addInput.current?.click()} disabled={opening || !!reading}>Add PDF</Button>
-          <MenuButton label="Export" variant="secondary" align="end" disabled={opening || !!reading} menuClassName="mk-pdf-export-menu"
-            items={[
-              { label: 'Word document (.docx)', onClick: () => setExportKind('docx') },
-              { label: 'Excel workbook (.xlsx)', onClick: () => setExportKind('xlsx') },
-              { label: 'Plain text (.txt)', onClick: () => setExportKind('txt') },
-              { label: 'Page images (.zip of PNG)', onClick: () => setExportKind('png') },
-            ]} />
-          <Button onClick={download} loading={opening}>Download</Button>
+          <Button variant="ghost" size="sm" icon={OpenIcon} label="Open…" onClick={() => openInput.current?.click()} disabled={busy} />
+          <Button variant="ghost" size="sm" icon={UndoIcon} label="Undo" onClick={undo} disabled={!history.length} />
+          <Button variant="secondary" size="sm" icon={AddIcon} onClick={() => addInput.current?.click()} disabled={busy}>Add PDF</Button>
+          <Button size="sm" icon={DownloadIcon} onClick={download} loading={opening}>Download</Button>
         </div>
       </div>
-      <div className="mk-pdf-bar" role="toolbar" aria-label="Page actions">
-        <Button variant="ghost" size="sm" disabled={none} onClick={() => rotate(-90)}>↺ Rotate left</Button>
-        <Button variant="ghost" size="sm" disabled={none} onClick={() => rotate(90)}>↻ Rotate right</Button>
-        <Button variant="ghost" size="sm" disabled={none} onClick={remove}>Delete</Button>
-        <Button variant="ghost" size="sm" disabled={none} onClick={extract}>Extract</Button>
-        <Button variant="ghost" size="sm" onClick={() => setDialog('split')}>Split</Button>
-        <Button variant="ghost" size="sm" onClick={() => setDialog('compress')}>Compress</Button>
-        <Button variant="ghost" size="sm" disabled={current <= 0} onClick={() => move(current, current - 1)} aria-label="Move page earlier">← Move</Button>
-        <Button variant="ghost" size="sm" disabled={current >= pages.length - 1} onClick={() => move(current, current + 1)} aria-label="Move page later">Move →</Button>
-        <Button variant="ghost" size="sm" disabled={!history.length} onClick={undo}>Undo</Button>
-        <span className="mk-pdf-count" aria-live="polite">{selected.length > 1 ? `${selected.length} selected` : `Page ${current + 1} of ${pages.length}`}</span>
-      </div>
+      <Ribbon a={ribbon} />
+      <MarkTools tool={tool} view={view} opts={opts} setOpts={setOpts}
+        selected={markSel} onDeleteMark={() => { edit.remove(markSel); setMarkSel(null); }}
+        placing={placing} onCancelPlace={() => setPlacing(null)}
+        hasForm={formFields > 0} lockForms={lockForms} setLockForms={setLockForms}
+        lineCount={lineCount} onFind={() => setFindOpen(true)} canRead={!!ocr}
+        turnedRead={!!cur && !!ocrRef.current.get(`${cur.src}:${cur.index}`)?.rotate} />
       {error && <Banner>{error}</Banner>}
       <div className="mk-sr-only" aria-live="polite">{announce}</div>
       {view === 'read' && ocr && cur && (
         <OcrBanner pageNumber={current + 1} reading={reading}
           scanned={scanKeys?.has(`${cur.src}:${cur.index}`)}
           result={ocrRef.current.get(`${cur.src}:${cur.index}`)}
-          unreadScans={unreadScans(pages).length}
-          onRead={() => readPages([cur])} onReadAll={() => readPages(unreadScans(pages))} onCancel={cancelReading}
+          unreadScans={unread.length}
+          onRead={() => readPages([cur])} onReadAll={() => readPages(unread)} onCancel={cancelReading}
           onReadAgain={() => readPages([cur])} />
       )}
-      {view === 'read' && (
-        <MarkTools tool={tool} setTool={(t) => { setTool(t); setMarkSel(null); setPlacing(null); }} opts={opts} setOpts={setOpts}
-          onSign={(k) => setSignKind(k)} selected={markSel} onDeleteMark={() => { edit.remove(markSel); setMarkSel(null); }}
-          placing={placing} onCancelPlace={() => setPlacing(null)}
-          hasForm={formFields > 0} lockForms={lockForms} setLockForms={setLockForms}
-          lineCount={lineCount} onFind={() => setFindOpen(true)} canRead={!!ocr}
-          turnedRead={!!cur && !!ocrRef.current.get(`${cur.src}:${cur.index}`)?.rotate} />
-      )}
-      <div className={cx('mk-pdf-work', view === 'pages' && 'mk-pdf-work-grid')}>
-        <div className={view === 'read' ? 'mk-pdf-rail' : 'mk-pdf-grid'} role="listbox" aria-label="Pages" aria-multiselectable="true">
-          {thumbs.map(({ p, i }) => (
-            <div key={p.key} role="option" aria-selected={sel.has(p.key)} tabIndex={i === current ? 0 : -1}
-              data-mk-pdf-pos={i} draggable
-              className={cx('mk-pdf-thumb', sel.has(p.key) && 'mk-pdf-sel', i === current && 'mk-pdf-cur', over === i && 'mk-pdf-over')}
-              onClick={(e) => pick(e, i)}
-              onDoubleClick={() => { setCurrent(i); setView('read'); }}
-              onDragStart={(e) => { drag.current = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); }}
-              onDragOver={(e) => { if (drag.current === null) return; e.preventDefault(); setOver(i); }}
-              onDragLeave={() => setOver((o) => (o === i ? null : o))}
-              onDragEnd={() => { drag.current = null; setOver(null); }}
-              onDrop={(e) => {
-                e.preventDefault();
-                const from = drag.current;
-                drag.current = null; setOver(null);
-                if (from !== null && from !== i) { move(from, i); toast(`Page moved to ${i + 1}`); }
-              }}>
-              <PageCanvas doc={doc(p)} index={p.index} rotate={p.rotate} width={thumbWidth} label={`Page ${i + 1}`} />
-              <span className="mk-pdf-num">{i + 1}</span>
-            </div>
+      <div className="mk-pdf-main">
+        <nav className="mk-pdf-siderail" aria-label="Side panels">
+          {PANELS.map((p) => (
+            <Button key={p.value} variant="ghost" size="sm" icon={p.icon} label={p.label} aria-pressed={panel === p.value}
+              className={cx('mk-pdf-railbtn', panel === p.value && 'mk-pdf-tool-on')} onClick={() => togglePanel(p.value)} />
           ))}
-        </div>
-        {view === 'read' && (
+        </nav>
+        {showPanel && (
+          <aside className={cx('mk-pdf-panel', `mk-pdf-panel-${panel}`)} aria-label={panelLabel}>
+            <div className="mk-pdf-panel-head">
+              <span>{panelLabel}{panel === 'pages' && <span className="mk-pdf-panel-count">{pages.length}</span>}</span>
+              <Button variant="ghost" size="xs" icon={CloseIcon} label="Close panel" onClick={() => setPanel(null)} />
+            </div>
+            {panel === 'pages' && (
+              <>
+                <div className="mk-pdf-panel-acts" role="toolbar" aria-label="Picked pages">
+                  <Button variant="ghost" size="sm" icon={RotateLeftIcon} label="Rotate picked pages left" disabled={none} onClick={() => rotate(-90)} />
+                  <Button variant="ghost" size="sm" icon={RotateRightIcon} label="Rotate picked pages right" disabled={none} onClick={() => rotate(90)} />
+                  <Button variant="ghost" size="sm" icon={DeleteIcon} label="Delete picked pages" disabled={none} onClick={remove} />
+                  <Button variant="ghost" size="sm" icon={ExtractIcon} label="Extract picked pages" disabled={none || busy} onClick={extract} />
+                  <Button variant="ghost" size="sm" icon={AddIcon} label="Insert a PDF after this page" disabled={busy} onClick={() => addInput.current?.click()} />
+                </div>
+                {thumbList('mk-pdf-rail')}
+              </>
+            )}
+            {panel === 'search' && (
+              <div className="mk-pdf-panel-body">
+                <SearchPanel pages={pages} getLines={getLines} onJump={jumpFromPanel}
+                  unread={ocr ? unread.length : 0} onReadScans={ocr && !busy ? () => readPages(unread) : null} />
+              </div>
+            )}
+            {panel === 'bookmarks' && (
+              <div className="mk-pdf-panel-body">
+                <BookmarksPanel files={files} docFor={(id) => docs.current.get(id)} pages={pages} onJump={jumpFromPanel} />
+              </div>
+            )}
+          </aside>
+        )}
+        {view === 'pages' ? thumbList('mk-pdf-grid') : (
           <div className="mk-pdf-view" ref={viewBox}>
             <div className="mk-pdf-pagewrap" style={{ width: viewWidth }}>
               <PageCanvas key={cur.key} doc={doc(cur)} index={cur.index} rotate={cur.rotate} width={viewWidth}
@@ -641,7 +712,8 @@ export function PdfWorkbench({
           </div>
         )}
       </div>
-      <p className="mk-pdf-hint">Files stay in this browser. Pick several pages with ⌘/Ctrl-click, Shift-click, Shift+arrows, Space or ⌘A; move with drag or Alt+←/→; Delete; ⌘Z to undo.</p>
+      <StatusBar current={current} total={pages.length} onGo={(i) => goTo(i)} selectedCount={selected.length} view={view}
+        zoom={zoom} percent={zoom === 'fit' ? fitPercent : zoom} onZoom={zoomBy} onFit={() => setZoom('fit')} />
       <ExportDialog kind={exportKind} onClose={() => setExportKind(null)} selectedCount={selected.length} canRead={!!ocr}
         scansIn={(scope) => unreadScans(scope === 'selected' ? selectedInOrder(pages, selected) : pages).length}
         onExport={(o) => run(() => runExport(o))} />

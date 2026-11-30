@@ -126,7 +126,9 @@ describe('PdfWorkbench', () => {
     const input = document.querySelector('input[type=file]');
     const file = new File([await makePdf(n)], 'Deal 2291.pdf', { type: 'application/pdf' });
     await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
-    await screen.findByText(/Deal 2291\.pdf · 3 pages/);
+    await screen.findByText(/^3 pages/);
+    // Page tools live on the ribbon's Pages tab.
+    fireEvent.click(screen.getByRole('tab', { name: 'Pages' }));
   };
   const download = async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Download' }));
@@ -196,7 +198,7 @@ describe('PdfWorkbench', () => {
     await act(async () => { fireEvent.change(input, { target: { files: [bad] } }); });
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getAllByRole('option')).toHaveLength(3);
-    expect(screen.getByText(/Deal 2291\.pdf · 3 pages/)).toBeTruthy();
+    expect(screen.getByText(/^3 pages/)).toBeTruthy();
   });
 
   it('adds a second PDF after the current page', async () => {

@@ -314,6 +314,24 @@ const report = await withPage('https://example.com/reports', async (page) => {
 Headed Chrome binds loopback by default (`--remote-debugging-address` is only honoured headless). While a job is connected, manual downloads in that profile go to Playwright's temp folder.
 Rules (127.0.0.1 only, Mac not VPS, site terms): `docs/decisions/browser.md`.
 
+## PDF workbench
+
+`import { PdfWorkbench } from '@mn/blocks/pdf'` (needs pdfjs-dist, pdf-lib and fflate, and an `OverlayProvider`).
+
+```jsx
+<div style={{ height: '100vh' }}>
+  <PdfWorkbench workerSrc={workerSrc} fill />
+</div>
+```
+
+**v0.63.0 layout change.** The workbench is now laid out like a desktop PDF editor: a top bar (file name, page and
+mark count, Open, Undo, Add PDF, Download), ribbon tabs (Home · Edit · Pages · Sign · Convert), a thin options strip,
+a left rail for the Pages / Search / Bookmarks panels, and a status bar (page box, prev/next, zoom, Fit width).
+Props are unchanged except the new `fill`: with it the workbench takes its container's full height (give the
+container a height); without it the page area is a fixed `min(78vh, 1100px)` as before. `title` now shows as a small
+label before the file name. The old Export menu button is gone: exports are on the Convert tab. Apps that test the
+workbench by button names: page tools (Rotate, Delete, Extract, Split, Compress, Move) are on the Pages tab.
+
 ## Work on the kit
 
 ```bash

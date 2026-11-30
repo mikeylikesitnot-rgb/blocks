@@ -808,6 +808,18 @@
       "spec": null,
       "mockup": "https://claude.ai/artifact/5v3J27QGLhMcuRStF2NcLK",
       "fromRequest": null
+    },
+    {
+      "id": "BLK-068",
+      "name": "PdfWorkbench: ribbon layout",
+      "area": "PDF",
+      "status": "live",
+      "since": "2026-11-30",
+      "description": "Laid out like a desktop PDF editor: top bar (file name, counts, Open, Undo, Add PDF, Download), ribbon tabs Home · Edit · Pages · Sign · Convert with icon+label tools in named groups and the active tool's options in a strip, a left icon rail for Pages / Search / Bookmarks panels, and a status bar with page box and zoom (Fit width). `fill` prop takes the container's height; phones get a scrolling ribbon and drawer panels. For Project Hub PH-220.",
+      "branch": "ph-220-pdf-ribbon",
+      "spec": null,
+      "mockup": "https://claude.ai/artifact/84KQLdkXLrEAYZvEZf8gb2",
+      "fromRequest": null
     }
   ]
 }

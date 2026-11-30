@@ -62,9 +62,13 @@ async function open({ ocr = OCR, file } = {}) {
   await act(async () => { fireEvent.change(document.querySelector('input[type=file]'), { target: { files: [f] } }); });
   await waitFor(() => { if (!document.querySelector('.mk-pdf-file')) throw new Error('not open'); });
 }
+// Export lives on the ribbon's Convert tab: Word, Excel, Text, Images.
+const pickExport = (label) => {
+  fireEvent.click(screen.getByRole('tab', { name: 'Convert' }));
+  fireEvent.click(within(screen.getByRole('toolbar', { name: 'Convert tools' })).getByRole('button', { name: label }));
+};
 const exportAs = async (label, { readFirst } = {}) => {
-  fireEvent.click(screen.getByRole('button', { name: /^Export/, expanded: false }));
-  fireEvent.click(await screen.findByRole('menuitem', { name: label }));
+  pickExport(label);
   if (readFirst === false) fireEvent.click(await screen.findByLabelText(/Read \d scanned page/));
   fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Export' }));
   await waitFor(() => expect(saved).toHaveLength(1));
@@ -108,8 +112,7 @@ describe('PdfWorkbench reading scans and exports', () => {
   it('Cancel during Export → read first still finishes the export', async () => {
     await open();
     read.hang = new Promise(() => {});
-    fireEvent.click(screen.getByRole('button', { name: /^Export/, expanded: false }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Plain text (.txt)' }));
+    pickExport('Text');
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Export' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull()); // the dialog steps aside for the banner
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
@@ -119,7 +122,7 @@ describe('PdfWorkbench reading scans and exports', () => {
 
   it('Excel export reads scans first and puts each page on a sheet', async () => {
     await open();
-    const file = await exportAs('Excel workbook (.xlsx)');
+    const file = await exportAs('Excel');
     expect(file.name).toBe('Title.xlsx');
     const z = unzipSync(file.bytes);
     expect(strFromU8(z['xl/workbook.xml'])).toContain('name="Page 3"');
@@ -130,24 +133,25 @@ describe('PdfWorkbench reading scans and exports', () => {
 
   it('Word and text exports without reading leave scans empty', async () => {
     await open();
-    const docx = await exportAs('Word document (.docx)', { readFirst: false });
+    const docx = await exportAs('Word', { readFirst: false });
     expect(strFromU8(unzipSync(docx.bytes)['word/document.xml'])).toContain('Odometer 68,214');
     saved.length = 0;
-    const txt = await exportAs('Plain text (.txt)', { readFirst: false });
+    const txt = await exportAs('Text', { readFirst: false });
     expect(new TextDecoder().decode(txt.bytes)).toBe('\n\f\n\n\f\nOdometer 68,214');
     expect(read.calls).toBe(0);
   });
 
   it('page images come out as a zip with a PNG per page', async () => {
     await open();
-    const zip = await exportAs('Page images (.zip of PNG)');
+    const zip = await exportAs('Images');
     expect(Object.keys(unzipSync(zip.bytes))).toEqual(['Title p1.png', 'Title p2.png', 'Title p3.png']);
   });
 
   it('a photo opens as a page', async () => {
     const photo = new File([new Uint8Array([255, 216, 255])], 'license.jpg', { type: 'image/jpeg' });
     await open({ file: photo });
-    expect(screen.getByText(/license\.pdf · 1 page/)).toBeTruthy();
+    expect(screen.getByText(/^1 page$/)).toBeTruthy();
+    expect(screen.getByText("license.pdf")).toBeTruthy();
   });
 
   it('without the ocr setting there is no Read banner', async () => {

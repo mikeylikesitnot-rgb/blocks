@@ -63,7 +63,7 @@ async function open() {
   render(<OverlayProvider><PdfWorkbench workerSrc="/w.js" /></OverlayProvider>);
   const file = new File([await threePages()], 'Deal.pdf', { type: 'application/pdf' });
   await act(async () => { fireEvent.change(document.querySelector('input[type=file]'), { target: { files: [file] } }); });
-  await screen.findByText(/Deal\.pdf · 3 pages/);
+  await screen.findByText(/^3 pages/);
   await waitFor(() => { if (!document.querySelector('.mk-pdf-layer')) throw new Error('no layer'); });
   fireEvent.click(screen.getByRole('button', { name: 'Edit text' }));
 }
