@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { Children, Fragment, cloneElement, useEffect, useRef, useState } from 'react';
+import { readPref, writePref } from '../prefs.js';
 import { Button } from '../Button.jsx';
 import { Tabs } from '../Layout.jsx';
 import { cx } from '../cx.js';
@@ -8,7 +9,7 @@ import {
   ScanIcon, SignIcon, SplitIcon, StampIcon, TextFileIcon, TypeIcon, WordIcon, AddIcon, PrintIcon, RectIcon, OvalIcon, LineIcon,
   ArrowIcon, CalloutIcon, TextFieldIcon, CheckboxIcon, DateFieldIcon, SignFieldIcon, DetectIcon, PageNumberIcon, HeaderFooterIcon,
   WatermarkIcon, BatesIcon, BlankPageIcon, CombineIcon, CropIcon, DuplicateIcon, ReplaceIcon, ResizeIcon, LockIcon, UnlockIcon,
-  SummaryIcon, ChatIcon, CarIcon,
+  SummaryIcon, ChatIcon, CarIcon, UpIcon, DownIcon, PropertiesIcon,
 } from './icons.jsx';
 
 export const RIBBON_TABS = [
@@ -20,22 +21,41 @@ export const RIBBON_TABS = [
 ];
 /** PH-234: shown only when the app passes `ai`. */
 export const SMART_TAB = { value: 'smart', label: 'Smart Tools' };
+/** PH-236: shown only while an item is picked; the ribbon switches to it and back. */
+export const FORMAT_TAB = { value: 'format', label: 'Format' };
+const RIBBON_PREF = 'mk-pdf-ribbon';
 
-/** One ribbon tool: icon over label. `pressed` is set only for tools that stay on (modes). */
-function Tool({ icon, label, ariaLabel, onClick, pressed, disabled, title, accent }) {
+/** One ribbon tool: icon over label, or (`small`, stacked three high) icon beside label. `pressed` is set only for
+    tools that stay on (modes). */
+function Tool({ icon, label, ariaLabel, onClick, pressed, disabled, title, accent, small }) {
   return (
     <Button variant="ghost" size="sm" icon={icon} onClick={onClick} disabled={disabled} title={title}
       aria-label={ariaLabel} aria-pressed={pressed}
-      className={cx('mk-pdf-tool', pressed && 'mk-pdf-tool-on', accent && 'mk-pdf-tool-accent')}>
+      className={cx('mk-pdf-tool', small && 'mk-pdf-tool-sm', pressed && 'mk-pdf-tool-on', accent && 'mk-pdf-tool-accent')}>
       {label}
     </Button>
   );
 }
 
-function Group({ name, children }) {
+const flat = (kids) => Children.toArray(kids).flatMap((k) => (k?.type === Fragment ? flat(k.props.children) : [k]));
+
+/*
+ * A named group, Office/Nitro style (PH-235): up to three tools are all large; a bigger group shows its first two
+ * large and stacks the rest small, three to a column. `plain` groups (Format controls) lay their children out as is.
+ */
+function Group({ name, children, plain }) {
+  const tools = plain ? null : flat(children);
+  const big = tools ? (tools.length <= 3 ? tools.length : 2) : 0;
   return (
-    <div className="mk-pdf-group" role="group" aria-label={name}>
-      <div className="mk-pdf-group-row">{children}</div>
+    <div className={cx('mk-pdf-group', plain && 'mk-pdf-group-plain')} role="group" aria-label={name}>
+      <div className="mk-pdf-group-row">
+        {plain ? children : (
+          <>
+            {tools.slice(0, big)}
+            {tools.length > big && <div className="mk-pdf-group-stack">{tools.slice(big).map((t) => cloneElement(t, { small: true }))}</div>}
+          </>
+        )}
+      </div>
       <span className="mk-pdf-group-name" aria-hidden>{name}</span>
     </div>
   );
@@ -44,9 +64,34 @@ function Group({ name, children }) {
 /*
  * The ribbon: Home · Edit · Pages · Sign · Convert tabs, each a row of named groups of tools.
  * `a` carries the workbench's state and actions; tools that can't run right now are disabled.
+ * a.format ({ key, name, sections, onDelete, deleteLabel }) adds the Format tab while an item is picked.
+ * a.props ({ open, onToggle }) shows the Properties panel toggle at the end of the tab row (wide screens only).
+ * The ribbon can be minimised to its tabs (⌃ button or double-click a tab, remembered on this device); a tab then
+ * opens as a pop-over that closes once a tool is used, on Esc, or on a click elsewhere (PH-235).
  */
 export function Ribbon({ a }) {
   const [tab, setTab] = useState('home');
+  const [min, setMin] = useState(() => !!readPref(RIBBON_PREF)?.min);
+  const [peek, setPeek] = useState(false);
+  const wrap = useRef(null);
+  const toggleMin = () => setMin((m) => { writePref(RIBBON_PREF, m ? null : { min: true }); return !m; });
+  useEffect(() => { if (!min) setPeek(false); }, [min]);
+  useEffect(() => {
+    if (!peek) return undefined;
+    const away = (e) => { if (!wrap.current?.contains(e.target)) setPeek(false); };
+    // Esc closes it wherever focus is (Safari doesn't focus a tab on click).
+    const esc = (e) => { if (e.key === 'Escape') setPeek(false); };
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc); };
+  }, [peek]);
+  // The Format tab comes with a picked item and goes with it, back to the tab that was open.
+  const formatKey = a.format?.key ?? null;
+  const before = useRef('home');
+  useEffect(() => {
+    if (formatKey != null) { setTab((t) => { if (t !== 'format') before.current = t; return 'format'; }); return; }
+    setTab((t) => (t === 'format' ? before.current : t));
+  }, [formatKey]);
   const read = a.view === 'read';
   const mode = (value, icon, label) => (
     <Tool key={value} icon={icon} label={label} pressed={read && a.tool === value} disabled={!read || a.busy}
@@ -207,16 +252,43 @@ export function Ribbon({ a }) {
         <Group name="Scans">{readScans}</Group>
       </>
     ),
+    format: a.format && (
+      <>
+        {a.format.sections.map((sec) => <Group key={sec.name} name={sec.name} plain>{sec.node}</Group>)}
+        {!a.format.sections.length && (
+          <Group name={a.format.name} plain><span className="mk-pdf-hint mk-pdf-format-none">Nothing to style on this item.</span></Group>
+        )}
+        <Group name="Arrange">
+          <Tool icon={DeleteIcon} label={a.format.deleteLabel} onClick={a.format.onDelete} disabled={a.busy} />
+        </Group>
+      </>
+    ),
   };
-  const tabs = a.ai ? [...RIBBON_TABS, SMART_TAB] : RIBBON_TABS;
+  const tabs = [...RIBBON_TABS, ...(a.ai ? [SMART_TAB] : []), ...(a.format ? [FORMAT_TAB] : [])];
   const shown = tabs.some((t) => t.value === tab) ? tab : 'home';
+  const open = !min || peek;
 
   return (
-    <div className="mk-pdf-ribbonwrap">
-      <Tabs className="mk-pdf-tabs" label="Ribbon" items={tabs} value={shown} onChange={setTab} />
-      <div className="mk-pdf-ribbon" role="toolbar" aria-label={`${tabs.find((t) => t.value === shown).label} tools`}>
-        {groups[shown]}
+    <div ref={wrap} className={cx('mk-pdf-ribbonwrap', min && 'mk-pdf-ribbon-min', a.format && 'mk-pdf-has-format')}
+      onKeyDown={(e) => { if (e.key === 'Escape' && peek) { e.preventDefault(); setPeek(false); } }}>
+      <div className="mk-pdf-tabrow" onDoubleClick={(e) => { if (e.target.closest('[role="tab"]')) toggleMin(); }}>
+        <Tabs className="mk-pdf-tabs" label="Ribbon" items={tabs} value={shown}
+          onChange={(v) => { setTab(v); if (min) setPeek((p) => (v === shown ? !p : true)); }} />
+        <span className="mk-pdf-tabrow-end">
+          {a.props && (
+            <Button variant="ghost" size="xs" icon={PropertiesIcon} label={a.props.open ? 'Hide Properties panel' : 'Show Properties panel'}
+              aria-pressed={a.props.open} className={cx('mk-pdf-props-toggle', a.props.open && 'mk-pdf-tool-on')} onClick={a.props.onToggle} />
+          )}
+          <Button variant="ghost" size="xs" icon={min ? DownIcon : UpIcon} label={min ? 'Expand the ribbon' : 'Minimise the ribbon'}
+            aria-expanded={!min} className="mk-pdf-ribbon-fold" onClick={toggleMin} />
+        </span>
       </div>
+      {open && (
+        <div className={cx('mk-pdf-ribbon', min && 'mk-pdf-ribbon-peek')} role="toolbar" aria-label={`${tabs.find((t) => t.value === shown).label} tools`}
+          onClick={(e) => { if (min && e.target.closest('button')) setPeek(false); }}>
+          {groups[shown]}
+        </div>
+      )}
     </div>
   );
 }

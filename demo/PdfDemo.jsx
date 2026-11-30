@@ -15,7 +15,10 @@ import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
    for the same tools (PH-232). Convert tab → Protect sets a password to open and no printing / copying / editing on
    download (AES-256); opening a protected PDF asks for its password; Remove protection takes it off (PH-233).
    Smart Tools tab (PH-234): the app passes `ai`; this demo's is a stand-in that never leaves the page (it counts
-   words, answers with the first matching line, finds a VIN with a regex and pretends to match and update a car). */
+   words, answers with the first matching line, finds a VIN with a regex and pretends to match and update a car). Nitro look (PH-235/236): quick-access icons left
+   of the file name, large and small ribbon tools, ⌃ minimises the ribbon, the status bar has first/last page, Single
+   page / Continuous / Pages grid and a zoom slider; pick a shape for the Format tab, and on a 1100px+ window the
+   Properties panel on the right; drag the side panel's edge to resize it. */
 const wait = () => new Promise((r) => setTimeout(r, 400));
 const demoCar = { id: 7, title: '2009 BMW 328i (demo)', url: null, values: { vin: '', year: 2009, make: 'BMW', model: '328i', mileage: 120000 } };
 const demoAi = {

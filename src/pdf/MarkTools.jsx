@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Button } from '../Button.jsx';
 import { Select } from '../Inputs.jsx';
 import { MARK_COLORS, STAMPS, TEXT_SIZES } from './marks.js';
@@ -28,16 +29,18 @@ export const TOOLS = [
 ];
 
 export function Swatches({ value, onChange, label, colors = MARK_COLORS, none }) {
+  // Unique per group: the Format tab and the Properties panel can show the same swatches at once (PH-236).
+  const name = `mk-pdf-${useId()}`;
   return (
     <div className="mk-pdf-swatches" role="radiogroup" aria-label={label}>
       {none && (
         <label className="mk-pdf-swatch mk-pdf-swatch-none" title={none}>
-          <input type="radio" name={`mk-pdf-${label}`} checked={!value} onChange={() => onChange(null)} aria-label={none} />
+          <input type="radio" name={name} checked={!value} onChange={() => onChange(null)} aria-label={none} />
         </label>
       )}
       {colors.map((c) => (
         <label key={c.value} className="mk-pdf-swatch" title={c.label} style={{ '--mk-pdf-swatch': c.value }}>
-          <input type="radio" name={`mk-pdf-${label}`} checked={value === c.value} onChange={() => onChange(c.value)} aria-label={c.label} />
+          <input type="radio" name={name} checked={value === c.value} onChange={() => onChange(c.value)} aria-label={c.label} />
         </label>
       ))}
     </div>
@@ -69,13 +72,14 @@ function ShapeOptions({ style, onChange, callout, line, textSize, onTextSize }) 
   );
 }
 
-/* The thin strip under the ribbon: the active tool's name, hint and options (colours, size, stamp),
-   the placing prompt for a signature, Delete mark, and Lock form. The tools themselves are in the Ribbon. */
-export function MarkTools({ tool, view = 'read', opts, setOpts, selected, selectedMark, onStyle, onDeleteMark, placing, onCancelPlace, hasForm, lockForms, setLockForms, lineCount, onFind, canRead, turnedRead, suggest, onAcceptAll, onRejectAll, crop }) {
+/* The thin strip under the ribbon: the active tool's name, hint and options (colours, size, stamp) for what it will
+   make next, the placing prompt for a signature, and Lock form. The tools themselves are in the Ribbon; styling and
+   deleting the picked item is in the ribbon's Format tab and the Properties panel (PH-236). */
+export function MarkTools({ tool, view = 'read', opts, setOpts, selectedMark, placing, onCancelPlace, hasForm, lockForms, setLockForms, lineCount, onFind, canRead, turnedRead, suggest, onAcceptAll, onRejectAll, crop }) {
   const picked = tool === 'select' && selectedMark?.type === 'shape' ? TOOLS.find((t) => t.value === selectedMark.shape) : null;
   const pickedField = tool === 'select' && selectedMark?.type === 'field';
   const active = picked
-    ? { label: picked.label, hint: `Drag to move; drag the handles to resize${selectedMark.shape === 'callout' ? ' or move the point' : ''}. Arrow keys nudge (Shift: 10). ${selectedMark.shape === 'callout' ? 'Double-click or Enter to type. ' : ''}Changes here apply to this shape.` }
+    ? { label: picked.label, hint: `Drag to move; drag the handles to resize${selectedMark.shape === 'callout' ? ' or move the point' : ''}. Arrow keys nudge (Shift: 10). ${selectedMark.shape === 'callout' ? 'Double-click or Enter to type. ' : ''}Style it in the Format tab.` }
     : pickedField
       ? { label: fieldLabel(selectedMark.kind), hint: 'Drag the name tag to move it, the handles to resize it. Type in it to fill it.' }
       : TOOLS.find((t) => t.value === tool) || TOOLS[0];
@@ -123,9 +127,6 @@ export function MarkTools({ tool, view = 'read', opts, setOpts, selected, select
                   ...('fillOpacity' in p ? { shapeFillOpacity: p.fillOpacity } : null),
                 }))} />
             )}
-            {tool === 'select' && selectedMark?.type === 'shape' && onStyle && (
-              <ShapeOptions style={selectedMark} onChange={onStyle} line={selectedMark.shape === 'line' || selectedMark.shape === 'arrow'} />
-            )}
             {tool === 'stamp' && (
               <Select aria-label="Stamp" className="mk-pdf-size-pick" value={opts.stamp} onChange={(e) => set('stamp')(e.target.value)}>
                 {STAMPS.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -149,7 +150,6 @@ export function MarkTools({ tool, view = 'read', opts, setOpts, selected, select
             {tool === 'edittext' && lineCount !== 0 && (
               <span className="mk-pdf-note-chip">Changed lines cover the old words. Copy and search can still find them unless you remove them on Download.</span>
             )}
-            {selected && tool === 'select' && <Button size="xs" variant="soft-danger" onClick={onDeleteMark}>{pickedField ? 'Delete field' : 'Delete mark'}</Button>}
           </>
         )}
         {suggest && (

@@ -111,7 +111,7 @@ describe('PdfWorkbench markup', () => {
     tool('Text');
     fireEvent.pointerDown(layer, { clientX: 100, clientY: 200 });
     fireEvent.blur(await screen.findByRole('textbox', { name: 'Text' }));
-    expect(screen.queryByText(/mark/)).toBeNull();
+    expect(screen.queryByText(/· \d+ marks?/)).toBeNull();
   });
 
   it('places a stamp and a date, and moves a mark by keyboard', async () => {

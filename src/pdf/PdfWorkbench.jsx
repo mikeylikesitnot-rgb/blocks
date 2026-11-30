@@ -44,6 +44,9 @@ import { BookmarksPanel, SearchPanel } from './SidePanels.jsx';
 import { CommentsPanel } from './CommentsPanel.jsx';
 import { StampDialog } from './StampDialog.jsx';
 import { SmartTools } from './SmartTools.jsx';
+import { formatSections, markName } from './FormatControls.jsx';
+import { PropsPanel } from './PropsPanel.jsx';
+import { readPref, writePref } from '../prefs.js';
 import { docText, ocrTurnedLines } from './smart.js';
 import { StampLayer } from './StampLayer.jsx';
 import { cleanStamp, stampIdsPast, stampPlan, newStampId } from './stamps.js';
@@ -66,6 +69,18 @@ const PANELS = [
 // Phones get the side panel as a drawer over the page, closed until asked for.
 const narrow = () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 640px)').matches;
 const PAGE_GAP = 16; // px between pages in the Read view's continuous scroll
+// PH-235/236: saved on this device. The Read view's layout, whether the Properties panel is open, side panel widths.
+const LAYOUT_PREF = 'mk-pdf-layout';
+const PROPS_PREF = 'mk-pdf-props';
+const PANEL_PREF = 'mk-pdf-panels';
+const PANEL_MIN = 160;
+const PANEL_MAX = 480;
+const panelDefault = (p) => (p === 'search' || p === 'bookmarks' ? 260 : 196);
+const clampPanel = (w) => Math.max(PANEL_MIN, Math.min(PANEL_MAX, Math.round(w)));
+// The Properties panel shows only when the workbench itself is wide (the window before it is measured); narrower
+// ones use the ribbon's Format tab.
+const WIDE = '(min-width: 1100px)';
+const wideNow = () => typeof window !== 'undefined' && !!window.matchMedia?.(WIDE).matches;
 const LETTER = { view: [0, 0, 612, 792], rotate: 0 }; // a page whose geometry isn't read yet
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const MIME = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', txt: 'text/plain;charset=utf-8', png: 'application/zip' };
@@ -130,6 +145,24 @@ export function PdfWorkbench({
   const [opts, setOpts] = useState({ hlColor: '#ffd60a', inkColor: '#0b2a6b', textColor: '#0b2a6b', textSize: 12, stamp: 'PAID',
     shapeColor: '#c4161c', shapeWidth: 2, shapeFill: null, shapeFillOpacity: 1 });
   const [markSel, setMarkSel] = useState(null);
+  const [layout, setLayoutState] = useState(() => (readPref(LAYOUT_PREF)?.layout === 'single' ? 'single' : 'continuous'));
+  const [propsOpen, setPropsOpen] = useState(() => readPref(PROPS_PREF)?.open !== false);
+  const [panelW, setPanelW] = useState(() => readPref(PANEL_PREF) || {});
+  const [isWide, setWide] = useState(wideNow);
+  const hasPages = pages.length > 0;
+  useEffect(() => {
+    const el = root.current;
+    if (el && typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(([e]) => setWide(e.contentRect.width >= 1100));
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    const mq = typeof window !== 'undefined' ? window.matchMedia?.(WIDE) : null;
+    if (!mq?.addEventListener) return undefined;
+    const on = () => setWide(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [hasPages]);
   const [placing, setPlacing] = useState(null); // { src, w, h, kind } waiting for a click
   const [signKind, setSignKind] = useState(null); // 'signature' | 'initials' while the dialog is open
   const [noteEdit, setNoteEdit] = useState(null); // { key, id, text, isNew }
@@ -1357,7 +1390,18 @@ export function PdfWorkbench({
   const topAnchor = useRef(null); // { key, fy } the page at the top of the view, held through re-layouts
   const scrollFrame = useRef(0);
   const slotEl = (key) => viewBox.current?.querySelector(`[data-mk-pdf-key="${key}"]`);
+  // Single page (PH-235) shows only the current page: the scroll can't pick another one.
+  const singleRef = useRef(false);
+  singleRef.current = view === 'read' && layout === 'single';
+  // Turning the page in Single page hides the old one: the page being worked on and any pick on it go with it.
+  useEffect(() => {
+    if (!singleRef.current) return;
+    const key = pages[current]?.key;
+    if (activeRef.current && activeRef.current !== key) setActiveKey(null);
+    setMarkSel((id) => (id && !(pages[current]?.marks || []).some((m) => m.id === id) ? null : id));
+  }, [current, layout]);
   const readScroll = (pickCurrent) => {
+    if (singleRef.current) return;
     const el = viewBox.current;
     if (!el || !el.clientHeight) return; // not laid out (hidden, or a test without layout): draw the current page only
     const els = Array.from(el.querySelectorAll('[data-mk-pdf-slot]'));
@@ -1425,7 +1469,7 @@ export function PdfWorkbench({
       if (y !== null && Math.abs(el.scrollTop - y) > 1) { el.scrollTop = y; quiet(); }
     }
     readScroll(false);
-  }, [current, jumpTick, view, zoom, availWidth, availHeight, shapesVersion, layoutKey]);
+  }, [current, jumpTick, view, zoom, availWidth, availHeight, shapesVersion, layoutKey, layout]);
   /* ⌘+wheel and trackpad pinch (a wheel event with ctrlKey) zoom around the cursor; Safari's pinch comes as gesture
      events. Held back from the browser only inside the workbench; wheel steps are gathered into one zoom a frame. */
   const pinch = useRef({ factor: 1, at: null, frame: 0, base: 100 });
@@ -1552,7 +1596,59 @@ export function PdfWorkbench({
     const e = editFor(page.key);
     e.begin();
     // A line's box is padded by its width (picking and box select use it).
-    e.patch(markSel, (m) => ({ ...m, ...patch, ...(m.pts && 'width' in patch ? { box: lineBounds(m.pts, patch.width, m.shape === 'arrow') } : null) }));
+    e.patch(markSel, (m) => ({
+      ...m, ...patch,
+      ...(m.pts && 'width' in patch ? { box: lineBounds(m.pts, patch.width, m.shape === 'arrow') } : null),
+      // A text box or callout is measured again for its new text size, by its page's layer (PH-236).
+      ...((m.type === 'text' || m.shape === 'callout') && 'size' in patch ? { refit: true } : null),
+    }));
+  };
+  const deleteSelected = () => { removeMarkById(markSel); setMarkSel(null); };
+  /** Read view layout from the status bar: Single page, Continuous, or the Pages grid. */
+  const pickLayout = (l) => {
+    if (l === 'grid') { setView('pages'); return; }
+    setLayoutState(l);
+    writePref(LAYOUT_PREF, l === 'single' ? { layout: 'single' } : null);
+    setView('read');
+    requestJump();
+  };
+  const toggleProps = () => setPropsOpen((o) => { writePref(PROPS_PREF, o ? { open: false } : null); return !o; });
+  /** Side panel width (desktop only; phones get a drawer), dragged or arrowed on its edge and remembered per panel. */
+  const widthOfPanel = (p) => clampPanel(panelW[p] || panelDefault(p));
+  const setPanelWidth = (p, w, save) => setPanelW((cur) => {
+    const next = { ...cur, [p]: clampPanel(w) };
+    if (save) writePref(PANEL_PREF, next);
+    return next;
+  });
+  /* The drag sizes the panel directly (no re-render, so thumbnails don't redraw every pixel) and keeps the width on
+     release. Pointer capture ties the drag to the edge: listeners go with it, and a cancelled touch ends the drag. */
+  const startResize = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const p = panel;
+    const edge = e.currentTarget;
+    const aside = edge.parentElement;
+    const x0 = e.clientX;
+    const w0 = widthOfPanel(p);
+    let w = w0;
+    edge.setPointerCapture?.(e.pointerId);
+    const move = (ev) => { w = clampPanel(w0 + ev.clientX - x0); aside.style.width = `${w}px`; };
+    const end = () => {
+      edge.removeEventListener('pointermove', move);
+      edge.removeEventListener('pointerup', end);
+      edge.removeEventListener('pointercancel', end);
+      setPanelWidth(p, w, true);
+    };
+    edge.addEventListener('pointermove', move);
+    edge.addEventListener('pointerup', end);
+    edge.addEventListener('pointercancel', end);
+  };
+  const resizeKey = (e) => {
+    const step = { ArrowLeft: -16, ArrowRight: 16 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setPanelWidth(panel, widthOfPanel(panel) + step, true);
   };
 
   /** A jump from the side panel; on a phone the drawer closes so the page shows. */
@@ -1643,7 +1739,7 @@ export function PdfWorkbench({
   const drag = useRef(null);
   const [over, setOver] = useState(null);
   const thumbs = useMemo(() => pages.map((p, i) => ({ p, i })), [pages]);
-  const thumbWidth = view === 'read' ? 120 : 168;
+  const thumbWidth = view === 'read' ? (narrow() ? 120 : widthOfPanel('pages') - 76) : 168;
   const doc = (p) => docs.current.get(p.src);
 
   const fileInput = (ref, onPick, multiple) => (
@@ -1688,6 +1784,9 @@ export function PdfWorkbench({
   // PH-234: changes when a deletion or redaction is added or undone, so Smart Tools drops answers that may quote it.
   const removalKey = pages.flatMap((p) => (p.marks || []).filter(isRemoval).map((m) => m.id)).join(',');
   const pickTool = (t) => { setTool(t); setMarkSel(null); setPlacing(null); };
+  const fmtMark = view === 'read' && tool === 'select' ? selectedMark : null;
+  const fmtSections = formatSections(fmtMark, styleMark);
+  const fmtDelete = fmtMark?.type === 'field' ? 'Delete field' : 'Delete';
   const ribbon = {
     view, setView, tool, setTool: pickTool, busy,
     onSign: (k) => setSignKind(k), onFind: () => setFindOpen(true),
@@ -1706,6 +1805,9 @@ export function PdfWorkbench({
     protect: () => setDialog('protect'), unprotect: () => setDialog('unprotect'), isProtected: !!protect,
     // PH-234: Smart Tools, only when the app passes `ai`.
     ai: !!ai, smart: (m) => setSmartMode(m),
+    // PH-236: the Format tab for the picked item, and the Properties panel toggle (wide screens).
+    format: fmtMark && { key: fmtMark.id, name: markName(fmtMark), sections: fmtSections, onDelete: deleteSelected, deleteLabel: fmtDelete },
+    props: isWide && view === 'read' ? { open: propsOpen, onToggle: toggleProps } : null,
   };
   // What the pages show: the applied stamps, with the one being set up in the dialog in place of the one it edits.
   const shownStamps = stampKind && stampDraft ? [...stamps.filter((x) => x.id !== stampDraft.id), stampDraft] : stamps;
@@ -1795,6 +1897,12 @@ export function PdfWorkbench({
       {fileInput(openInput, openFiles, true)}
       {fileInput(addInput, addFiles, true)}
       <div className="mk-pdf-top">
+        <div className="mk-pdf-qat" role="toolbar" aria-label="Quick access">
+          <Button variant="ghost" size="sm" icon={OpenIcon} label="Open…" onClick={() => openInput.current?.click()} disabled={busy} />
+          <Button variant="ghost" size="sm" icon={PrintIcon} label="Print…" title="Print (⌘P)" onClick={() => setDialog('print')} disabled={busy} />
+          <Button variant="ghost" size="sm" icon={UndoIcon} label="Undo" title="Undo (⌘Z)" onClick={undo} disabled={!history.length} />
+          <Button variant="ghost" size="sm" icon={RedoIcon} label="Redo" title="Redo (⇧⌘Z)" onClick={redo} disabled={!future.length} />
+        </div>
         <div className="mk-pdf-doc">
           <PdfFileIcon className="mk-pdf-doc-icon" />
           <div className="mk-pdf-title" title={files.map((f) => f.name).join(', ')}>
@@ -1815,18 +1923,13 @@ export function PdfWorkbench({
         </div>
         <div className="mk-pdf-acts">
           <Button variant="ghost" size="sm" icon={CloseIcon} label={keeping ? 'Close PDF (kept in Recent files)' : 'Close PDF'} onClick={closeDoc} disabled={busy} />
-          <Button variant="ghost" size="sm" icon={OpenIcon} label="Open…" onClick={() => openInput.current?.click()} disabled={busy} />
-          <Button variant="ghost" size="sm" icon={UndoIcon} label="Undo" title="Undo (⌘Z)" onClick={undo} disabled={!history.length} />
-          <Button variant="ghost" size="sm" icon={RedoIcon} label="Redo" title="Redo (⇧⌘Z)" onClick={redo} disabled={!future.length} />
-          <Button variant="ghost" size="sm" icon={PrintIcon} label="Print…" title="Print (⌘P)" onClick={() => setDialog('print')} disabled={busy} />
           <Button variant="secondary" size="sm" icon={AddIcon} onClick={() => addInput.current?.click()} disabled={busy}>Add PDF</Button>
           <Button size="sm" icon={DownloadIcon} onClick={download} loading={opening}>Download</Button>
         </div>
       </div>
       <Ribbon a={ribbon} />
       <MarkTools tool={tool} view={view} opts={opts} setOpts={setOpts}
-        selected={markSel} selectedMark={view === 'read' ? selectedMark : null} onStyle={styleMark}
-        onDeleteMark={() => { removeMarkById(markSel); setMarkSel(null); }}
+        selectedMark={view === 'read' ? selectedMark : null}
         placing={placing} onCancelPlace={() => setPlacing(null)}
         hasForm={formFields > 0} lockForms={lockForms} setLockForms={setLockForms}
         lineCount={lineCounts[focusKey] ?? null} onFind={() => setFindOpen(true)} canRead={!!ocr}
@@ -1854,13 +1957,17 @@ export function PdfWorkbench({
           {PANELS.map((p) => {
             const on = !!showPanel && panel === p.value;
             return (
-              <Button key={p.value} variant="ghost" size="sm" icon={p.icon} label={p.label} aria-pressed={on} data-mk-pdf-panel={p.value}
-                className={cx('mk-pdf-railbtn', on && 'mk-pdf-tool-on')} onClick={() => togglePanel(p.value)} />
+              <Button key={p.value} variant="ghost" size="sm" icon={p.icon} aria-pressed={on} data-mk-pdf-panel={p.value}
+                className={cx('mk-pdf-railbtn', on && 'mk-pdf-tool-on')} title={p.label} onClick={() => togglePanel(p.value)}>{p.label}</Button>
             );
           })}
         </div>
         {showPanel && (
-          <aside className={cx('mk-pdf-panel', `mk-pdf-panel-${panel}`)} aria-label={panelLabel}>
+          <aside className={cx('mk-pdf-panel', `mk-pdf-panel-${panel}`)} aria-label={panelLabel}
+            style={narrow() ? undefined : { width: widthOfPanel(panel), '--mk-pdf-thumbw': `${widthOfPanel(panel) - 44}px` }}>
+            <div className="mk-pdf-panel-resize" role="separator" aria-orientation="vertical" aria-label="Resize panel" tabIndex={0}
+              aria-valuenow={widthOfPanel(panel)} aria-valuemin={PANEL_MIN} aria-valuemax={PANEL_MAX}
+              onPointerDown={startResize} onKeyDown={resizeKey} />
             <div className="mk-pdf-panel-head">
               <span>{panelLabel}{panel === 'pages' && <span className="mk-pdf-panel-count">{pages.length}</span>}</span>
               <Button variant="ghost" size="xs" icon={CloseIcon} label="Close panel" onClick={closePanel} />
@@ -1900,6 +2007,7 @@ export function PdfWorkbench({
             onPointerDown={() => { if (showPanel && narrow()) setPanel(null); }}>
             <div className="mk-pdf-scroll">
               {pages.map((p, i) => {
+                if (layout === 'single' && i !== current) return null;
                 const w = widthOf(p);
                 const h = heightOf(p);
                 const drawn = i === current || (win && i >= win.from && i <= win.to);
@@ -1925,8 +2033,9 @@ export function PdfWorkbench({
                 );
                 const label = `Page ${i + 1} of ${pages.length}`;
                 return (
-                  <div key={p.key} className="mk-pdf-slot" data-mk-pdf-slot={i} data-mk-pdf-key={p.key}
-                    style={{ width: w, height: h, marginBottom: PAGE_GAP }}>
+                  <div key={p.key} className={cx('mk-pdf-slot', i === current && pages.length > 1 && 'mk-pdf-slot-cur')}
+                    data-mk-pdf-slot={i} data-mk-pdf-key={p.key}
+                    style={{ width: w, height: h, marginBottom: layout === 'single' ? 0 : PAGE_GAP }}>
                     {drawn && (
                       <div className={cx('mk-pdf-pagewrap', p.key === focusKey && 'mk-pdf-pagewrap-on', cropping && 'mk-pdf-cropping')}
                         style={{ width: w, ...(fr.plain ? null : { height: h }) }}
@@ -1962,9 +2071,14 @@ export function PdfWorkbench({
             </div>
           </div>
         )}
+        {isWide && propsOpen && view === 'read' && (
+          <PropsPanel mark={fmtMark} name={fmtMark ? markName(fmtMark) : ''} sections={fmtSections}
+            onDelete={deleteSelected} deleteLabel={fmtDelete} busy={busy} onClose={toggleProps} />
+        )}
       </div>
       <StatusBar current={current} total={pages.length} onGo={(i) => goTo(i)} selectedCount={selected.length} view={view}
-        zoom={zoom} percent={percentOf(cur)} onZoom={zoomBy} onFit={() => zoomTo('fit')} onSetZoom={(z) => zoomTo(z)} />
+        zoom={zoom} percent={percentOf(cur)} onZoom={zoomBy} onFit={() => zoomTo('fit')} onSetZoom={(z) => zoomTo(z)}
+        layout={layout} onLayout={pickLayout} />
       <ExportDialog kind={exportKind} onClose={() => setExportKind(null)} selectedCount={selected.length} canRead={!!ocr}
         scansIn={(scope) => unreadScans(scope === 'selected' ? selectedInOrder(pages, selected) : pages).length}
         onExport={(o) => run(() => runExport(o))} />

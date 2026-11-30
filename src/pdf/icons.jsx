@@ -76,3 +76,9 @@ export const UnlockIcon = make(<><rect x="5" y="11" width="14" height="10" rx="1
 export const SummaryIcon = make(<><path d="M5 6h14M5 10h14M5 14h9M5 18h6" /><path d="m18 15 .7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" /></>);
 export const ChatIcon = make(<><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /><path d="M8 10h8M8 13h5" /></>);
 export const CarIcon = make(<><path d="M5 16V12l2-5h10l2 5v4" /><path d="M3 16h18v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-1H7v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" /><path d="M5 12h14" /><circle cx="7.5" cy="14.5" r=".8" fill="currentColor" /><circle cx="16.5" cy="14.5" r=".8" fill="currentColor" /></>);
+// PH-235/236: Nitro-style status bar and Properties panel.
+export const FirstPageIcon = make(<path d="M6 5h12M6 17l6-6 6 6" />);
+export const LastPageIcon = make(<path d="M6 19h12M6 7l6 6 6-6" />);
+export const SinglePageIcon = make(<><rect x="6" y="4" width="12" height="16" rx="1" /><path d="M9 9h6M9 13h6" /></>);
+export const ContinuousIcon = make(<><rect x="6" y="2" width="12" height="9" rx="1" /><rect x="6" y="13" width="12" height="9" rx="1" /></>);
+export const PropertiesIcon = make(<><rect x="3" y="4" width="18" height="16" rx="1" /><path d="M15 4v16M17.5 8h1M17.5 11h1M17.5 14h1" /></>);

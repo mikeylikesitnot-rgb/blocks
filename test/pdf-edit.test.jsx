@@ -101,7 +101,7 @@ describe('PdfWorkbench edit text', () => {
   it('Esc cancels, and Undo change puts the original back', async () => {
     await open();
     await editLine('Jordan Reyez', 'Nobody', 'Escape');
-    expect(screen.queryByText(/mark/)).toBeNull();
+    expect(screen.queryByText(/· \d+ marks?/)).toBeNull();
     await editLine('Jordan Reyez', 'Jordan Reyes');
     await screen.findByText(/1 mark/);
     fireEvent.keyDown(screen.getByRole('button', { name: /Edited line: Jordan Reyes/ }), { key: 'Enter' });
@@ -126,7 +126,7 @@ describe('PdfWorkbench edit text', () => {
     expect(await screen.findByText(/2 marks/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(screen.queryByText(/marks?$/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/· \d+ marks?$/)).toBeNull());
   });
 
   it('Remove the old words for good turns edited pages into images', async () => {

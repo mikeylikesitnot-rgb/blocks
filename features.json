@@ -940,6 +940,30 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-079",
+      "name": "PdfWorkbench: Nitro ribbon, canvas and status bar",
+      "area": "PDF",
+      "status": "live",
+      "since": "2026-11-30",
+      "description": "Nitro PDF Pro look: quick-access Open, Print, Undo, Redo by the file name; ribbon groups show up to three large tools, bigger groups two large and the rest small stacked three high; the ribbon minimises to its tabs (a tab opens as a pop-over; remembered on the device); a deeper grey work area with shadowed pages and the current page edged in the accent colour; status bar with first/last page, Single page / Continuous / Pages grid, a zoom slider and Fit page. For Project Hub PH-235.",
+      "branch": "nitro-ui",
+      "spec": "docs/specs/pdf-nitro-ui.md",
+      "mockup": null,
+      "fromRequest": null
+    },
+    {
+      "id": "BLK-080",
+      "name": "PdfWorkbench: Format tab, Properties panel, resizable side panels",
+      "area": "PDF",
+      "status": "live",
+      "since": "2026-11-30",
+      "description": "Picking a mark, shape, text box or field adds an accent Format tab (stroke, fill, opacity, text colour and size, mark colour, Delete) and returns to the previous tab after; a right Properties panel with the same controls when the workbench is 1100px+ wide (Nothing selected otherwise; hide/show remembered); each change is one undo step and text boxes and callouts are re-measured for a new size. Left rail icons carry labels; side panels resize by dragging or arrowing their edge (160-480px, remembered per panel) and thumbnails follow. For Project Hub PH-236.",
+      "branch": "nitro-ui",
+      "spec": "docs/specs/pdf-nitro-ui.md",
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

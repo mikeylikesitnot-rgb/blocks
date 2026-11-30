@@ -127,6 +127,10 @@ export function EditLayer({
   }, [doc, page.index]);
 
   useEffect(() => { editingRef.current = null; setEditingState(null); setDraft(null); }, [page.key]);
+  // PH-236: a text box or callout whose size was changed from the Format tab / Properties panel comes marked `refit`;
+  // its box is measured again here (visual top-left kept, as typing does), in the same undo step.
+  const refit = useRef(null);
+  useEffect(() => { refit.current?.(); }, [page.marks, vp]);
 
   if (!vp) return null;
 
@@ -152,6 +156,13 @@ export function EditLayer({
   const withText = (m, text) => {
     const r = rectOf(m.box);
     return { ...m, text, box: boxAt(r.left, r.top, measureText(text, m.size), turn(m)) };
+  };
+  refit.current = () => {
+    for (const m of page.marks || []) {
+      if (!m.refit) continue;
+      const box = m.type === 'text' ? withText(m, m.text).box : boxOf(fitCallout(m, rectOf(m.box)));
+      edit.patch(m.id, ({ refit: _done, ...rest }) => ({ ...rest, box }));
+    }
   };
 
   /** Follow the pointer until it is released. */

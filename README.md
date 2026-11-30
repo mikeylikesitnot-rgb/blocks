@@ -479,6 +479,13 @@ v0.68.1 (review fixes): shapes stack on screen in mark order like the download; 
 Helvetica widths on screen too; kept marks that can't be drawn (a shape without a box or line ends) are skipped on
 restore (`drawableMark` in `src/pdf/shapes.js`); no empty Undo step when a text box is reopened and closed unchanged.
 
+**v0.74.0 Nitro look (Project Hub PH-235, PH-236).** No prop changes. PdfWorkbench now looks like Nitro PDF Pro:
+quick-access icons by the file name, large and small ribbon tools, a minimisable ribbon, a deeper work area, a status
+bar with first/last page, Single page / Continuous / Pages grid and a zoom slider, labelled and resizable side panels,
+a Format tab for the picked item and a right Properties panel when the workbench is 1100px+ wide. Styling and deleting
+the picked item moved from the options strip to the Format tab. Choices are kept in localStorage (`mk-pdf-ribbon`,
+`mk-pdf-layout`, `mk-pdf-props`, `mk-pdf-panels`).
+
 ## Work on the kit
 
 ```bash
