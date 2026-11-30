@@ -8,6 +8,8 @@
 
 let nextKey = 1;
 export const newKey = () => `p${nextKey++}`;
+/** After restoring kept pages (PH-227): new keys start past `n` so they never repeat a restored one. */
+export const keysPast = (n) => { nextKey = Math.max(nextKey, n + 1); };
 
 /** Pages for a freshly opened source: one entry per page, no extra rotation. */
 export function pagesFor(src, count) {

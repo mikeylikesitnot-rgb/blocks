@@ -216,3 +216,23 @@ textarea.mk-pdf-field { resize: none; padding-top: 2px; }
 .mk-pdf-remove-delete .mk-pdf-remove-bar { background: #fff; outline: 1px dashed var(--mk-muted); outline-offset: -1px; }
 .mk-pdf-remove-redact .mk-pdf-remove-bar { background: #000; }
 .mk-pdf-permanent { margin-bottom: var(--mk-space-3); }
+
+/* PH-227: Recent files on the empty screen, and the "not kept" banner. */
+.mk-pdf-empty > .mk-banner { margin-bottom: 0; }
+.mk-pdf-recent { display: flex; flex-direction: column; gap: var(--mk-space-2); min-width: 0; width: 100%; }
+.mk-pdf-recent-head { display: flex; align-items: center; justify-content: space-between; gap: var(--mk-space-2); }
+.mk-pdf-recent-head h3 { margin: 0; font-size: var(--mk-text-sm); font-weight: 600; color: var(--mk-muted); }
+.mk-pdf-recent-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--mk-border); border-radius: var(--mk-radius-lg); background: var(--mk-surface); overflow: hidden; }
+.mk-pdf-recent-item { display: flex; align-items: center; gap: var(--mk-space-1); padding-right: var(--mk-space-2); min-width: 0; }
+.mk-pdf-recent-item + .mk-pdf-recent-item { border-top: 1px solid var(--mk-border); }
+.mk-pdf-recent-open { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--mk-space-3); padding: var(--mk-space-2) var(--mk-space-3); min-height: 52px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mk-pdf-recent-open:hover { background: var(--mk-surface-2); }
+.mk-pdf-recent-open:focus-visible { outline: 2px solid var(--mk-focus); outline-offset: -2px; }
+.mk-pdf-recent-open:disabled { cursor: default; opacity: .6; }
+.mk-pdf-recent-icon { flex: none; width: 22px; height: 22px; color: var(--mk-primary); }
+.mk-pdf-recent-text { display: flex; flex-direction: column; min-width: 0; }
+.mk-pdf-recent-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.mk-pdf-recent-meta { font-size: var(--mk-text-xs); color: var(--mk-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {
+  .mk-pdf-recent .mk-btn { min-height: 44px; min-width: 44px; }
+}

@@ -367,6 +367,19 @@ to remove falls back; a box cuts the strokes and outlined letters inside instead
 keeps its clip); an edge letter mostly inside a selection goes; fallback pages show the values typed into form fields;
 a box holding only my marks keeps "Delete N marks" on ⌫ (the popup adds "Delete area"); the Download note is a Banner.
 
+**v0.66.0 Keep work and Recent files (Project Hub PH-227).** The workbench now keeps the open document in this browser
+(IndexedDB, no library) as you work: the original bytes of each file, the page list (order, rotation, source), every
+mark (pending deletions and redactions too), form values, read (OCR) text, and the page, tool, view, zoom and side
+panel. A reload puts it back; Undo starts fresh. The empty screen lists Recent files (name, pages, size, last opened)
+with Remove and Clear all (asks first); a new Close button in the top bar goes back to it. Nothing expires. When
+storage is full or blocked a warning Banner says work isn't being kept and everything else works. New props: `store`
+(default `pdfStore(storageKey)`: IndexedDB database `mn-blocks-pdf`, or `mn-blocks-pdf:<storageKey>`; pass
+`memoryPdfStore()` or your own object with the same methods, created once, not on every render) and `storageKey`
+(give each signed-in staff member their own, e.g. `storageKey={user.id}`); `store={false}` keeps nothing, as before.
+Apps that test the workbench: in jsdom (no IndexedDB) the default store shows the "not being kept" Banner, so pass
+`store={false}` or `memoryPdfStore()`; Open another PDF no longer asks while work is kept (the old one stays in
+Recent); the top bar has a "Close PDF" button.
+
 ## Work on the kit
 
 ```bash

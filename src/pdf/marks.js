@@ -13,6 +13,8 @@
 
 let nextMark = 1;
 export const newMarkId = () => `m${nextMark++}`;
+/** After restoring kept marks (PH-227): new ids start past `n`. */
+export const markIdsPast = (n) => { nextMark = Math.max(nextMark, n + 1); };
 
 export const MARK_COLORS = [
   { value: '#ffd60a', label: 'Yellow' },

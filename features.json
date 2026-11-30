@@ -844,6 +844,18 @@
       "spec": null,
       "mockup": "https://claude.ai/artifact/84KQLdkXLrEAYZvEZf8gb2",
       "fromRequest": null
+    },
+    {
+      "id": "BLK-071",
+      "name": "PdfWorkbench: keep work and Recent files",
+      "area": "PDF",
+      "status": "live",
+      "since": "2026-11-30",
+      "description": "The open PDF is kept in this browser (IndexedDB, no library) as you work: original bytes, page order/rotation, marks (pending deletions and redactions too), form values, OCR text, and page, tool, view and zoom. A reload puts it back exactly (Undo starts fresh). The empty screen lists Recent files (name, pages, size, last opened) with Remove and Clear all (asks first); nothing expires. Storage full or blocked shows a warning and the page still works. `store` / `storageKey` props (memoryPdfStore for tests, store={false} keeps nothing). src/pdf/keep.js. For Project Hub PH-227.",
+      "branch": "ph-227-pdf-keep",
+      "spec": null,
+      "mockup": "https://claude.ai/artifact/84KQLdkXLrEAYZvEZf8gb2",
+      "fromRequest": null
     }
   ]
 }
