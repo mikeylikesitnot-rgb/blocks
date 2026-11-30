@@ -1,0 +1,319 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Button } from '../Button.jsx';
+import { Segmented } from '../Layout.jsx';
+import { Banner } from '../States.jsx';
+import { FileDrop, formatBytes } from '../Attachments.jsx';
+import { useConfirm, useToast } from '../Overlay.jsx';
+import { cx } from '../cx.js';
+import {
+  baseName, insertPages, movePage, pagesFor, pushHistory, removePages, rotatePages, selectedInOrder,
+} from './model.js';
+import { buildPdf, splitPdf, zipFiles } from './ops.js';
+import { isScanned, openPdf, pageAsJpeg, saveFile } from './render.js';
+import { PageCanvas } from './PageCanvas.jsx';
+import { CompressDialog, SplitDialog } from './Dialogs.jsx';
+import './pdf.css';
+
+const ACCEPT = ['application/pdf', '.pdf'];
+let nextSrc = 1;
+
+/* Read a PDF and organise its pages, all in the browser: merge, reorder, rotate,
+   delete, extract, split and compress. Needs pdfjs-dist, pdf-lib and fflate
+   (optional peers) and an OverlayProvider above it. */
+export function PdfWorkbench({
+  workerSrc, maxSize = 200e6, maxPages = 500, warnSize = 100e6, title, className = '',
+}) {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [files, setFiles] = useState([]); // [{ id, name, size }]
+  const [pages, setPages] = useState([]);
+  const [history, setHistory] = useState([]);
+  const [selected, setSelected] = useState([]);
+  const [current, setCurrent] = useState(0);
+  const [view, setView] = useState('read');
+  const [error, setError] = useState('');
+  const [opening, setOpening] = useState(false);
+  const [dialog, setDialog] = useState(null); // 'split' | 'compress'
+  const [scanCount, setScanCount] = useState(0);
+  const bytes = useRef(new Map()); // src id -> Uint8Array
+  const docs = useRef(new Map()); // src id -> pdf.js document
+  const [docsVersion, setDocsVersion] = useState(0);
+  const openInput = useRef(null);
+  const addInput = useRef(null);
+  const anchor = useRef(null);
+  const viewBox = useRef(null);
+  const [viewWidth, setViewWidth] = useState(640);
+
+  // Close every pdf.js document when the workbench goes away.
+  useEffect(() => () => { for (const d of docs.current.values()) d.destroy(); }, []);
+
+  // Width of the page view, so the page fills it (up to 900px).
+  useEffect(() => {
+    const el = viewBox.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => setViewWidth(Math.max(200, Math.min(900, el.clientWidth - 48))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [view, pages.length > 0]);
+
+  const totalSize = files.reduce((n, f) => n + f.size, 0);
+  const name = files[0]?.name || 'document.pdf';
+
+  const change = useCallback((next) => {
+    setHistory((h) => pushHistory(h, pages));
+    setPages(next);
+  }, [pages]);
+
+  /** Read files into sources; returns the new pages in order. */
+  const readFiles = async (list, base) => {
+    const added = [];
+    const newFiles = [];
+    for (const file of list) {
+      if (file.size > maxSize) { toast.error(`${file.name} is over ${formatBytes(maxSize)}.`); continue; }
+      const data = new Uint8Array(await file.arrayBuffer());
+      const doc = await openPdf(data, workerSrc);
+      if (base + added.length + doc.numPages > maxPages) {
+        doc.destroy();
+        toast.error(`${file.name} would go past ${maxPages} pages.`);
+        continue;
+      }
+      if (file.size > warnSize) toast.info(`${file.name} is large (${formatBytes(file.size)}); pages may draw slowly.`);
+      const id = `s${nextSrc++}`;
+      bytes.current.set(id, data);
+      docs.current.set(id, doc);
+      newFiles.push({ id, name: file.name, size: file.size });
+      added.push(...pagesFor(id, doc.numPages));
+    }
+    if (newFiles.length) setDocsVersion((v) => v + 1);
+    return { added, newFiles };
+  };
+
+  const run = async (fn) => {
+    setOpening(true); setError('');
+    try { await fn(); } catch (err) { setError(err.message || 'Something went wrong.'); } finally { setOpening(false); }
+  };
+
+  const openFiles = (list) => run(async () => {
+    if (!list.length) return;
+    if (history.length && !(await confirm({ title: 'Open another PDF?', body: 'Changes to this one that you have not downloaded will be lost.', confirmLabel: 'Open', danger: true }))) return;
+    for (const d of docs.current.values()) d.destroy();
+    docs.current = new Map();
+    bytes.current = new Map();
+    setFiles([]); setPages([]);
+    const { added, newFiles } = await readFiles(list, 0);
+    setFiles(newFiles);
+    setPages(added);
+    setHistory([]);
+    setSelected(added[0] ? [added[0].key] : []);
+    setCurrent(0);
+  });
+
+  const addFiles = (list) => run(async () => {
+    const { added, newFiles } = await readFiles(list, pages.length);
+    if (!added.length) return;
+    const at = pages.length ? current + 1 : 0;
+    setFiles((f) => [...f, ...newFiles]);
+    change(insertPages(pages, at, added));
+    setSelected(added.map((p) => p.key));
+    setCurrent(at);
+    toast(`${added.length} page${added.length === 1 ? '' : 's'} added after page ${at}`);
+  });
+
+  // Count scanned pages when Compress opens (no text layer = scan).
+  useEffect(() => {
+    if (dialog !== 'compress') return;
+    let gone = false;
+    (async () => {
+      let n = 0;
+      for (const p of pages) if (await isScanned(docs.current.get(p.src), p.index)) n += 1;
+      if (!gone) setScanCount(n);
+    })().catch(() => setScanCount(0));
+    return () => { gone = true; };
+  }, [dialog, pages]);
+
+  const undo = useCallback(() => {
+    if (!history.length) return;
+    const prev = history[history.length - 1];
+    setHistory(history.slice(0, -1));
+    setPages(prev);
+    const keys = new Set(prev.map((p) => p.key));
+    setSelected((s) => s.filter((k) => keys.has(k)));
+    setCurrent((c) => Math.min(c, Math.max(0, prev.length - 1)));
+  }, [history]);
+
+  const rotate = (delta) => change(rotatePages(pages, selected, delta));
+  const remove = useCallback(() => {
+    if (!selected.length) return;
+    const next = removePages(pages, selected);
+    const n = selected.length;
+    change(next);
+    setCurrent((c) => Math.min(c, Math.max(0, next.length - 1)));
+    setSelected(next[0] ? [next[Math.min(current, next.length - 1)].key] : []);
+    toast(`${n} page${n === 1 ? '' : 's'} deleted · Undo brings ${n === 1 ? 'it' : 'them'} back`);
+  }, [pages, selected, current, change, toast]);
+  const move = (from, to) => {
+    if (to < 0 || to >= pages.length) return;
+    change(movePage(pages, from, to));
+    setCurrent(to);
+  };
+
+  const save = (bytesOut, fileName) => saveFile(fileName, bytesOut);
+  const download = () => run(async () => save(await buildPdf(bytes.current, pages), name));
+  const extract = () => run(async () => {
+    const picked = selectedInOrder(pages, selected);
+    save(await buildPdf(bytes.current, picked), `${baseName(name)} pages.pdf`);
+    toast(`Saved ${picked.length} page${picked.length === 1 ? '' : 's'} as a new PDF`);
+  });
+  const split = async (groups) => {
+    const parts = await splitPdf(bytes.current, pages, groups, name);
+    saveFile(`${baseName(name)} split.zip`, zipFiles(parts), 'application/zip');
+    toast(`Split into ${parts.length} file${parts.length === 1 ? '' : 's'}`);
+  };
+  const buildCompressed = async (mode) => {
+    if (mode === 'light') return buildPdf(bytes.current, pages);
+    const replace = new Map();
+    for (const p of pages) {
+      const doc = docs.current.get(p.src);
+      if (await isScanned(doc, p.index)) replace.set(p.key, await pageAsJpeg(doc, p.index, p.rotate));
+    }
+    return buildPdf(bytes.current, pages, { replace });
+  };
+
+  const pick = (e, i) => {
+    const key = pages[i].key;
+    if (e.shiftKey && anchor.current !== null) {
+      const [a, b] = [Math.min(anchor.current, i), Math.max(anchor.current, i)];
+      setSelected(pages.slice(a, b + 1).map((p) => p.key));
+    } else if (e.metaKey || e.ctrlKey) {
+      setSelected((s) => (s.includes(key) ? s.filter((k) => k !== key) : [...s, key]));
+      anchor.current = i;
+    } else {
+      setSelected([key]);
+      anchor.current = i;
+    }
+    setCurrent(i);
+  };
+
+  // Keys: ←/→ (or ↑/↓) change page in Read; Alt+←/→ move the current page; Delete; ⌘Z.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!pages.length || dialog) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (document.querySelector('[role=dialog], dialog[open]')) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(); return; }
+      const back = e.key === 'ArrowLeft' || e.key === 'ArrowUp';
+      const fwd = e.key === 'ArrowRight' || e.key === 'ArrowDown';
+      if (!back && !fwd) return;
+      e.preventDefault();
+      if (e.altKey) { move(current, current + (fwd ? 1 : -1)); return; }
+      const next = Math.max(0, Math.min(pages.length - 1, current + (fwd ? 1 : -1)));
+      setCurrent(next);
+      setSelected([pages[next].key]);
+      anchor.current = next;
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  // Keep the current thumbnail in view.
+  useEffect(() => {
+    document.querySelector(`[data-mk-pdf-pos="${current}"]`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [current, view]);
+
+  const drag = useRef(null);
+  const [over, setOver] = useState(null);
+  const thumbs = useMemo(() => pages.map((p, i) => ({ p, i })), [pages]);
+  const thumbWidth = view === 'read' ? 108 : 168;
+  const doc = (p) => docs.current.get(p.src);
+
+  const fileInput = (ref, onPick, multiple) => (
+    <input ref={ref} type="file" accept=".pdf,application/pdf" multiple={multiple} hidden
+      onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; onPick(l); }} />
+  );
+
+  if (!pages.length) {
+    return (
+      <div className={cx('mk-pdf', 'mk-pdf-empty', className)}>
+        {error && <Banner>{error}</Banner>}
+        <FileDrop accept={ACCEPT} maxSize={maxSize} multiple label={opening ? 'Opening…' : 'Open PDF'} disabled={opening}
+          hint={`Drop one or more PDFs (they are merged) · up to ${formatBytes(maxSize)} · nothing is uploaded`}
+          onFiles={openFiles} onReject={(r) => toast.error(`${r[0].file.name}: ${r[0].reason}`)} />
+      </div>
+    );
+  }
+
+  const sel = new Set(selected);
+  const none = !selected.length;
+  const cur = pages[current] || pages[0];
+
+  return (
+    <div className={cx('mk-pdf', className)} data-docs={docsVersion}>
+      {fileInput(openInput, openFiles, true)}
+      {fileInput(addInput, addFiles, true)}
+      <div className="mk-pdf-head">
+        <div className="mk-pdf-title">
+          {title && <h2>{title}</h2>}
+          <span className="mk-pdf-file" title={files.map((f) => f.name).join(', ')}>
+            {name}{files.length > 1 ? ` + ${files.length - 1} more` : ''} · {pages.length} page{pages.length === 1 ? '' : 's'}
+          </span>
+        </div>
+        <Segmented label="View" value={view} onChange={setView}
+          items={[{ value: 'read', label: 'Read' }, { value: 'pages', label: 'Pages' }]} />
+        <div className="mk-pdf-acts">
+          <Button variant="secondary" onClick={() => openInput.current?.click()} disabled={opening}>Open…</Button>
+          <Button variant="secondary" onClick={() => addInput.current?.click()} disabled={opening}>Add PDF</Button>
+          <Button onClick={download} loading={opening}>Download</Button>
+        </div>
+      </div>
+      <div className="mk-pdf-bar" role="toolbar" aria-label="Page actions">
+        <Button variant="ghost" size="sm" disabled={none} onClick={() => rotate(-90)}>↺ Rotate left</Button>
+        <Button variant="ghost" size="sm" disabled={none} onClick={() => rotate(90)}>↻ Rotate right</Button>
+        <Button variant="ghost" size="sm" disabled={none} onClick={remove}>Delete</Button>
+        <Button variant="ghost" size="sm" disabled={none} onClick={extract}>Extract</Button>
+        <Button variant="ghost" size="sm" onClick={() => setDialog('split')}>Split</Button>
+        <Button variant="ghost" size="sm" onClick={() => setDialog('compress')}>Compress</Button>
+        <Button variant="ghost" size="sm" disabled={current <= 0} onClick={() => move(current, current - 1)} aria-label="Move page earlier">← Move</Button>
+        <Button variant="ghost" size="sm" disabled={current >= pages.length - 1} onClick={() => move(current, current + 1)} aria-label="Move page later">Move →</Button>
+        <Button variant="ghost" size="sm" disabled={!history.length} onClick={undo}>Undo</Button>
+        <span className="mk-pdf-count" aria-live="polite">{selected.length > 1 ? `${selected.length} selected` : `Page ${current + 1} of ${pages.length}`}</span>
+      </div>
+      {error && <Banner>{error}</Banner>}
+      <div className={cx('mk-pdf-work', view === 'pages' && 'mk-pdf-work-grid')}>
+        <div className={view === 'read' ? 'mk-pdf-rail' : 'mk-pdf-grid'} role="listbox" aria-label="Pages" aria-multiselectable="true">
+          {thumbs.map(({ p, i }) => (
+            <div key={p.key} role="option" aria-selected={sel.has(p.key)} tabIndex={i === current ? 0 : -1}
+              data-mk-pdf-pos={i} draggable
+              className={cx('mk-pdf-thumb', sel.has(p.key) && 'mk-pdf-sel', i === current && 'mk-pdf-cur', over === i && 'mk-pdf-over')}
+              onClick={(e) => pick(e, i)}
+              onDoubleClick={() => { setCurrent(i); setView('read'); }}
+              onDragStart={(e) => { drag.current = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); }}
+              onDragOver={(e) => { if (drag.current === null) return; e.preventDefault(); setOver(i); }}
+              onDragLeave={() => setOver((o) => (o === i ? null : o))}
+              onDragEnd={() => { drag.current = null; setOver(null); }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const from = drag.current;
+                drag.current = null; setOver(null);
+                if (from !== null && from !== i) { move(from, i); toast(`Page moved to ${i + 1}`); }
+              }}>
+              <PageCanvas doc={doc(p)} index={p.index} rotate={p.rotate} width={thumbWidth} label={`Page ${i + 1}`} />
+              <span className="mk-pdf-num">{i + 1}</span>
+            </div>
+          ))}
+        </div>
+        {view === 'read' && (
+          <div className="mk-pdf-view" ref={viewBox}>
+            <PageCanvas key={cur.key} doc={doc(cur)} index={cur.index} rotate={cur.rotate} width={viewWidth}
+              className="mk-pdf-big" label={`Page ${current + 1} of ${pages.length}`} />
+          </div>
+        )}
+      </div>
+      <p className="mk-pdf-hint">Files stay in this browser. ⌘/Ctrl-click or Shift-click to pick several pages; drag or Alt+←/→ to move; Delete; ⌘Z to undo.</p>
+      <SplitDialog open={dialog === 'split'} count={pages.length} onClose={() => setDialog(null)} onSplit={split} />
+      <CompressDialog open={dialog === 'compress'} nowSize={totalSize} scanCount={scanCount} onClose={() => setDialog(null)}
+        onBuild={buildCompressed} onSave={(b) => save(b, `${baseName(name)} compressed.pdf`)} />
+    </div>
+  );
+}

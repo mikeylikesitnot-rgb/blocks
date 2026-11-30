@@ -1,0 +1,82 @@
+/* The page list behind PdfWorkbench, as pure functions so it can be tested
+   without a browser. A page is { key, src, index, rotate }:
+     key     unique id for this page in the list (survives moves)
+     src     id of the source file it came from
+     index   0-based page number inside that source
+     rotate  extra rotation the person added: 0, 90, 180 or 270
+   Every change returns a new array; the caller keeps the history. */
+
+let nextKey = 1;
+export const newKey = () => `p${nextKey++}`;
+
+/** Pages for a freshly opened source: one entry per page, no extra rotation. */
+export function pagesFor(src, count) {
+  const out = [];
+  for (let index = 0; index < count; index += 1) out.push({ key: newKey(), src, index, rotate: 0 });
+  return out;
+}
+
+/** Turn the pages whose key is in `keys` by `delta` degrees (±90). */
+export function rotatePages(pages, keys, delta) {
+  const pick = new Set(keys);
+  return pages.map((p) => (pick.has(p.key) ? { ...p, rotate: (((p.rotate + delta) % 360) + 360) % 360 } : p));
+}
+
+/** Drop the pages whose key is in `keys`. */
+export function removePages(pages, keys) {
+  const pick = new Set(keys);
+  return pages.filter((p) => !pick.has(p.key));
+}
+
+/** Move the page at `from` so it ends up at position `to`. */
+export function movePage(pages, from, to) {
+  if (from === to || from < 0 || from >= pages.length) return pages;
+  const out = pages.slice();
+  const [moved] = out.splice(from, 1);
+  out.splice(Math.max(0, Math.min(to, out.length)), 0, moved);
+  return out;
+}
+
+/** Put `added` pages in at position `at` (0 = before the first page). */
+export function insertPages(pages, at, added) {
+  const out = pages.slice();
+  out.splice(Math.max(0, Math.min(at, out.length)), 0, ...added);
+  return out;
+}
+
+/** The chosen pages in document order (not in the order they were clicked). */
+export function selectedInOrder(pages, keys) {
+  const pick = new Set(keys);
+  return pages.filter((p) => pick.has(p.key));
+}
+
+/**
+ * Read "1-3, 5, 7-8" into groups of 0-based positions: [[0,1,2],[4],[6,7]].
+ * Throws an Error with a plain message when the text is not valid for `count` pages.
+ */
+export function parseRanges(text, count) {
+  const parts = String(text || '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (!parts.length) throw new Error('Type page ranges, like 1-2, 3, 4-5.');
+  return parts.map((part) => {
+    const m = /^(\d+)\s*(?:-\s*(\d+))?$/.exec(part);
+    if (!m) throw new Error(`“${part}” is not a page or range.`);
+    const a = Number(m[1]);
+    const b = m[2] === undefined ? a : Number(m[2]);
+    if (a < 1 || b < 1 || a > count || b > count) throw new Error(`“${part}” is outside pages 1-${count}.`);
+    if (b < a) throw new Error(`“${part}” runs backwards.`);
+    const group = [];
+    for (let n = a; n <= b; n += 1) group.push(n - 1);
+    return group;
+  });
+}
+
+/** "Deal 2291.pdf" -> "Deal 2291"; used to name extracted and split files. */
+export function baseName(name) {
+  return String(name || 'document').replace(/\.pdf$/i, '') || 'document';
+}
+
+/** Undo stack: keeps at most `max` earlier page lists. */
+export function pushHistory(history, pages, max = 30) {
+  const out = [...history, pages];
+  return out.length > max ? out.slice(out.length - max) : out;
+}

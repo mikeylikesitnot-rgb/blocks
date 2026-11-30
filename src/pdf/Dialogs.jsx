@@ -1,0 +1,87 @@
+import { useEffect, useState } from 'react';
+import { Button } from '../Button.jsx';
+import { Field, Input } from '../Inputs.jsx';
+import { Modal } from '../Overlay.jsx';
+import { formatBytes } from '../Attachments.jsx';
+import { parseRanges } from './model.js';
+
+/* Split: every page, or ranges typed as "1-2, 3, 4-5". */
+export function SplitDialog({ open, count, onClose, onSplit }) {
+  const [mode, setMode] = useState('each');
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (open) { setError(''); setBusy(false); } }, [open]);
+
+  const go = async () => {
+    let groups;
+    try {
+      groups = mode === 'each' ? Array.from({ length: count }, (_, i) => [i]) : parseRanges(text, count);
+    } catch (err) { setError(err.message); return; }
+    setBusy(true);
+    try { await onSplit(groups); onClose(); } catch (err) { setError(err.message || 'Split failed.'); } finally { setBusy(false); }
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} title="Split" subtitle={`${count} page${count === 1 ? '' : 's'} into separate files, saved as one zip.`}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={go} loading={busy}>Split</Button></>}>
+      <div className="mk-pdf-opts" role="radiogroup" aria-label="How to split">
+        <label className="mk-pdf-opt"><input type="radio" name="mk-pdf-split" checked={mode === 'each'} onChange={() => setMode('each')} />
+          <span><b>Every page</b><small>{count} files, one per page</small></span></label>
+        <label className="mk-pdf-opt"><input type="radio" name="mk-pdf-split" checked={mode === 'ranges'} onChange={() => setMode('ranges')} />
+          <span><b>By ranges</b><small>One file per range</small></span></label>
+      </div>
+      {mode === 'ranges' && (
+        <Field label="Ranges" hint="For example 1-2, 3, 4-5" error={error} htmlFor="mk-pdf-ranges">
+          <Input id="mk-pdf-ranges" value={text} invalid={!!error} autoFocus placeholder="1-2, 3, 4-5"
+            onChange={(e) => { setText(e.target.value); setError(''); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') go(); }} />
+        </Field>
+      )}
+      {mode === 'each' && error && <p className="mk-pdf-err" role="alert">{error}</p>}
+    </Modal>
+  );
+}
+
+/* Compress: build the smaller file first, show its size, then save it. */
+export function CompressDialog({ open, nowSize, scanCount, onClose, onBuild, onSave }) {
+  const [mode, setMode] = useState('light');
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { if (open) { setResult(null); setError(''); setBusy(false); setMode('light'); } }, [open]);
+
+  const build = async () => {
+    setBusy(true); setError('');
+    try { setResult({ mode, bytes: await onBuild(mode) }); } catch (err) { setError(err.message || 'Compress failed.'); } finally { setBusy(false); }
+  };
+  const pick = (m) => { setMode(m); setResult(null); };
+  const ready = result && result.mode === mode;
+
+  return (
+    <Modal open={open} onClose={onClose} title="Compress" subtitle={`Now ${formatBytes(nowSize)}.`}
+      footer={<>
+        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+        {ready
+          ? <Button onClick={() => { onSave(result.bytes); onClose(); }}>Download</Button>
+          : <Button onClick={build} loading={busy}>Check size</Button>}
+      </>}>
+      <div className="mk-pdf-opts" role="radiogroup" aria-label="How much to compress">
+        <label className="mk-pdf-opt"><input type="radio" name="mk-pdf-comp" checked={mode === 'light'} onChange={() => pick('light')} />
+          <span><b>Light</b><small>Re-save the file without changing pages. Text stays selectable.</small></span></label>
+        <label className={`mk-pdf-opt${scanCount ? '' : ' mk-pdf-opt-off'}`}>
+          <input type="radio" name="mk-pdf-comp" disabled={!scanCount} checked={mode === 'scans'} onChange={() => pick('scans')} />
+          <span><b>Shrink scans</b><small>{scanCount
+            ? `Redraw ${scanCount} scanned page${scanCount === 1 ? '' : 's'} at 150 dpi. Typed pages are unchanged.`
+            : 'No scanned pages in this file.'}</small></span></label>
+      </div>
+      {ready && (
+        <p className="mk-pdf-size" aria-live="polite">
+          {formatBytes(nowSize)} → <b>{formatBytes(result.bytes.length)}</b>
+          {result.bytes.length >= nowSize && ' (no smaller; the original is already tight)'}
+        </p>
+      )}
+      {error && <p className="mk-pdf-err" role="alert">{error}</p>}
+    </Modal>
+  );
+}

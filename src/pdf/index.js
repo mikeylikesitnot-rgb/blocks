@@ -1,0 +1,6 @@
+/* @mn/blocks/pdf: read and organise PDFs in the browser. Kept out of src/index.js
+   so apps that never touch PDFs never load pdf.js. Needs pdfjs-dist, pdf-lib and
+   fflate installed by the app (optional peer dependencies). */
+export { PdfWorkbench } from './PdfWorkbench.jsx';
+export { buildPdf, splitPdf, zipFiles, pageCount } from './ops.js';
+export { pagesFor, rotatePages, removePages, movePage, insertPages, selectedInOrder, parseRanges, baseName, pushHistory } from './model.js';

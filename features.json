@@ -760,6 +760,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-064",
+      "name": "PDF workbench (@mn/blocks/pdf)",
+      "area": "PDF",
+      "status": "live",
+      "since": "2026-11-29",
+      "description": "PdfWorkbench: read and organise PDFs in the browser, nothing uploaded. Read view and Pages grid; rotate, delete, move, Add PDF, Extract, Split (pages or ranges, zip), Compress (Light, or Shrink scans at 150 dpi), Undo, Download. pdf.js + pdf-lib + fflate as optional peers. For Project Hub PH-216, later AutoDealer staff.",
+      "branch": "pdf-workbench",
+      "spec": null,
+      "mockup": "https://claude.ai/artifact/9XhSYxYbPfPYCW8YfjAsBg",
+      "fromRequest": null
     }
   ]
 }

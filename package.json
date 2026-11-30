@@ -1,6 +1,6 @@
 {
   "name": "@mn/blocks",
-  "version": "0.58.0",
+  "version": "0.59.0",
   "description": "Blocks: Michael's shared building blocks. React UI (tokens, components, login page, attachments, optional rich text editor), Express server pieces (auth, email, rate limits), siteapi (any website to a JSON API), ops scripts (nightly VPS backup) and a one-line-per-export CATALOG.md.",
   "type": "module",
   "license": "UNLICENSED",
@@ -16,6 +16,7 @@
     "./editor/lite": "./src/editor/lite.js",
     "./editor.css": "./src/editor/editor.css",
     "./qa": "./src/qa/index.js",
+    "./pdf": "./src/pdf/index.js",
     "./package.json": "./package.json",
     "./server": "./server/index.js",
     "./server/changelog": "./server/changelog.js",
@@ -55,8 +56,11 @@
     "bcryptjs": "^3.0.3",
     "express": ">=4.21",
     "express-rate-limit": "^8.6.0",
+    "fflate": "^0.8.2",
     "jose": "^6.2.17",
     "nodemailer": "^7.0.13 || ^8.0.0 || ^9.0.0 || ^10.0.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": ">=5.0",
     "playwright-core": ">=1.40",
     "react": ">=18",
     "react-dom": ">=18",
@@ -72,9 +76,12 @@
     "better-sqlite3": "^13.2.0",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.4",
+    "fflate": "^0.8.3",
     "jose": "^6.2.17",
     "jsdom": "^26.1.0",
     "nodemailer": "^7.0.13",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",
     "playwright-core": "^1.65.1",
     "react": "^19.1.0",
@@ -103,10 +110,19 @@
     "express-rate-limit": {
       "optional": true
     },
+    "fflate": {
+      "optional": true
+    },
     "jose": {
       "optional": true
     },
     "nodemailer": {
+      "optional": true
+    },
+    "pdf-lib": {
+      "optional": true
+    },
+    "pdfjs-dist": {
       "optional": true
     },
     "playwright-core": {
