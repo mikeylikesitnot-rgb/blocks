@@ -100,7 +100,8 @@ export function TextLines({ lines, view, marks, vp, rectOf, open, setOpen, onSta
       {lines.filter((l) => !edited.has(l.id) && open?.line.id !== l.id).map((l) => {
         const r = rectOf(lineBox(l));
         return (
-          <button key={l.id} type="button" className="mk-pdf-line" aria-label={`Edit line: ${l.text}`}
+          <button key={l.id} type="button" className={l.low ? 'mk-pdf-line mk-pdf-line-low' : 'mk-pdf-line'}
+            aria-label={`Edit line: ${l.text}${l.low ? ' (unsure reading)' : ''}`}
             style={{ left: r.left, top: r.top, width: r.width, height: r.height }}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={() => start(l)} />

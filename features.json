@@ -796,6 +796,18 @@
       "spec": null,
       "mockup": "https://claude.ai/artifact/RsjDKv1E3ZgH9n4MgSypLd",
       "fromRequest": null
+    },
+    {
+      "id": "BLK-067",
+      "name": "PdfWorkbench: read scans (OCR) and export",
+      "area": "PDF",
+      "status": "live",
+      "since": "2026-11-29",
+      "description": "With the `ocr` prop, scanned pages can be read in the browser (tesseract.js, English best_int): banner with Read this page / Read all, progress and Cancel; a hidden text layer makes downloads searchable; read lines work in Edit text and Find. Export menu: Word, Excel, text, page images. Photos open as upright pages. For Project Hub PH-219.",
+      "branch": "pdf-ocr",
+      "spec": null,
+      "mockup": "https://claude.ai/artifact/5v3J27QGLhMcuRStF2NcLK",
+      "fromRequest": null
     }
   ]
 }

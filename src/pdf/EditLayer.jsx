@@ -29,7 +29,7 @@ function measureText(text, size) {
    pixels with pdf.js, so they stay put through zoom and rotation. */
 export function EditLayer({
   doc, page, width, tool, opts, placing, onPlaced, selected, onSelect, edit, values, setValue, onNote,
-  getLines, sampleFor, onLines,
+  getLines, sampleFor, onLines, linesVersion,
 }) {
   const layer = useRef(null);
   const uid = useId();
@@ -50,7 +50,7 @@ export function EditLayer({
     if (tool !== 'edittext' || !doc || !getLines) return undefined;
     getLines(page).then((t) => { if (!gone) { setText(t); onLines?.(t.lines.length); } }).catch(() => { if (!gone) { setText({ lines: [], view: [0, 0, 612, 792] }); onLines?.(0); } });
     return () => { gone = true; };
-  }, [tool, doc, page.src, page.index]);
+  }, [tool, doc, page.src, page.index, linesVersion]);
 
   // Leaving the page or the tool keeps what was typed: the open line is saved, not dropped.
   useEffect(() => () => { saveLine(); }, [page.key, tool]);

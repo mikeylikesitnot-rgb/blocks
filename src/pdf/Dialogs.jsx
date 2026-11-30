@@ -110,3 +110,39 @@ export function DownloadDialog({ open, editedPages, onClose, onDownload }) {
     </Modal>
   );
 }
+
+const EXPORTS = {
+  docx: { title: 'Word document', note: 'Each line becomes a paragraph; rows that line up in columns become a table. Layout and fonts are not kept.' },
+  xlsx: { title: 'Excel workbook', note: 'One sheet per page. Rows that line up in columns become cells; amounts, percentages and dates stay numbers.' },
+  txt: { title: 'Plain text', note: 'All the text, page by page.' },
+  png: { title: 'Page images', note: 'One PNG per page at 150 dpi, with your marks and signatures, in a zip.' },
+};
+
+/* Export: which pages, and whether to read scanned ones first (without it they come out empty). */
+export function ExportDialog({ kind, onClose, selectedCount, scansIn, canRead, onExport }) {
+  const [scope, setScope] = useState('all');
+  const [readFirst, setReadFirst] = useState(true);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (kind) { setScope('all'); setReadFirst(true); setBusy(false); } }, [kind]);
+  const info = EXPORTS[kind] || EXPORTS.txt;
+  const scans = scansIn(scope);
+  const go = async () => {
+    setBusy(true);
+    try { await onExport({ kind, scope, readFirst: canRead && readFirst && scans > 0 }); onClose(); } finally { setBusy(false); }
+  };
+  return (
+    <Modal open={!!kind} onClose={onClose} title={`Export as ${info.title.toLowerCase()}`} subtitle={info.note}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={go} loading={busy}>Export</Button></>}>
+      <div className="mk-pdf-opts" role="radiogroup" aria-label="Pages">
+        <label className="mk-pdf-opt"><input type="radio" name="mk-pdf-exp" checked={scope === 'all'} onChange={() => setScope('all')} />
+          <span><b>All pages</b></span></label>
+        <label className={`mk-pdf-opt${selectedCount ? '' : ' mk-pdf-opt-off'}`}><input type="radio" name="mk-pdf-exp" disabled={!selectedCount} checked={scope === 'selected'} onChange={() => setScope('selected')} />
+          <span><b>Selected pages only</b><small>{selectedCount ? `${selectedCount} picked` : 'Pick pages in the rail first'}</small></span></label>
+      </div>
+      {kind !== 'png' && scans > 0 && (canRead ? (
+        <label className="mk-pdf-opt"><input type="checkbox" checked={readFirst} onChange={(e) => setReadFirst(e.target.checked)} />
+          <span><b>Read {scans} scanned page{scans === 1 ? '' : 's'} first</b><small>Without reading, scanned pages export empty.</small></span></label>
+      ) : <p className="mk-pdf-hint">{scans} scanned page{scans === 1 ? '' : 's'} will export empty: reading scans isn’t set up here.</p>)}
+    </Modal>
+  );
+}

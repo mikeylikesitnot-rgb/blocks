@@ -10,25 +10,31 @@ import {
   baseName, insertPages, movePage, pagesFor, pushHistory, removePages, rotatePages, selectedInOrder,
 } from './model.js';
 import { buildPdf, formFieldCount, replacePages, splitPdf, zipFiles } from './ops.js';
-import { isScanned, openPdf, pageAsJpeg, pageTextLines, samplePage, saveFile } from './render.js';
+import { imageToPdfBytes, isScanned, openPdf, pageAsJpeg, pageAsPng, pageTextLines, samplePage, saveFile } from './render.js';
+import { readPage, stopOcr } from './ocr.js';
+import { toDocx, toText, toXlsx } from './export.js';
+import { MenuButton } from '../MenuButton.jsx';
+import { OcrBanner } from './OcrBanner.jsx';
 import { addMark, editMark, markCount, removeMark, updateMark } from './marks.js';
 import { lineBox } from './TextLines.jsx';
 import { FindReplace } from './FindReplace.jsx';
 import { PageCanvas } from './PageCanvas.jsx';
-import { CompressDialog, DownloadDialog, SplitDialog } from './Dialogs.jsx';
+import { CompressDialog, DownloadDialog, ExportDialog, SplitDialog } from './Dialogs.jsx';
 import { EditLayer } from './EditLayer.jsx';
 import { MarkTools } from './MarkTools.jsx';
 import { SignDialog } from './SignDialog.jsx';
 import './pdf.css';
 
-const ACCEPT = ['application/pdf', '.pdf'];
+const ACCEPT = ['application/pdf', '.pdf', 'image/jpeg', 'image/png', '.jpg', '.jpeg', '.png'];
+const isPhoto = (f) => /^image\/(jpeg|png)$/.test(f.type) || /\.(jpe?g|png)$/i.test(f.name || '');
+const MIME = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', txt: 'text/plain;charset=utf-8', png: 'application/zip' };
 let nextSrc = 1;
 
 /* Read a PDF and organise its pages, all in the browser: merge, reorder, rotate,
    delete, extract, split and compress; fill its form, mark it up and sign it. Needs pdfjs-dist, pdf-lib and fflate
    (optional peers) and an OverlayProvider above it. */
 export function PdfWorkbench({
-  workerSrc, maxSize = 200e6, maxPages = 500, warnSize = 100e6, title, className = '',
+  workerSrc, ocr, maxSize = 200e6, maxPages = 500, warnSize = 100e6, title, className = '',
 }) {
   const toast = useToast();
   const confirm = useConfirm();
@@ -63,6 +69,13 @@ export function PdfWorkbench({
   const [lockForms, setLockForms] = useState(false);
   // Story 3: edit text. Lines and colour samplers are read once per source page.
   const [lineCount, setLineCount] = useState(null);
+  // Story 4: reading scans (OCR) and exports.
+  const ocrRef = useRef(new Map()); // `${src}:${index}` -> { words, lines, view, rotate, conf }
+  const [ocrVersion, setOcrVersion] = useState(0);
+  const [reading, setReading] = useState(null); // { done, total } while reading
+  const cancelRead = useRef(false);
+  const [scanKeys, setScanKeys] = useState(null); // Set of `${src}:${index}` pages with no text
+  const [exportKind, setExportKind] = useState(null);
   const [findOpen, setFindOpen] = useState(false);
   const lineCache = useRef(new Map()); // `${src}:${index}` -> Promise<{ lines, view }>
 
@@ -95,7 +108,13 @@ export function PdfWorkbench({
     try {
       for (const file of list) {
         if (file.size > maxSize) { toast.error(`${file.name} is over ${formatBytes(maxSize)}.`); continue; }
-        const data = new Uint8Array(await file.arrayBuffer());
+        let data;
+        if (isPhoto(file)) {
+          // A photo becomes a one-page PDF, turned upright.
+          try { data = new Uint8Array(await imageToPdfBytes(file)); } catch (err) { toast.error(err.message || `${file.name} could not be read.`); continue; }
+        } else {
+          data = new Uint8Array(await file.arrayBuffer());
+        }
         const doc = await openPdf(data, workerSrc);
         if (base + added.length + doc.numPages > maxPages) {
           doc.destroy();
@@ -106,7 +125,8 @@ export function PdfWorkbench({
         const id = `s${nextSrc++}`;
         newBytes.set(id, data);
         newDocs.set(id, doc);
-        newFiles.push({ id, name: file.name, size: file.size, fields: await formFieldCount(data) });
+        const fileName = isPhoto(file) ? String(file.name).replace(/\.(jpe?g|png)$/i, '.pdf') : file.name;
+        newFiles.push({ id, name: fileName, size: data.length, fields: await formFieldCount(data) });
         added.push(...pagesFor(id, doc.numPages));
       }
     } catch (err) {
@@ -132,6 +152,8 @@ export function PdfWorkbench({
     bytes.current = newBytes;
     scanCache.current = new Map();
     lineCache.current = new Map();
+    ocrRef.current = new Map();
+    setOcrVersion((v) => v + 1);
     setDocsVersion((v) => v + 1);
     anchor.current = null;
     setFiles(newFiles);
@@ -163,6 +185,21 @@ export function PdfWorkbench({
     return scanCache.current.get(k);
   };
 
+  // Find the scanned pages (no text) in the background, for the Read banner and Export.
+  const pageKeys = pages.map((p) => `${p.src}:${p.index}`).join('|');
+  useEffect(() => {
+    let gone = false;
+    (async () => {
+      const found = new Set();
+      for (const p of pages) {
+        if (gone) return;
+        try { if (await scanned(p)) found.add(`${p.src}:${p.index}`); } catch { /* treat as text */ }
+      }
+      if (!gone) setScanKeys(found);
+    })();
+    return () => { gone = true; };
+  }, [pageKeys, docsVersion]);
+
   // Count scanned pages when Compress opens; the dialog says "Checking…" until done.
   useEffect(() => {
     if (dialog !== 'compress') return undefined;
@@ -170,7 +207,8 @@ export function PdfWorkbench({
     setScanCount(null);
     (async () => {
       let n = 0;
-      for (const p of pages) if (await scanned(p)) n += 1;
+      // Pages with marks or read text keep full quality, so they aren't counted.
+      for (const p of pages) if (!p.marks?.length && !ocrRef.current.has(`${p.src}:${p.index}`) && await scanned(p)) n += 1;
       if (!gone) setScanCount(n);
     })().catch(() => { if (!gone) setScanCount(0); });
     return () => { gone = true; };
@@ -207,7 +245,11 @@ export function PdfWorkbench({
   };
 
   /** Form values and Lock form go into every file this workbench writes. */
-  const output = () => ({ forms: new Map(Object.entries(formValues)), lockForms });
+  const output = () => ({
+    forms: new Map(Object.entries(formValues)),
+    lockForms,
+    textLayers: new Map([...ocrRef.current].map(([k, r]) => [k, r.words])),
+  });
   const save = (bytesOut, fileName) => saveFile(fileName, bytesOut);
   const editedPages = pages.filter((p) => (p.marks || []).some((m) => m.type === 'edit')).length;
   /** Download; with removeOld, pages with edited lines become images so the old words are really gone. */
@@ -241,7 +283,7 @@ export function PdfWorkbench({
     const replace = new Map();
     for (const p of pages) {
       // A scanned page with marks keeps its quality: the redraw would lose the marks' placement.
-      if (p.marks?.length) continue;
+      if (p.marks?.length || ocrRef.current.has(`${p.src}:${p.index}`)) continue;
       const doc = docs.current.get(p.src);
       if (await scanned(p)) replace.set(p.key, await pageAsJpeg(doc, p.index, p.rotate));
     }
@@ -277,7 +319,74 @@ export function PdfWorkbench({
     if (!cache.current.has(k)) cache.current.set(k, load(docs.current.get(p.src), p.index).catch((err) => { cache.current.delete(k); throw err; }));
     return cache.current.get(k);
   };
-  const getLines = useCallback((p) => cached(lineCache, p, pageTextLines), [docsVersion]);
+  // A page read by OCR uses the lines that were read; other pages use their own text.
+  const getLines = useCallback((p) => {
+    const read = ocrRef.current.get(`${p.src}:${p.index}`);
+    return read ? Promise.resolve({ lines: read.lines, view: read.view }) : cached(lineCache, p, pageTextLines);
+  }, [docsVersion, ocrVersion]);
+
+  /** Read scanned pages (OCR), one at a time; pages done keep their text if Cancel stops it. */
+  const readPages = async (targets) => {
+    if (!ocr) return 0;
+    const todo = [];
+    const seen = new Set();
+    for (const p of targets) {
+      const k = `${p.src}:${p.index}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      todo.push(p);
+    }
+    cancelRead.current = false;
+    let done = 0;
+    try {
+      for (const p of todo) {
+        if (cancelRead.current) break;
+        setReading({ done, total: todo.length });
+        const result = await readPage(docs.current.get(p.src), p.index, ocr);
+        if (cancelRead.current) break;
+        const k = `${p.src}:${p.index}`;
+        ocrRef.current.set(k, result);
+        lineCache.current.delete(k);
+        setOcrVersion((v) => v + 1);
+        done += 1;
+      }
+    } catch (err) {
+      if (!cancelRead.current) toast.error(`Reading stopped: ${err.message || 'the reader failed'}`);
+    } finally {
+      setReading(null);
+    }
+    if (done && !cancelRead.current) toast(`${done} page${done === 1 ? '' : 's'} read · Edit text and Find & replace work on ${done === 1 ? 'it' : 'them'} now`);
+    return done;
+  };
+  const cancelReading = () => { cancelRead.current = true; stopOcr(); setReading(null); toast('Stopped. Pages already read keep their text.'); };
+  const unreadScans = (list) => list.filter((p) => scanKeys?.has(`${p.src}:${p.index}`) && !ocrRef.current.has(`${p.src}:${p.index}`));
+
+  /** Export: lines (with edits applied) to text, Word or Excel; or page images with every mark. */
+  const runExport = async ({ kind, scope, readFirst }) => {
+    const targets = scope === 'selected' ? selectedInOrder(pages, selected) : pages;
+    if (!targets.length) return;
+    if (readFirst) await readPages(unreadScans(targets));
+    const base = baseName(name);
+    if (kind === 'png') {
+      const built = await buildPdf(bytes.current, targets, output());
+      const doc = await openPdf(built, workerSrc);
+      try {
+        const files = [];
+        for (let i = 0; i < targets.length; i += 1) files.push({ name: `${base} p${i + 1}.png`, bytes: await pageAsPng(doc, i, 0) });
+        saveFile(`${base} pages.zip`, zipFiles(files), MIME.png);
+      } finally { doc.destroy(); }
+      return;
+    }
+    const pagesLines = [];
+    for (const p of targets) {
+      const { lines } = await getLines(p);
+      const edits = new Map((p.marks || []).filter((m) => m.type === 'edit').map((m) => [m.lineId, m.text]));
+      pagesLines.push({ lines: lines.map((l) => (edits.has(l.id) ? { ...l, text: edits.get(l.id) } : l)).filter((l) => l.text) });
+    }
+    const out = kind === 'docx' ? toDocx(pagesLines) : kind === 'xlsx' ? toXlsx(pagesLines) : new TextEncoder().encode(toText(pagesLines));
+    saveFile(`${base}.${kind}`, out, MIME[kind]);
+    toast(`Exported ${targets.length} page${targets.length === 1 ? '' : 's'}`);
+  };
   // Colours are read when needed and not kept: a page's drawing is several MB.
   const sampleFor = useCallback((p, boxes) => samplePage(docs.current.get(p.src), p.index, boxes), [docsVersion]);
 
@@ -390,7 +499,7 @@ export function PdfWorkbench({
   const doc = (p) => docs.current.get(p.src);
 
   const fileInput = (ref, onPick, multiple) => (
-    <input ref={ref} type="file" accept=".pdf,application/pdf" multiple={multiple} hidden
+    <input ref={ref} type="file" accept=".pdf,application/pdf,image/jpeg,image/png" multiple={multiple} hidden
       onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; onPick(l); }} />
   );
 
@@ -399,7 +508,7 @@ export function PdfWorkbench({
       <div className={cx('mk-pdf', 'mk-pdf-empty', className)}>
         {error && <Banner>{error}</Banner>}
         <FileDrop accept={ACCEPT} maxSize={maxSize} multiple label={opening ? 'Opening…' : 'Open PDF'} disabled={opening}
-          hint={`Drop one or more PDFs (they are merged) · up to ${formatBytes(maxSize)} · nothing is uploaded`}
+          hint={`Drop PDFs or photos of documents (they are merged) · up to ${formatBytes(maxSize)} · nothing is uploaded`}
           onFiles={openFiles} onReject={(r) => toast.error(`${r[0].file.name}: ${r[0].reason}`)} />
       </div>
     );
@@ -429,6 +538,13 @@ export function PdfWorkbench({
         <div className="mk-pdf-acts">
           <Button variant="secondary" onClick={() => openInput.current?.click()} disabled={opening}>Open…</Button>
           <Button variant="secondary" onClick={() => addInput.current?.click()} disabled={opening}>Add PDF</Button>
+          <MenuButton label="Export" variant="secondary" align="end" disabled={opening || !!reading} menuClassName="mk-pdf-export-menu"
+            items={[
+              { label: 'Word document (.docx)', onClick: () => setExportKind('docx') },
+              { label: 'Excel workbook (.xlsx)', onClick: () => setExportKind('xlsx') },
+              { label: 'Plain text (.txt)', onClick: () => setExportKind('txt') },
+              { label: 'Page images (.zip of PNG)', onClick: () => setExportKind('png') },
+            ]} />
           <Button onClick={download} loading={opening}>Download</Button>
         </div>
       </div>
@@ -445,12 +561,20 @@ export function PdfWorkbench({
         <span className="mk-pdf-count" aria-live="polite">{selected.length > 1 ? `${selected.length} selected` : `Page ${current + 1} of ${pages.length}`}</span>
       </div>
       {error && <Banner>{error}</Banner>}
+      {view === 'read' && ocr && cur && (
+        <OcrBanner pageNumber={current + 1} reading={reading}
+          scanned={scanKeys?.has(`${cur.src}:${cur.index}`)}
+          result={ocrRef.current.get(`${cur.src}:${cur.index}`)}
+          unreadScans={unreadScans(pages).length}
+          onRead={() => readPages([cur])} onReadAll={() => readPages(unreadScans(pages))} onCancel={cancelReading}
+          onReadAgain={() => { ocrRef.current.delete(`${cur.src}:${cur.index}`); setOcrVersion((v) => v + 1); readPages([cur]); }} />
+      )}
       {view === 'read' && (
         <MarkTools tool={tool} setTool={(t) => { setTool(t); setMarkSel(null); setPlacing(null); }} opts={opts} setOpts={setOpts}
           onSign={(k) => setSignKind(k)} selected={markSel} onDeleteMark={() => { edit.remove(markSel); setMarkSel(null); }}
           placing={placing} onCancelPlace={() => setPlacing(null)}
           hasForm={formFields > 0} lockForms={lockForms} setLockForms={setLockForms}
-          lineCount={lineCount} onFind={() => setFindOpen(true)} />
+          lineCount={lineCount} onFind={() => setFindOpen(true)} canRead={!!ocr} />
       )}
       <div className={cx('mk-pdf-work', view === 'pages' && 'mk-pdf-work-grid')}>
         <div className={view === 'read' ? 'mk-pdf-rail' : 'mk-pdf-grid'} role="listbox" aria-label="Pages" aria-multiselectable="true">
@@ -485,12 +609,15 @@ export function PdfWorkbench({
                 selected={markSel} onSelect={setMarkSel} edit={edit}
                 values={formValues[cur.src]} setValue={setFormValue(cur.src)}
                 onNote={(m, isNew) => setNoteEdit({ key: cur.key, id: m.id, text: m.text || '', isNew })}
-                getLines={getLines} sampleFor={sampleFor} onLines={setLineCount} />
+                getLines={getLines} sampleFor={sampleFor} onLines={setLineCount} linesVersion={ocrVersion} />
             </div>
           </div>
         )}
       </div>
       <p className="mk-pdf-hint">Files stay in this browser. Pick several pages with ⌘/Ctrl-click, Shift-click, Shift+arrows, Space or ⌘A; move with drag or Alt+←/→; Delete; ⌘Z to undo.</p>
+      <ExportDialog kind={exportKind} onClose={() => setExportKind(null)} selectedCount={selected.length} canRead={!!ocr}
+        scansIn={(scope) => unreadScans(scope === 'selected' ? selectedInOrder(pages, selected) : pages).length}
+        onExport={(o) => run(() => runExport(o))} />
       <FindReplace open={findOpen} onClose={() => setFindOpen(false)} pages={pages} getLines={getLines}
         onJump={(i) => { setCurrent(i); setSelected([pages[i].key]); setView('read'); }}
         onReplaceAll={replaceAll}

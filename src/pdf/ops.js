@@ -3,7 +3,9 @@
    `sources` is a Map of source id -> Uint8Array of the original file. */
 import {
   BlendMode, LineCapStyle, PDFArray, PDFBool, PDFCheckBox, PDFDict, PDFDocument, PDFDropdown, PDFHexString, PDFName,
-  PDFObjectCopier, PDFOptionList, PDFRadioGroup, PDFRef, PDFString, PDFTextField, StandardFonts, degrees, rgb,
+  PDFObjectCopier, PDFOptionList, PDFRadioGroup, PDFRef, PDFString, PDFTextField, StandardFonts, TextRenderingMode,
+  beginText, degrees, endText, popGraphicsState, pushGraphicsState, rgb, setFontAndSize, setTextMatrix,
+  setTextRenderingMode, showText,
 } from 'pdf-lib';
 import { zipSync } from 'fflate';
 import { baseName, pagesFor } from './model.js';
@@ -91,13 +93,13 @@ export function fillForm(doc, values, lock) {
  * Options: `replace` maps a page key to { jpeg, width, height } (Shrink scans);
  * `forms` and `lockForms` as in loadSources.
  */
-export async function buildPdf(sources, pages, { replace, forms, lockForms } = {}) {
+export async function buildPdf(sources, pages, { replace, forms, lockForms, textLayers } = {}) {
   if (!pages.length) throw new Error('There are no pages to save.');
-  return assemble(await loadSources(sources, pages, { forms, lockForms }), pages, replace);
+  return assemble(await loadSources(sources, pages, { forms, lockForms }), pages, replace, textLayers);
 }
 
 /** Write `pages` from already-loaded pdf-lib documents (so Split parses each source once). */
-async function assemble(docs, pages, replace) {
+async function assemble(docs, pages, replace, textLayers) {
   const out = await PDFDocument.create();
   const ctx = { out, fonts: {}, images: new Map() };
   // Copy each source's pages in one call, so a field with widgets on several pages is copied once.
@@ -128,6 +130,8 @@ async function assemble(docs, pages, replace) {
     const base = copy.getRotation().angle || 0;
     if (p.rotate) copy.setRotation(degrees((((base + p.rotate) % 360) + 360) % 360));
     const page = out.addPage(copy);
+    const layer = textLayers?.get(`${p.src}:${p.index}`);
+    if (layer?.length) await drawTextLayer(ctx, page, layer);
     if (p.marks?.length) {
       // Wrap the page's own drawing in save/restore first: some files leave a scale or flip
       // in effect at the end of the page, which would move or mirror the marks.
@@ -278,8 +282,37 @@ export async function drawMark(ctx, page, mark) {
   }
 }
 
+/**
+ * The hidden text layer for a page read by OCR: each word written invisibly
+ * (render mode 3) along its baseline and stretched to its width, so viewers can
+ * search, select and copy it exactly where it is on the scan.
+ */
+export async function drawTextLayer(ctx, page, words) {
+  const f = await font(ctx, StandardFonts.Helvetica);
+  const key = page.node.newFontDictionary(f.name, f.ref);
+  const ops = [pushGraphicsState(), beginText(), setTextRenderingMode(TextRenderingMode.Invisible)];
+  for (const w of words) {
+    const text = safeText(w.text);
+    if (!text) continue;
+    const dx = w.x1 - w.x0;
+    const dy = w.y1 - w.y0;
+    const len = Math.hypot(dx, dy) || 1;
+    const size = Math.max(1, w.size);
+    const natural = f.widthOfTextAtSize(text, size) || 1;
+    const stretch = len / natural;
+    // Snap nearly level baselines flat (scans tilt a little), so readers keep words on one line.
+    const level = Math.abs(dy) < len * 0.02;
+    const ux = level ? Math.sign(dx) || 1 : dx / len;
+    const uy = level ? 0 : dy / len;
+    ops.push(setFontAndSize(key, size), setTextMatrix(ux * stretch, uy * stretch, -uy, ux, w.x0, w.y0), showText(f.encodeText(text)));
+  }
+  ops.push(endText(), popGraphicsState());
+  page.pushOperators(...ops);
+}
+
 /** One file per group of positions (from parseRanges, or one group per page). */
 export async function splitPdf(sources, pages, groups, name, options = {}) {
+  const { textLayers } = options;
   const base = baseName(name);
   const docs = await loadSources(sources, pages, options);
   const files = [];
@@ -289,7 +322,7 @@ export async function splitPdf(sources, pages, groups, name, options = {}) {
     const first = group[0] + 1;
     const last = group[group.length - 1] + 1;
     const label = first === last ? `p${first}` : `p${first}-${last}`;
-    files.push({ name: `${base} ${label}.pdf`, bytes: await assemble(docs, picked) });
+    files.push({ name: `${base} ${label}.pdf`, bytes: await assemble(docs, picked, null, textLayers) });
   }
   return files;
 }

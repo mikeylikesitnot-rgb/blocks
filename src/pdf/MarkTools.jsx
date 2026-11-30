@@ -27,7 +27,7 @@ function Swatches({ value, onChange, label }) {
 }
 
 /* The markup tools above the page: tool buttons, Sign, and the active tool's options. */
-export function MarkTools({ tool, setTool, opts, setOpts, onSign, selected, onDeleteMark, placing, onCancelPlace, hasForm, lockForms, setLockForms, lineCount, onFind }) {
+export function MarkTools({ tool, setTool, opts, setOpts, onSign, selected, onDeleteMark, placing, onCancelPlace, hasForm, lockForms, setLockForms, lineCount, onFind, canRead }) {
   const active = TOOLS.find((t) => t.value === tool) || TOOLS[0];
   const set = (k) => (v) => setOpts((o) => ({ ...o, [k]: v }));
   return (
@@ -68,7 +68,7 @@ export function MarkTools({ tool, setTool, opts, setOpts, onSign, selected, onDe
             )}
             {tool === 'edittext' && <Button size="xs" variant="secondary" onClick={onFind}>Find &amp; replace</Button>}
             <span className="mk-pdf-hint">{tool === 'edittext' && lineCount === 0
-              ? 'No text on this page: it’s a scan. Reading scans (OCR) comes in a later update.'
+              ? (canRead ? 'No text on this page yet: it’s a scan. Use Read this page above.' : 'No text on this page: it’s a scan.')
               : active.hint}</span>
             {tool === 'edittext' && lineCount !== 0 && (
               <span className="mk-pdf-note-chip">Changed lines cover the old words. Copy and search can still find them unless you remove them on Download.</span>

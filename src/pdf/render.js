@@ -162,7 +162,7 @@ export async function pageTextLines(doc, index) {
   for (const it of content.items) {
     if (typeof it.str !== 'string' || !it.transform) continue;
     const [a, b, c, d, e, f] = it.transform;
-    if (Math.abs(b) > 0.01 || Math.abs(c) > 0.01 || a <= 0) continue; // only upright, left-to-right text
+    if (a <= 0 || Math.abs(b) > a * 0.02 || Math.abs(c) > Math.abs(d) * 0.02) continue; // only upright, left-to-right text (a slight tilt is fine)
     if (!it.str.trim()) continue; // pdf.js fills gaps with space items; the gap check below decides spaces and splits
     items.push({ str: it.str, x: e, y: f, w: it.width, size: Math.abs(d) || a, fontName: it.fontName });
   }
@@ -260,4 +260,53 @@ export async function samplePage(doc, index, boxes) {
     }
     return { bg: toHex(bg), color: far > 900 ? toHex(ink) : '#000000' };
   });
+}
+
+/** A page as a PNG at `dpi` (Export → Page images). */
+export async function pageAsPng(doc, index, rotate, dpi = 150) {
+  const page = await doc.getPage(index + 1);
+  const viewport = page.getViewport({ scale: dpi / 72, rotation: shownAngle(page, rotate) });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.floor(viewport.width);
+  canvas.height = Math.floor(viewport.height);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvas, viewport }).promise;
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  canvas.width = 0;
+  page.cleanup?.();
+  if (!blob) throw new Error('The browser could not draw a page.');
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+/**
+ * A photo (JPG or PNG) as a one-page PDF: turned upright from the camera's
+ * orientation, scaled to fit a Letter page the same way round as the photo.
+ */
+export async function imageToPdfBytes(file) {
+  const { PDFDocument } = await import('pdf-lib');
+  let bitmap;
+  try { bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { throw new Error(`${file.name} could not be read as an image.`); }
+  const max = 2400;
+  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+  const jpeg = new Uint8Array(await blob.arrayBuffer());
+  const [pw, ph] = canvas.width > canvas.height ? [792, 612] : [612, 792];
+  canvas.width = 0;
+  const doc = await PDFDocument.create();
+  const img = await doc.embedJpg(jpeg);
+  const fit = Math.min((pw - 36) / img.width, (ph - 36) / img.height);
+  const w = img.width * fit;
+  const h = img.height * fit;
+  doc.addPage([pw, ph]).drawImage(img, { x: (pw - w) / 2, y: (ph - h) / 2, width: w, height: h });
+  return doc.save();
 }
