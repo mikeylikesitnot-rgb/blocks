@@ -2,7 +2,7 @@
    called (the browser in the workbench, Node in tests); nothing is uploaded.
    `sources` is a Map of source id -> Uint8Array of the original file. */
 import {
-  BlendMode, LineCapStyle, PDFArray, PDFCheckBox, PDFDict, PDFDocument, PDFDropdown, PDFHexString, PDFName,
+  BlendMode, LineCapStyle, PDFArray, PDFBool, PDFCheckBox, PDFDict, PDFDocument, PDFDropdown, PDFHexString, PDFName,
   PDFObjectCopier, PDFOptionList, PDFRadioGroup, PDFRef, PDFString, PDFTextField, StandardFonts, degrees, rgb,
 } from 'pdf-lib';
 import { zipSync } from 'fflate';
@@ -27,30 +27,60 @@ async function loadSources(sources, pages, { forms, lockForms } = {}) {
   return docs;
 }
 
+/**
+ * Pick a choice field's option by its export value (what pdf.js reports). pdf-lib's
+ * select() matches display text, so when the two differ ("TX" vs "Texas") the
+ * value is written straight into the field instead.
+ */
+function selectChoice(field, value) {
+  const opts = field.acroField.getOptions();
+  const hit = opts.find((o) => (o.value?.decodeText?.() ?? '') === value);
+  const display = hit ? (hit.display ?? hit.value).decodeText() : value;
+  if (field.getOptions().includes(display) && display === value) { field.select(value); return; }
+  // pdf-lib's setValues() also checks against display text, so set /V (the export value) directly.
+  field.acroField.dict.set(PDFName.of('V'), PDFHexString.fromText(value));
+}
+
 /** Put values into a document's form fields; unknown or odd fields are skipped. */
 export function fillForm(doc, values, lock) {
   const hasForm = !!doc.catalog.getAcroForm();
   if (!hasForm) return;
   const form = doc.getForm();
   let changed = false;
+  const undrawable = []; // [field name, characters] Helvetica can't draw
   for (const [name, value] of Object.entries(values || {})) {
     let field;
     try { field = form.getField(name); } catch { continue; }
     try {
       if (field instanceof PDFTextField) {
         const max = field.getMaxLength();
-        field.setText(max ? String(value ?? '').slice(0, max) : String(value ?? ''));
+        const text = max ? String(value ?? '').slice(0, max) : String(value ?? '');
+        const bad = unsupportedChars(text);
+        if (bad) undrawable.push([name, bad]);
+        field.setText(text);
       } else if (field instanceof PDFCheckBox) {
         if (value) field.check(); else field.uncheck();
       } else if (field instanceof PDFRadioGroup) {
         if (value) field.select(String(value)); else field.clear();
       } else if (field instanceof PDFDropdown || field instanceof PDFOptionList) {
-        if (value) field.select(String(value)); else field.clear();
+        if (value) selectChoice(field, String(value)); else field.clear();
+        form.markFieldAsDirty(field.ref);
       } else continue;
       changed = true;
     } catch { /* a value the field refuses (not one of its options): leave it as it was */ }
   }
-  if (changed) { try { form.updateFieldAppearances(); } catch { /* keep the values; viewers redraw them */ } }
+  if (lock && undrawable.length) {
+    const list = undrawable.map(([n, c]) => `“${c}” in ${n}`).join(', ');
+    throw new Error(`Lock form can’t draw ${list}. Remove those characters, or download without Lock form.`);
+  }
+  if (changed) {
+    try {
+      form.updateFieldAppearances();
+    } catch {
+      // Some text can't be drawn here: keep the values and ask viewers to draw the fields themselves.
+      form.acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True);
+    }
+  }
   if (lock) {
     try { form.flatten(); } catch { throw new Error('This form could not be locked. Download it without Lock form.'); }
   }
@@ -70,6 +100,22 @@ export async function buildPdf(sources, pages, { replace, forms, lockForms } = {
 async function assemble(docs, pages, replace) {
   const out = await PDFDocument.create();
   const ctx = { out, fonts: {}, images: new Map() };
+  // Copy each source's pages in one call, so a field with widgets on several pages is copied once.
+  const copies = new Map(); // `${src}:${index}` -> copied pages not used yet
+  const bySrc = new Map();
+  for (const p of pages) {
+    if (replace?.get(p.key)) continue;
+    if (!bySrc.has(p.src)) bySrc.set(p.src, []);
+    bySrc.get(p.src).push(p.index);
+  }
+  for (const [src, indices] of bySrc) {
+    const copied = await out.copyPages(docs.get(src), indices);
+    indices.forEach((index, i) => {
+      const k = `${src}:${index}`;
+      if (!copies.has(k)) copies.set(k, []);
+      copies.get(k).push(copied[i]);
+    });
+  }
   for (const p of pages) {
     const image = replace?.get(p.key);
     if (image) {
@@ -78,11 +124,16 @@ async function assemble(docs, pages, replace) {
       page.drawImage(jpg, { x: 0, y: 0, width: image.width, height: image.height });
       continue;
     }
-    const [copy] = await out.copyPages(docs.get(p.src), [p.index]);
+    const copy = copies.get(`${p.src}:${p.index}`).shift();
     const base = copy.getRotation().angle || 0;
     if (p.rotate) copy.setRotation(degrees((((base + p.rotate) % 360) + 360) % 360));
     const page = out.addPage(copy);
-    for (const mark of p.marks || []) await drawMark(ctx, page, mark);
+    if (p.marks?.length) {
+      // Wrap the page's own drawing in save/restore first: some files leave a scale or flip
+      // in effect at the end of the page, which would move or mirror the marks.
+      page.translateContent(0, 0);
+      for (const mark of p.marks) await drawMark(ctx, page, mark);
+    }
   }
   keepFormFields(out, docs);
   return out.save({ useObjectStreams: true });
@@ -112,7 +163,17 @@ function keepFormFields(out, docs) {
   const refs = [...fields.values()];
   if (!refs.length) return;
   const acro = out.catalog.getOrCreateAcroForm();
-  for (const ref of refs) acro.addField(ref);
+  // Two merged files can use the same field name; the later one becomes "name_2" so they stay separate.
+  const names = new Map();
+  for (const ref of refs) {
+    const dict = out.context.lookup(ref, PDFDict);
+    const t = dict.get(PDFName.of('T'));
+    const name = t?.decodeText?.() ?? '';
+    const n = (names.get(name) || 0) + 1;
+    names.set(name, n);
+    if (name && n > 1) dict.set(PDFName.of('T'), PDFHexString.fromText(`${name}_${n}`));
+    acro.addField(ref);
+  }
   for (const doc of docs.values()) {
     const src = doc.catalog.getAcroForm();
     if (!src) continue;

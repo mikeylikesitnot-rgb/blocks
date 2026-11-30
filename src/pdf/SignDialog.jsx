@@ -25,7 +25,7 @@ export function SignDialog({ open, kind = 'signature', onClose, onPick }) {
 
   useEffect(() => {
     if (!open) return;
-    setError(''); setBusy(false); setUpload(null); drawn.current = false;
+    setError(''); setBusy(false); setUpload(null); setRemember(false); drawn.current = false;
     setSaved(listSignatures().filter((s) => s.kind === kind));
   }, [open, kind]);
 

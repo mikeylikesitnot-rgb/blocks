@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, act, within } from '@testing-library/react';
 import { PDFDocument, PDFArray, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 
 // Story 2 in the workbench: pdf.js drawing and canvas work are stubbed; pdf-lib writes for real.
@@ -177,5 +177,39 @@ describe('PdfWorkbench markup', () => {
     fireEvent.click(screen.getByLabelText('Lock form on download'));
     form = (await PDFDocument.load(await down())).getForm();
     expect(form.getFields()).toHaveLength(0);
+  });
+
+  it('Delete removes the selected mark, not the page, even after clicking a thumbnail', async () => {
+    const layer = await open(await blank());
+    const thumbs = () => within(screen.getByRole('listbox', { name: 'Pages' })).getAllByRole('option');
+    fireEvent.click(thumbs()[0]);
+    tool('Stamp');
+    fireEvent.pointerDown(layer, { clientX: 300, clientY: 300 });
+    expect(await screen.findByText(/1 mark/)).toBeTruthy();
+    fireEvent.keyDown(thumbs()[0], { key: 'Delete' });
+    expect(thumbs()).toHaveLength(2);
+    expect(screen.queryByText(/1 mark/)).toBeNull();
+  });
+
+  it('an empty text box closed by the next click leaves no mark and no dead undo step', async () => {
+    const layer = await open(await blank());
+    tool('Text');
+    fireEvent.pointerDown(layer, { clientX: 100, clientY: 200 });
+    await screen.findByRole('textbox', { name: 'Text' });
+    fireEvent.pointerDown(layer, { clientX: 100, clientY: 400 });
+    const box = await screen.findByRole('textbox', { name: 'Text' });
+    fireEvent.blur(box);
+    await waitFor(() => expect(screen.queryByText(/· \d+ marks?/)).toBeNull());
+    expect(screen.getByRole('button', { name: 'Undo' }).disabled).toBe(true);
+  });
+
+  it('Remember starts unticked every time the dialog opens', async () => {
+    await open(await blank());
+    const openSign = async () => { fireEvent.click(screen.getByRole('button', { name: /Sign/ })); fireEvent.click(await screen.findByRole('menuitem', { name: 'Signature' })); };
+    await openSign();
+    fireEvent.click(screen.getByLabelText('Remember on this browser'));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await openSign();
+    expect(screen.getByLabelText('Remember on this browser').checked).toBe(false);
   });
 });

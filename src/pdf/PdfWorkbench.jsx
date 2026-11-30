@@ -226,13 +226,26 @@ export function PdfWorkbench({
   };
 
   // Marks on the page being read. add/remove are undo steps; a drag calls begin() once, then patch().
+  // Several edits can land in one event (close an empty text box, then add a mark), so each one
+  // starts from `latest`, not from this render's `pages`.
   const curKey = pages[current]?.key;
+  const latest = useRef(pages);
+  latest.current = pages;
+  const apply = (fn, record) => {
+    const prev = latest.current;
+    const next = fn(prev);
+    latest.current = next;
+    if (record) setHistory((h) => pushHistory(h, prev));
+    setPages(next);
+  };
   const edit = {
-    add: (mark) => change(addMark(pages, curKey, mark)),
-    begin: () => setHistory((h) => pushHistory(h, pages)),
-    patch: (id, p) => setPages((ps) => updateMark(ps, curKey, id, p)),
-    remove: (id) => change(removeMark(pages, curKey, id)),
-    discard: (id) => setPages((ps) => removeMark(ps, curKey, id)),
+    add: (mark) => apply((ps) => addMark(ps, curKey, mark), true),
+    begin: () => setHistory((h) => pushHistory(h, latest.current)),
+    patch: (id, p) => apply((ps) => updateMark(ps, curKey, id, p), false),
+    remove: (id) => apply((ps) => removeMark(ps, curKey, id), true),
+    discard: (id) => apply((ps) => removeMark(ps, curKey, id), false),
+    // A new mark left empty: take it away together with the undo step that added it.
+    cancelAdd: (id) => { setHistory((h) => h.slice(0, -1)); apply((ps) => removeMark(ps, curKey, id), false); },
   };
   useEffect(() => { setMarkSel(null); }, [curKey]);
   const setFormValue = (src) => (field, value) => setFormValues((fv) => ({ ...fv, [src]: { ...fv[src], [field]: value } }));
@@ -240,7 +253,10 @@ export function PdfWorkbench({
     const n = noteEdit;
     setNoteEdit(null);
     if (!n) return;
-    if (!n.text.trim()) { if (n.isNew) setPages((ps) => removeMark(ps, n.key, n.id)); return; }
+    if (!n.text.trim()) {
+      if (n.isNew) { setHistory((h) => h.slice(0, -1)); setPages((ps) => removeMark(ps, n.key, n.id)); }
+      return;
+    }
     if (!n.isNew) setHistory((h) => pushHistory(h, pages));
     setPages((ps) => updateMark(ps, n.key, n.id, { text: n.text }));
   };
@@ -272,7 +288,7 @@ export function PdfWorkbench({
     if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
     if (!inList) return;
     if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); setSelected(pages.map((p) => p.key)); return; }
-    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (view === 'read' && markSel) { edit.remove(markSel); setMarkSel(null); } else remove(); return; }
     if (e.key === ' ') {
       e.preventDefault();
       const key = pages[current].key;

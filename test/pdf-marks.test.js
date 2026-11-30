@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { PDFDocument, PDFName, PDFArray, PDFDict, StandardFonts, decodePDFRawStream, PDFRawStream } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFBool, StandardFonts, decodePDFRawStream, PDFRawStream } from 'pdf-lib';
 import { buildPdf, splitPdf } from '../src/pdf/ops.js';
 import { pagesFor, movePage, rotatePages, removePages } from '../src/pdf/model.js';
 import {
@@ -155,5 +155,56 @@ describe('writing marks and forms', () => {
     const fonts = out.getPage(0).node.Resources().lookup(PDFName.of('Font'), PDFDict);
     const refs = new Set(fonts.keys().map((k) => fonts.get(k).toString()));
     expect(refs.size).toBe(1);
+  });
+
+  it('dropdown export values that differ from their labels are kept', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([612, 792]);
+    const dd = doc.getForm().createDropdown('state');
+    dd.addOptions(['Texas', 'Oklahoma']);
+    dd.addToPage(page, { x: 100, y: 580, width: 120, height: 20 });
+    dd.acroField.dict.set(PDFName.of('Opt'), doc.context.obj([[PDFHexString.fromText('TX'), PDFHexString.fromText('Texas')], [PDFHexString.fromText('OK'), PDFHexString.fromText('Oklahoma')]]));
+    const sources = new Map([['a', await doc.save()]]);
+    const out = await buildPdf(sources, pagesFor('a', 1), { forms: new Map([['a', { state: 'OK' }]]) });
+    const field = (await PDFDocument.load(out)).getForm().getDropdown('state');
+    expect(field.acroField.getValues().map((v) => v.decodeText())).toEqual(['OK']);
+  });
+
+  it('text the PDF font cannot draw: values kept for viewers, and Lock form says which field', async () => {
+    const sources = new Map([['a', await formPdf()]]);
+    const forms = new Map([['a', { buyer: 'Nguyễn 😀', cash: true }]]);
+    const out = await PDFDocument.load(await buildPdf(sources, pagesFor('a', 2), { forms }));
+    expect(out.getForm().getTextField('buyer').getText()).toBe('Nguyễn 😀');
+    expect(out.getForm().acroForm.dict.get(PDFName.of('NeedAppearances'))).toBe(PDFBool.True);
+    await expect(buildPdf(sources, pagesFor('a', 2), { forms, lockForms: true })).rejects.toThrow(/in buyer/);
+  });
+
+  it('a field on several pages is copied once; same-named fields from two files stay separate', async () => {
+    const doc = await PDFDocument.create();
+    const p1 = doc.addPage([612, 792]);
+    const p2 = doc.addPage([612, 792]);
+    const name = doc.getForm().createTextField('dealno');
+    name.addToPage(p1, { x: 400, y: 750, width: 100, height: 18 });
+    name.addToPage(p2, { x: 400, y: 750, width: 100, height: 18 });
+    const one = await doc.save();
+    const sources = new Map([['a', one], ['b', await formPdf()], ['c', await formPdf()]]);
+    const pages = [...pagesFor('a', 2), ...pagesFor('b', 1), ...pagesFor('c', 1)];
+    const fields = (await PDFDocument.load(await buildPdf(sources, pages))).getForm().getFields().map((f) => f.getName());
+    expect(fields.filter((n) => n === 'dealno')).toHaveLength(1);
+    expect(fields).toContain('buyer');
+    expect(fields).toContain('buyer_2');
+  });
+
+  it('wraps the page’s own drawing so a leftover transform cannot move the marks', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([612, 792]);
+    page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.stream('2 0 0 2 0 0 cm')));
+    const sources = new Map([['a', await doc.save()]]);
+    let pages = pagesFor('a', 1);
+    pages = addMark(pages, pages[0].key, { id: 't', type: 'text', box: box(60, 500, 100, 14), text: 'Mark', size: 12, color: '#0b2a6b', rot: 0 });
+    const out = await pageOps(await buildPdf(sources, pages));
+    const cm = out.indexOf('2 0 0 2 0 0 cm');
+    expect(out.slice(0, cm).trim().startsWith('q')).toBe(true);
+    expect(out.indexOf('Q', cm)).toBeLessThan(out.indexOf(hex('Mark')));
   });
 });

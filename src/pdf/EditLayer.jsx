@@ -34,7 +34,9 @@ export function EditLayer({
   const [vp, setVp] = useState(null);
   const [fields, setFields] = useState([]);
   const [draft, setDraft] = useState(null);
-  const [editing, setEditing] = useState(null);
+  const [editing, setEditingState] = useState(null); // { id, isNew } while a text mark is being typed
+  const editingRef = useRef(null); // the same, readable by blur and pointer handlers of one render
+  const setEditing = (v) => { editingRef.current = v; setEditingState(v); };
 
   useEffect(() => {
     let gone = false;
@@ -50,7 +52,7 @@ export function EditLayer({
     return () => { gone = true; };
   }, [doc, page.index]);
 
-  useEffect(() => { setEditing(null); setDraft(null); }, [page.key]);
+  useEffect(() => { editingRef.current = null; setEditingState(null); setDraft(null); }, [page.key]);
 
   if (!vp) return null;
 
@@ -97,6 +99,9 @@ export function EditLayer({
   const onDown = (e) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     if (e.target.closest?.('[data-mk-field],[data-mk-mark],textarea')) return;
+    // Take focus from the thumbnails (so Delete acts on marks, not pages) and finish any open text box.
+    layer.current?.focus({ preventScroll: true });
+    finishEditing();
     const p = pt(e);
     const rot = vp.angle;
     if (placing) {
@@ -135,7 +140,7 @@ export function EditLayer({
       const mark = { id: newMarkId(), type: 'text', text, size, color: opts.textColor, rot, box: boxAt(p[0], p[1] - (up.h * vp.scale) / 2, up) };
       edit.add(mark);
       onSelect(mark.id);
-      if (tool === 'text') setEditing(mark.id);
+      if (tool === 'text') setEditing({ id: mark.id, isNew: true });
     } else if (tool === 'stamp') {
       const mark = { id: newMarkId(), type: 'stamp', label: opts.stamp, date: stampDate(), rot, box: centred(p, { w: 120, h: 40 }) };
       edit.add(mark);
@@ -152,7 +157,9 @@ export function EditLayer({
     if (tool !== 'select' || placing) return;
     e.stopPropagation();
     onSelect(m.id);
-    if (editing === m.id) return;
+    if (editing?.id === m.id) return;
+    layer.current?.focus({ preventScroll: true });
+    finishEditing();
     const start = pt(e);
     const from = vp.toPdf(start);
     let begun = false;
@@ -187,7 +194,7 @@ export function EditLayer({
     const m = marks.find((x) => x.id === selected);
     if (!m) return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); edit.remove(m.id); onSelect(null); return; }
-    if (e.key === 'Enter' && (m.type === 'text' || m.type === 'note')) { e.preventDefault(); if (m.type === 'text') { edit.begin(); setEditing(m.id); } else onNote(m, false); return; }
+    if (e.key === 'Enter' && (m.type === 'text' || m.type === 'note')) { e.preventDefault(); if (m.type === 'text') { edit.begin(); setEditing({ id: m.id, isNew: false }); } else onNote(m, false); return; }
     const step = e.shiftKey ? 10 : 1;
     const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
     if (!d) return;
@@ -199,6 +206,15 @@ export function EditLayer({
     edit.patch(m.id, () => shiftMark(m, b[0] - a[0], b[1] - a[1]));
   };
 
+  /** Close the text box being typed; an empty new one goes away along with its undo step. */
+  function finishEditing() {
+    const open = editingRef.current;
+    if (!open) return; // already closed (blur and a click can both get here)
+    const m = marks.find((x) => x.id === open.id);
+    setEditing(null);
+    if (m && !m.text.trim()) { if (open.isNew) edit.cancelAdd(m.id); else edit.discard(m.id); }
+  }
+
   const fieldValue = (f) => (values?.[f.name] !== undefined ? values[f.name] : f.initial);
   const sel = marks.find((m) => m.id === selected);
   const selRect = sel && rectOf(sel.type === 'ink' ? inkBox(sel.points, sel.width) : sel.box);
@@ -209,8 +225,8 @@ export function EditLayer({
     <div ref={layer} tabIndex={0} role="application" aria-label="Page markup" aria-roledescription="markup layer"
       className={cx('mk-pdf-layer', tool !== 'select' && 'mk-pdf-layer-draw', placing && 'mk-pdf-layer-place')}
       style={{ width: vp.width, height: vp.height }} onPointerDown={onDown} onKeyDown={onKeyDown}
-      onMouseDown={(e) => { if (tool !== 'select' || placing) e.preventDefault(); }}>
-      {fields.map((f) => {
+      onMouseDown={(e) => { if ((tool !== 'select' || placing) && e.target.tagName !== 'TEXTAREA') e.preventDefault(); }}>
+      {fields.filter((f) => !(f.readOnly && f.kind === 'text')).map((f) => {
         const r = rectOf(boxFrom([f.rect[0], f.rect[1]], [f.rect[2], f.rect[3]]));
         // On a turned page the field turns with it: size it upright, then rotate it into its box.
         const uw = Math.abs(f.rect[2] - f.rect[0]) * vp.scale;
@@ -230,7 +246,11 @@ export function EditLayer({
           );
         }
         const Tag = f.multiline ? 'textarea' : 'input';
-        return <Tag key={f.id} {...common} value={fieldValue(f) ?? ''} maxLength={f.maxLen || undefined} onChange={(e) => setValue(f.name, e.target.value)} />;
+        const bad = unsupportedChars(fieldValue(f));
+        return [
+          <Tag key={f.id} {...common} value={fieldValue(f) ?? ''} maxLength={f.maxLen || undefined} onChange={(e) => setValue(f.name, e.target.value)} />,
+          bad && <span key={`${f.id}-warn`} className="mk-pdf-warn" role="status" style={{ left: r.left, top: r.top + r.height }}>The PDF font can’t draw {bad}; other apps may show it blank</span>,
+        ];
       })}
 
       <svg className="mk-pdf-ink" width={vp.width} height={vp.height} aria-hidden>
@@ -254,7 +274,7 @@ export function EditLayer({
         const w = up.w * vp.scale;
         const h = up.h * vp.scale;
         const inner = { left: (r.width - w) / 2, top: (r.height - h) / 2, width: w, height: h, transform: `rotate(${turn(m)}deg)` };
-        const isEditing = editing === m.id;
+        const isEditing = editing?.id === m.id;
         const bad = m.type === 'text' ? unsupportedChars(m.text) : '';
         return (
           <div key={m.id} data-mk-mark={m.id} role="button" tabIndex={tool === 'select' ? 0 : -1}
@@ -263,7 +283,7 @@ export function EditLayer({
             style={{ left: r.left, top: r.top, width: r.width, height: r.height, ...(m.type === 'hl' ? { background: m.color } : null) }}
             onPointerDown={(e) => onMarkDown(e, m)}
             onFocus={() => { if (tool === 'select') onSelect(m.id); }}
-            onDoubleClick={() => { if (m.type === 'text') { edit.begin(); setEditing(m.id); } if (m.type === 'note') onNote(m, false); }}>
+            onDoubleClick={() => { if (m.type === 'text') { edit.begin(); setEditing({ id: m.id, isNew: false }); } if (m.type === 'note') onNote(m, false); }}>
             {m.type !== 'hl' && (
               <div className="mk-pdf-mark-in" style={inner}>
                 {m.type === 'text' && (isEditing
@@ -271,7 +291,7 @@ export function EditLayer({
                       style={{ fontSize: m.size * vp.scale, lineHeight: `${m.size * vp.scale}px`, color: m.color }}
                       onChange={(e) => edit.patch(m.id, (old) => withText(old, e.target.value))}
                       onKeyDown={(e) => { if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) e.currentTarget.blur(); }}
-                      onBlur={() => { setEditing(null); if (!m.text.trim()) edit.discard(m.id); }} />
+                      onBlur={finishEditing} />
                   : <span className="mk-pdf-text" style={{ fontSize: m.size * vp.scale, lineHeight: `${m.size * vp.scale}px`, color: m.color }}>{m.text}</span>)}
                 {m.type === 'stamp' && (
                   <span className="mk-pdf-stamp" style={{ fontSize: h * 0.4 }}>{m.label}<small style={{ fontSize: h * 0.19 }}>{m.date}</small></span>
