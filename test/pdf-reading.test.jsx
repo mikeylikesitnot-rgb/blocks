@@ -24,6 +24,8 @@ vi.mock('../src/pdf/render.js', () => ({
     const s = width / pw;
     return { angle: rotate, width, height: ph * s, scale: s, toView: ([x, y]) => [x * s, (ph - y) * s], toPdf: ([x, y]) => [x / s, ph - y / s] };
   }),
+  // PH-232: slots are sized from each page's geometry (its crop box), read once per page.
+  pageGeometry: vi.fn(async (_doc, i) => ({ view: i === 1 ? [0, 0, 792, 612] : [0, 0, 612, 792], rotate: 0 })),
 }));
 const printed = [];
 let printResult = 'printed';

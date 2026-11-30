@@ -9,7 +9,10 @@ import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
    in the top bar (PH-228). Edit tab → Shapes draws rectangles, ovals, lines, arrows and callouts; the Comments
    icon in the left rail lists every mark by page (PH-229). Sign tab → Form adds text, checkbox, date and signature
    fields you can fill straight away; Detect fields proposes fields for blank lines and boxes (PH-230). Pages tab →
-   Stamp adds page numbers, headers and footers, a watermark or Bates numbers, previewed on the pages (PH-231). */
+   Stamp adds page numbers, headers and footers, a watermark or Bates numbers, previewed on the pages (PH-231).
+   Home → Combine (or Combine files… on the empty screen) merges several PDFs and photos in an order you set; Pages tab →
+   Blank page, Duplicate, Replace, Crop (drag a box) and Resize (Letter/A4); right-click a thumbnail, or its ⋯ button,
+   for the same tools (PH-232). */
 export function PdfDemo() {
   return (
     <div style={{ height: 'min(86vh, 980px)' }}>

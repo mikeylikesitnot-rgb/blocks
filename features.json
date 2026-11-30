@@ -904,6 +904,18 @@
       "spec": null,
       "mockup": "https://claude.ai/artifact/84KQLdkXLrEAYZvEZf8gb2",
       "fromRequest": null
+    },
+    {
+      "id": "BLK-076",
+      "name": "PdfWorkbench: combine and page tools",
+      "area": "PDF",
+      "status": "live",
+      "since": "2026-11-30",
+      "description": "Combine dialog (Home/Pages → Combine, or Combine files… on the empty screen): pick or drop PDFs and photos, see name, pages and size, reorder by drag or ↑/↓ buttons, remove, then replace the open document or add after the current page. Pages tab and a ⋯ menu on every thumbnail (right-click, context-menu key, Shift+F10): Insert blank page (Letter, A4 or same size, before/after; kept as a small file), Duplicate (marks copied, field names made unique), Replace picked pages with pages from another file in place (marks dropped with a toast), Crop (drag a box, apply to this/picked/all pages; written as media/crop box, marks outside hidden), Resize to Letter/A4 (scaled to fit, centred, marks with it). Each is one undo step and is kept in the browser. MenuButton gains `fixed` and `buttonProps`. For Project Hub PH-232.",
+      "branch": "ph-232-pdf-pages",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

@@ -4,8 +4,8 @@
 import {
   BlendMode, LineCapStyle, PDFArray, PDFBool, PDFCheckBox, PDFDict, PDFDocument, PDFDropdown, PDFHexString, PDFName,
   PDFObjectCopier, PDFOptionList, PDFRadioGroup, PDFRef, PDFString, PDFTextField, StandardFonts, TextRenderingMode,
-  beginText, degrees, endText, popGraphicsState, pushGraphicsState, rgb, setFillingRgbColor, setFontAndSize, setGraphicsState,
-  setTextMatrix, setTextRenderingMode, showText,
+  beginText, clip, concatTransformationMatrix, degrees, endPath, endText, popGraphicsState, pushGraphicsState, rectangle, rgb,
+  setFillingRgbColor, setFontAndSize, setGraphicsState, setTextMatrix, setTextRenderingMode, showText,
 } from 'pdf-lib';
 import { zipSync } from 'fflate';
 import { baseName, pagesFor } from './model.js';
@@ -15,6 +15,7 @@ import { cutWords, removalRects } from './redact.js';
 import { CALLOUT_PAD, LINE_HEIGHT, arrowHead, calloutAnchor, calloutLines } from './shapes.js';
 import { DATE_FORMATS, cleanName, uniqueName } from './fields.js';
 import { stampPlan } from './stamps.js';
+import { fitTransform, keptRect } from './pagetools.js';
 
 /**
  * Load each source once per build; pdf-lib documents are not reused across builds.
@@ -137,16 +138,29 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
     if (!bySrc.has(p.src)) bySrc.set(p.src, []);
     bySrc.get(p.src).push(p.index);
   }
-  for (const [src, indices] of bySrc) {
-    const copied = await out.copyPages(docs.get(src), indices);
-    indices.forEach((index, i) => {
-      const k = `${src}:${index}`;
-      if (!copies.has(k)) copies.set(k, []);
-      copies.get(k).push(copied[i]);
-    });
+  for (const [src, all] of bySrc) {
+    // A page used twice (Duplicate, PH-232) is copied again in a later round, with its own copier: one copier would
+    // hand both pages the same annotation objects, so the copy's form fields would be the original's widgets.
+    const seen = new Map();
+    const rounds = [];
+    for (const index of all) {
+      const n = seen.get(index) || 0;
+      seen.set(index, n + 1);
+      (rounds[n] ||= []).push(index);
+    }
+    for (const indices of rounds) {
+      const copied = await out.copyPages(docs.get(src), indices);
+      indices.forEach((index, i) => {
+        const k = `${src}:${index}`;
+        if (!copies.has(k)) copies.set(k, []);
+        copies.get(k).push(copied[i]);
+      });
+    }
   }
   const fallback = [];
   const placed = []; // my form fields (PH-230): [{ page, mark }], written once the pages' own fields are listed
+  const reshape = []; // crop and resize (PH-232): [{ page, p }], applied once everything is drawn in the page's own space
+  const stampAt = []; // stamps go on last, laid out on the page as written: [{ page, n }]
   let removed = false;
   for (const [pos, p] of pages.entries()) {
     const image = replace?.get(p.key);
@@ -154,7 +168,7 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
       const jpg = await out.embedJpg(image.jpeg);
       const page = out.addPage([image.width, image.height]);
       page.drawImage(jpg, { x: 0, y: 0, width: image.width, height: image.height });
-      if (itemsFor) await drawStamps(ctx, page, itemsFor, numberOf(p, pos));
+      if (itemsFor) stampAt.push({ page, n: numberOf(p, pos) });
       continue;
     }
     const copy = copies.get(`${p.src}:${p.index}`).shift();
@@ -183,10 +197,13 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
     for (const mark of p.marks || []) {
       if (mark.type === 'field') { if (!(mark.kind === 'signature' && signed.has(mark.id))) placed.push({ page, mark }); } else await drawMark(ctx, page, mark);
     }
-    if (itemsFor) await drawStamps(ctx, page, itemsFor, numberOf(p, pos));
+    if (p.crop || p.fit) reshape.push({ page, p });
+    if (itemsFor) stampAt.push({ page, n: numberOf(p, pos) });
   }
   keepFormFields(out, docs);
   if (placed.length) await writeFields(ctx, placed, { values: fieldValues, lock: lockForms });
+  for (const { page, p } of reshape) reshapePage(ctx, page, p);
+  for (const { page, n } of stampAt) await drawStamps(ctx, page, itemsFor, n);
   if (report) report.fallback = fallback;
   if (removed) {
     // The replaced streams, images and fields are still in the file until nothing points at them.
@@ -196,6 +213,71 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
   }
   // Field appearances are drawn by writeFields (new fields only): the copied fields keep theirs.
   return out.save({ useObjectStreams: true, updateFieldAppearances: false });
+}
+
+/**
+ * Crop and resize (PH-232), after the page, its marks and fields are drawn in its own space. Crop: the media and crop
+ * boxes become the kept part (what lies outside stays in the file, hidden, as with any PDF crop). Resize: the page
+ * becomes the new paper, and everything it draws, marks included, is scaled into it, centred, clipped to the kept
+ * part; its annotations (notes, links, form fields) are moved and scaled the same way.
+ */
+export function reshapePage(ctx, page, p) {
+  const mb = page.getMediaBox();
+  const cb = page.getCropBox();
+  const x0 = Math.max(mb.x, cb.x);
+  const y0 = Math.max(mb.y, cb.y);
+  const x1 = Math.min(mb.x + mb.width, cb.x + cb.width);
+  const y1 = Math.min(mb.y + mb.height, cb.y + cb.height);
+  const view = x1 > x0 && y1 > y0 ? [x0, y0, x1, y1] : [mb.x, mb.y, mb.x + mb.width, mb.y + mb.height];
+  const k = keptRect({ view }, p);
+  for (const key of ['BleedBox', 'TrimBox', 'ArtBox']) page.node.delete(PDFName.of(key));
+  if (!p.fit) {
+    page.setMediaBox(k.x, k.y, k.w, k.h);
+    page.setCropBox(k.x, k.y, k.w, k.h);
+    return;
+  }
+  const { s, tx, ty } = fitTransform(k, p.fit);
+  const c = ctx.out.context;
+  page.node.normalize();
+  let contents = page.node.Contents();
+  if (!(contents instanceof PDFArray)) { contents = c.obj([]); page.node.set(PDFName.of('Contents'), contents); }
+  contents.insert(0, c.register(c.contentStream([
+    pushGraphicsState(), concatTransformationMatrix(s, 0, 0, s, tx, ty), rectangle(k.x, k.y, k.w, k.h), clip(), endPath(),
+  ])));
+  contents.push(c.register(c.contentStream([popGraphicsState()])));
+  page.setMediaBox(0, 0, p.fit.w, p.fit.h);
+  page.setCropBox(0, 0, p.fit.w, p.fit.h);
+  const annots = page.node.Annots();
+  if (!(annots instanceof PDFArray)) return;
+  const move = (arr) => {
+    if (!(arr instanceof PDFArray)) return;
+    for (let i = 0; i + 1 < arr.size(); i += 2) {
+      const x = arr.lookup(i)?.asNumber?.();
+      const y = arr.lookup(i + 1)?.asNumber?.();
+      if (typeof x !== 'number' || typeof y !== 'number') continue;
+      arr.set(i, c.obj(x * s + tx));
+      arr.set(i + 1, c.obj(y * s + ty));
+    }
+  };
+  for (let i = 0; i < annots.size(); i += 1) {
+    const a = annots.lookup(i);
+    if (!(a instanceof PDFDict)) continue;
+    const rect = a.lookup(PDFName.of('Rect'));
+    if (rect instanceof PDFArray && rect.size() === 4) {
+      const n = [0, 1, 2, 3].map((j) => rect.lookup(j)?.asNumber?.() ?? 0);
+      a.set(PDFName.of('Rect'), c.obj([n[0] * s + tx, n[1] * s + ty, n[2] * s + tx, n[3] * s + ty]));
+    }
+    for (const key of ['QuadPoints', 'Vertices', 'L', 'CL']) move(a.lookup(PDFName.of(key)));
+    const ink = a.lookup(PDFName.of('InkList'));
+    if (ink instanceof PDFArray) for (let j = 0; j < ink.size(); j += 1) move(ink.lookup(j));
+  }
+}
+
+/** A one-page blank PDF (Insert blank page, PH-232), `w` × `h` points. */
+export async function blankPdf(w, h) {
+  const d = await PDFDocument.create({ updateMetadata: false });
+  d.addPage([w, h]);
+  return new Uint8Array(await d.save());
 }
 
 /**

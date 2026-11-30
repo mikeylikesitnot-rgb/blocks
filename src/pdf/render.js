@@ -33,18 +33,30 @@ export const shownAngle = (page, extra) => (((page.rotate + extra) % 360) + 360)
  * Draw page `index` (0-based) of `doc` into `canvas`, `width` CSS pixels wide.
  * Returns the pdf.js render task so the caller can cancel it.
  */
-export async function drawPage(doc, index, rotate, canvas, width, { forms = false } = {}) {
+export async function drawPage(doc, index, rotate, canvas, width, { forms = false, clip = null } = {}) {
   const page = await doc.getPage(index + 1);
   const angle = shownAngle(page, rotate);
   const base = page.getViewport({ scale: 1, rotation: angle });
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
-  const viewport = page.getViewport({ scale: (width / base.width) * ratio, rotation: angle });
-  canvas.width = Math.floor(viewport.width);
-  canvas.height = Math.floor(viewport.height);
-  canvas.style.aspectRatio = `${base.width} / ${base.height}`;
+  // clip (PH-232, a cropped page): only that part of the page (shown fractions { l, t, r, b }) is drawn, `width` wide,
+  // so a small crop at a high zoom doesn't need a canvas the size of the whole page.
+  const c = clip || { l: 0, t: 0, r: 1, b: 1 };
+  const fw = c.r - c.l || 1;
+  const fh = c.b - c.t || 1;
+  const viewport = page.getViewport({ scale: (width / (base.width * fw)) * ratio, rotation: angle });
+  canvas.width = Math.floor(viewport.width * fw);
+  canvas.height = Math.floor(viewport.height * fh);
+  canvas.style.aspectRatio = `${base.width * fw} / ${base.height * fh}`;
   // forms: leave form fields out of the drawing; the edit layer shows them as inputs.
   const annotationMode = forms ? pdfjs.AnnotationMode.ENABLE_FORMS : pdfjs.AnnotationMode.ENABLE;
-  return page.render({ canvas, viewport, annotationMode });
+  const transform = clip ? [1, 0, 0, 1, -viewport.width * c.l, -viewport.height * c.t] : undefined;
+  return page.render({ canvas, viewport, annotationMode, ...(transform ? { transform } : null) });
+}
+
+/** A page's geometry (PH-232): its own crop box in PDF points and its /Rotate, for crop, resize and the scroll's slots. */
+export async function pageGeometry(doc, index) {
+  const page = await doc.getPage(index + 1);
+  return { view: Array.from(page.view), rotate: page.rotate || 0 };
 }
 
 /** True when the page has no text layer: a scan or a photo of paper. */

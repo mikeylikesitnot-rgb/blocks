@@ -426,6 +426,18 @@ its place in the output. A "behind" watermark is a content stream put before the
 v0.70.1 (review fixes): number boxes in the Stamp dialog accept typed values (clamped when you leave the box); the
 workbench's shortcuts (⌘Z, ⌘P, zoom) are off while the dialog is open; Stamp switches to the Read view; on phones the
 dialog is a bottom sheet so the preview shows above it; the Helvetica warning covers {file} in a watermark.
+
+**v0.71.0 Combine and page tools (Project Hub PH-232).** No PdfWorkbench prop changes. Combine dialog (Home/Pages →
+Combine, or Combine files… on the empty screen), Insert blank page, Duplicate, Replace pages, Crop and Resize, on the
+Pages tab and a ⋯ menu on each thumbnail (right-click, context-menu key, Shift+F10). A page entry may now carry `crop`
+({ x, y, w, h } in its own unrotated points) and `fit` ({ w, h } paper, unrotated); `buildPdf` writes a crop as the
+media and crop box (content outside stays in the file, hidden) and a resize by scaling the page's drawing, marks and
+annotations into the new paper (stamps are laid out on the new paper, after). A page used twice is copied twice, so a
+duplicate's own form fields are separate fields (renamed name_2). Blank pages are small PDFs made with pdf-lib and kept
+as files like any other. New `src/pdf/pagetools.js`, `PageDialogs.jsx`, `CropLayer.jsx`, `pageGeometry`, `blankPdf`;
+`drawPage`/`PageCanvas` take `clip` (draw only part of a page). **MenuButton** gains `fixed` (menu placed against the
+window so a scrolling parent can't clip it; closes on scroll) and `buttonProps` (extra trigger attributes); both are
+optional, nothing changes without them.
 v0.68.1 (review fixes): shapes stack on screen in mark order like the download; callout wrapping uses pdf-lib's
 Helvetica widths on screen too; kept marks that can't be drawn (a shape without a box or line ends) are skipped on
 restore (`drawableMark` in `src/pdf/shapes.js`); no empty Undo step when a text box is reopened and closed unchanged.

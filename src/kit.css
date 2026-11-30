@@ -564,6 +564,7 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
   overscroll-behavior: contain;
 }
 .mk-menu-end { left: auto; right: 0; }
+.mk-menu-fixed { position: fixed; right: auto; max-height: calc(100vh - 16px); overflow-y: auto; }
 .mk-menu-item {
   display: flex; align-items: center; gap: var(--mk-space-2); width: 100%;
   min-height: 36px; padding: 0 var(--mk-space-3); border: 0; border-radius: var(--mk-radius-sm, 6px);

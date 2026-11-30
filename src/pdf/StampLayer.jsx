@@ -6,8 +6,10 @@ import { pageViewport } from './render.js';
  * up (live preview). Drawn from the same layout as the download (stamps.js), in the page's upright view in points.
  * Watermarks "behind" are blended (multiply) so the page's words show through, as they will over it in the PDF.
  */
-export function StampLayer({ doc, index, rotate, width, itemsFor, n }) {
-  const [view, setView] = useState(null); // { w, h } in points as shown
+export function StampLayer({ doc, index, rotate, width, itemsFor, n, size = null }) {
+  // `size` (PH-232): the page as written when it is cropped or resized ({ w, h } points as shown); else read from pdf.js.
+  const [read, setView] = useState(null); // { w, h } in points as shown
+  const view = size || read;
   useEffect(() => {
     let gone = false;
     if (!doc) return undefined;

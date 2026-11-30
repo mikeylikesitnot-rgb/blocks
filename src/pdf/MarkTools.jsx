@@ -24,6 +24,7 @@ export const TOOLS = [
   { value: 'field-checkbox', label: 'Checkbox', hint: 'Click where the checkbox goes (or drag its size).' },
   { value: 'field-date', label: 'Date field', hint: 'Drag a box for the date (or click). Acrobat checks and formats the date typed into it.' },
   { value: 'field-signature', label: 'Signature field', hint: 'Drag a box where the signature goes. Other apps offer to sign there; here, click Sign here to sign it.' },
+  { value: 'crop', label: 'Crop', hint: 'Drag a box on a page around the part to keep (drag it to move, its corners to resize), then apply it. Marks outside the crop are hidden, not deleted.' },
 ];
 
 export function Swatches({ value, onChange, label, colors = MARK_COLORS, none }) {
@@ -70,7 +71,7 @@ function ShapeOptions({ style, onChange, callout, line, textSize, onTextSize }) 
 
 /* The thin strip under the ribbon: the active tool's name, hint and options (colours, size, stamp),
    the placing prompt for a signature, Delete mark, and Lock form. The tools themselves are in the Ribbon. */
-export function MarkTools({ tool, view = 'read', opts, setOpts, selected, selectedMark, onStyle, onDeleteMark, placing, onCancelPlace, hasForm, lockForms, setLockForms, lineCount, onFind, canRead, turnedRead, suggest, onAcceptAll, onRejectAll }) {
+export function MarkTools({ tool, view = 'read', opts, setOpts, selected, selectedMark, onStyle, onDeleteMark, placing, onCancelPlace, hasForm, lockForms, setLockForms, lineCount, onFind, canRead, turnedRead, suggest, onAcceptAll, onRejectAll, crop }) {
   const picked = tool === 'select' && selectedMark?.type === 'shape' ? TOOLS.find((t) => t.value === selectedMark.shape) : null;
   const pickedField = tool === 'select' && selectedMark?.type === 'field';
   const active = picked
@@ -131,6 +132,16 @@ export function MarkTools({ tool, view = 'read', opts, setOpts, selected, select
               </Select>
             )}
             {tool === 'edittext' && <Button size="xs" variant="secondary" onClick={onFind}>Find &amp; replace</Button>}
+            {tool === 'crop' && crop && (
+              <span className="mk-pdf-crop-acts" role="group" aria-label="Apply the crop">
+                <Button size="xs" onClick={() => crop.onApply('this')} disabled={!crop.has || crop.busy}>Crop this page</Button>
+                <Button size="xs" variant="secondary" onClick={() => crop.onApply('selected')} disabled={!crop.has || crop.busy || crop.picked < 2}
+                  title={crop.picked < 2 ? 'Pick pages in the Pages panel first' : undefined}>Picked pages ({crop.picked})</Button>
+                <Button size="xs" variant="secondary" onClick={() => crop.onApply('all')} disabled={!crop.has || crop.busy}>All pages</Button>
+                {crop.canClear && <Button size="xs" variant="ghost" onClick={crop.onClear}>Remove crop</Button>}
+                <Button size="xs" variant="ghost" onClick={crop.onDone}>Done</Button>
+              </span>
+            )}
             <span className="mk-pdf-hint">{tool === 'edittext' && lineCount === 0
               ? (turnedRead ? 'This page was read, but it is turned: Edit text works on upright pages only.'
                 : canRead ? 'No text on this page yet: it’s a scan. Use Read this page above.' : 'No text on this page: it’s a scan.')

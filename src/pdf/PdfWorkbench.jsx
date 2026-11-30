@@ -4,16 +4,22 @@ import { Banner } from '../States.jsx';
 import { FileDrop, formatBytes } from '../Attachments.jsx';
 import { Modal, useConfirm, useToast } from '../Overlay.jsx';
 import { Textarea } from '../Inputs.jsx';
+import { MenuButton } from '../MenuButton.jsx';
 import { cx } from '../cx.js';
 import {
   baseName, clampZoom, insertPages, keptZoom, keysPast, movePage, nextZoom, pagesFor, pushHistory, redoStep, removePages, rotatePages,
   scrollWindow, selectedInOrder, undoStep, ZOOM_BASE,
 } from './model.js';
-import { buildPdf, formFieldCount, replacePages, splitPdf, zipFiles } from './ops.js';
+import { blankPdf, buildPdf, formFieldCount, replacePages, splitPdf, zipFiles } from './ops.js';
 import {
-  formFieldNames, imageToPdfBytes, isScanned, jpegCodec, openPdf, pageAsJpeg, pageAsPng, pageFields, pageImages, pageRules, pageTextLines,
-  pageViewport, pageWithout, samplePage, saveFile,
+  formFieldNames, imageToPdfBytes, isScanned, jpegCodec, openPdf, pageAsJpeg, pageAsPng, pageFields, pageGeometry, pageImages, pageRules,
+  pageTextLines, pageWithout, samplePage, saveFile,
 } from './render.js';
+import {
+  cleanPage, cropFromFrac, duplicatePages, fitFor, fracOfRect, keptRect, outSize, pageFrame, paperSize, replacePagesWith, setOnPages, turnOf,
+} from './pagetools.js';
+import { BlankPageDialog, CombineDialog, ReplaceDialog, ResizeDialog } from './PageDialogs.jsx';
+import { CropLayer } from './CropLayer.jsx';
 import { cutLines, isRemoval, pageList, permanentNote, removalCounts } from './redact.js';
 import { readPage, stopOcr } from './ocr.js';
 import { clearPrint, openPrinted, printPdf } from './print.js';
@@ -41,7 +47,7 @@ import { withCreated } from './comments.js';
 import { drawableMark, lineBounds } from './shapes.js';
 import {
   BookmarkIcon, CloseIcon, CommentsIcon, DeleteIcon, DownloadIcon, ExtractIcon, OpenIcon, PagesIcon, PdfFileIcon, AddIcon, PrintIcon, RedoIcon, RotateLeftIcon,
-  RotateRightIcon, SearchIcon, UndoIcon,
+  RotateRightIcon, SearchIcon, UndoIcon, BlankPageIcon, CombineIcon, CropIcon, DuplicateIcon, LeftIcon, MoreIcon, ReplaceIcon, ResizeIcon, RightIcon,
 } from './icons.jsx';
 import './pdf.css';
 
@@ -56,6 +62,8 @@ const PANELS = [
 // Phones get the side panel as a drawer over the page, closed until asked for.
 const narrow = () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 640px)').matches;
 const PAGE_GAP = 16; // px between pages in the Read view's continuous scroll
+const LETTER = { view: [0, 0, 612, 792], rotate: 0 }; // a page whose geometry isn't read yet
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const MIME = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', txt: 'text/plain;charset=utf-8', png: 'application/zip' };
 let nextSrc = 1;
 
@@ -89,7 +97,9 @@ export function PdfWorkbench({
   const [view, setView] = useState('read');
   const [error, setError] = useState('');
   const [opening, setOpening] = useState(false);
-  const [dialog, setDialog] = useState(null); // 'split' | 'compress'
+  const [dialog, setDialog] = useState(null); // 'split' | 'compress' | 'print' | 'download' | PH-232: 'combine' | 'blank' | 'resize' | 'replace'
+  const [target, setTarget] = useState({ i: 0, keys: [] }); // PH-232: the page and picked pages a page dialog acts on
+  const [cropDraft, setCropDraft] = useState(null); // PH-232 Crop tool: { key, frac } the box being set up
   const [scanCount, setScanCount] = useState(null); // null = still checking
   const scanCache = useRef(new Map()); // `${src}:${index}` -> scanned?
   const root = useRef(null);
@@ -190,14 +200,23 @@ export function PdfWorkbench({
     ro.observe(el);
     return () => ro.disconnect();
   }, [view, pages.length > 0]);
-  // Each page's shape (height / width, as drawn without the person's rotation), read once per source page, so
-  // pages not drawn yet hold their real place in the scroll. Until read, a page is assumed to be Letter.
-  const shapes = useRef(new Map()); // `${src}:${index}` -> height / width
+  // Each page's geometry (its own crop box and /Rotate), read once per source page, so pages not drawn yet hold
+  // their real place in the scroll, and crop and resize (PH-232) know the page's size. Until read, a page is Letter.
+  const geoms = useRef(new Map()); // `${src}:${index}` -> { view, rotate }
   const [shapesVersion, setShapesVersion] = useState(0);
-  const shapeOf = (p) => {
-    const a = shapes.current.get(`${p.src}:${p.index}`) || 11 / 8.5;
-    return p.rotate % 180 ? 1 / a : a;
+  const geomOf = (p) => geoms.current.get(`${p.src}:${p.index}`) || LETTER;
+  /** The geometry, read now if it isn't yet (Letter if it can't be). */
+  const loadGeom = async (p) => {
+    const k = `${p.src}:${p.index}`;
+    if (!geoms.current.has(k)) {
+      try { geoms.current.set(k, await pageGeometry(docs.current.get(p.src), p.index)); } catch { return LETTER; }
+    }
+    return geoms.current.get(k);
   };
+  // With the Crop tool on, the Read view shows every page whole, so a box can be drawn anywhere on it.
+  const cropping = view === 'read' && tool === 'crop';
+  const frameOf = (p, whole = cropping) => pageFrame(geomOf(p), whole ? { rotate: p.rotate } : p);
+  const shapeOf = (p) => frameOf(p).aspect;
   /** Width of a page on screen: Fit width and percents give every page the same width; Fit page fits each whole page. */
   const widthOf = (p) => {
     if (zoom === 'fit') return availWidth;
@@ -304,7 +323,7 @@ export function PdfWorkbench({
     scanCache.current = new Map();
     lineCache.current = new Map();
     imageCache.current = new Map();
-    shapes.current = new Map();
+    geoms.current = new Map();
     ocrRef.current = ocrMap;
     setOcrVersion((v) => v + 1);
     setDocsVersion((v) => v + 1);
@@ -312,7 +331,7 @@ export function PdfWorkbench({
     setFiles(newFiles);
     setPages(newPages);
     setHistory([]); setFuture([]);
-    setStamps([]); stampsRef.current = []; setStampKind(null); setStampDraft(null);
+    setStamps([]); stampsRef.current = []; setStampKind(null); setStampDraft(null); setCropDraft(null);
     setMarkSel(null); setPlacing(null); setDialog(null); setFindOpen(false); setNoteEdit(null);
   };
 
@@ -357,7 +376,7 @@ export function PdfWorkbench({
     if (st && st.v !== 1) throw new Error('It was kept by a newer version of this page.');
     if (!st?.files?.length || !st.pages?.length) throw new Error('It is no longer kept in this browser.');
     const srcs = new Set(st.files.map((f) => f.id));
-    const keptPages = st.pages.filter((p) => p && srcs.has(p.src)).map((p) => ({ ...p, marks: Array.isArray(p.marks) ? p.marks.filter(drawableMark) : [] }));
+    const keptPages = st.pages.filter((p) => p && srcs.has(p.src)).map((p) => cleanPage({ ...p, marks: Array.isArray(p.marks) ? p.marks.filter(drawableMark) : [] }));
     if (!keptPages.length) throw new Error('It is no longer kept in this browser.');
     const newDocs = new Map();
     const newBytes = new Map();
@@ -479,20 +498,27 @@ export function PdfWorkbench({
     return () => { window.removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', onHide); };
   }, []);
 
-  const addFiles = (list) => run(async () => {
-    const { added, newFiles, newBytes, newDocs } = await readFiles(list, pages.length);
-    if (!added.length) return;
+  /** Files read by readFiles join the open document (pdf.js documents, bytes kept in the browser, the file list). */
+  const commitFiles = ({ newFiles, newBytes, newDocs }) => {
     for (const [id, d] of newDocs) docs.current.set(id, d);
     for (const [id, b] of newBytes) bytes.current.set(id, b);
     setDocsVersion((v) => v + 1);
     const id = workId.current;
     if (id && keepStore) saveBytesFor(id, newBytes);
-    const at = pages.length ? current + 1 : 0;
     setFiles((f) => [...f, ...newFiles]);
-    change(insertPages(pages, at, added));
+  };
+  /** Add files' pages at position `at` (default: after the current page). */
+  const addFiles = (list, at = null, message = null) => run(async () => {
+    const ps = latest.current;
+    const { added, ...got } = await readFiles(list, ps.length);
+    if (!added.length) return;
+    commitFiles(got);
+    const pos = at ?? (ps.length ? current + 1 : 0);
+    apply((cur) => insertPages(cur, pos, added), true);
     setSelected(added.map((p) => p.key));
-    setCurrent(at);
-    toast(`${added.length} page${added.length === 1 ? '' : 's'} added after page ${at}`);
+    setCurrent(pos);
+    requestJump();
+    toast(message ? message(added.length, pos) : `${plural(added.length, 'page')} added after page ${pos}`);
   });
 
   /** Is this page a scan (no text layer)? Checked once per source page. */
@@ -525,10 +551,10 @@ export function PdfWorkbench({
       for (const p of pages) {
         if (gone) return;
         const k = `${p.src}:${p.index}`;
-        if (shapes.current.has(k)) continue;
+        if (geoms.current.has(k)) continue;
         try {
-          const v = await pageViewport(docs.current.get(p.src), p.index, 0, 100);
-          if (v?.width && v?.height) shapes.current.set(k, v.height / v.width);
+          const g = await pageGeometry(docs.current.get(p.src), p.index);
+          if (g?.view?.length === 4) geoms.current.set(k, g);
         } catch { /* stays Letter-shaped */ }
         n += 1;
         if (n % 25 === 0 && !gone) setShapesVersion((x) => x + 1);
@@ -581,18 +607,19 @@ export function PdfWorkbench({
   };
   const removeStamp = (id) => changeStamps(stampsRef.current.filter((x) => x.id !== id));
 
-  const rotate = (delta) => change(rotatePages(pages, selected, delta));
-  const remove = useCallback(() => {
-    if (!selected.length) return;
-    if (selected.length >= pages.length) { toast.error('A PDF needs at least one page. Use Extract to keep only some.'); return; }
-    const next = removePages(pages, selected);
-    const n = selected.length;
+  const rotate = (delta, keys = selected) => change(rotatePages(pages, keys, delta));
+  const removeKeys = (keys) => {
+    if (!keys.length) return;
+    if (keys.length >= pages.length) { toast.error('A PDF needs at least one page. Use Extract to keep only some.'); return; }
+    const next = removePages(pages, keys);
+    const n = keys.length;
     change(next);
     setCurrent((c) => Math.min(c, Math.max(0, next.length - 1)));
     setSelected(next[0] ? [next[Math.min(current, next.length - 1)].key] : []);
     anchor.current = null;
     toast(`${n} page${n === 1 ? '' : 's'} deleted · Undo brings ${n === 1 ? 'it' : 'them'} back`);
-  }, [pages, selected, current, change, toast]);
+  };
+  const remove = () => removeKeys(selected);
   const move = (from, to) => {
     if (to < 0 || to >= pages.length) return;
     change(movePage(pages, from, to));
@@ -646,8 +673,8 @@ export function PdfWorkbench({
     noteFallback(report);
   };
   const download = () => { if (editedPages || permanent) setDialog('download'); else run(() => downloadAll(false)); };
-  const extract = () => run(async () => {
-    const picked = selectedInOrder(pages, selected);
+  const extract = (keys = selected) => run(async () => {
+    const picked = selectedInOrder(pages, keys);
     const report = {};
     save(await buildPdf(bytes.current, picked, output(report)), `${baseName(name)} pages.pdf`);
     toast(`Saved ${picked.length} page${picked.length === 1 ? '' : 's'} as a new PDF`);
@@ -682,12 +709,167 @@ export function PdfWorkbench({
     const replace = new Map();
     for (const p of pages) {
       // A scanned page with marks keeps its quality: the redraw would lose the marks' placement.
-      if (p.marks?.length || ocrRef.current.has(`${p.src}:${p.index}`)) continue;
+      if (p.marks?.length || p.crop || p.fit || ocrRef.current.has(`${p.src}:${p.index}`)) continue;
       const doc = docs.current.get(p.src);
       if (await scanned(p)) replace.set(p.key, await pageAsJpeg(doc, p.index, p.rotate));
     }
     return buildPdf(bytes.current, pages, { ...output(report), replace });
   };
+
+  /* ── Page tools (PH-232): combine, blank page, duplicate, replace, crop, resize. Each is one undo step. ── */
+  /** Open a page dialog for page i and the picked pages (the picked pages when page i is one of them, else page i). */
+  const keysAt = (i) => {
+    const key = pages[i]?.key;
+    if (!key) return [];
+    return selected.includes(key) ? selectedInOrder(pages, selected).map((p) => p.key) : [key];
+  };
+  const openPageDialog = (kind, i = current) => { setTarget({ i, keys: keysAt(i) }); setDialog(kind); };
+  /** The pages a dialog's scope means: this page, the picked ones, or all. */
+  const scopeKeys = (scope, t = target) => {
+    const ps = latest.current;
+    if (scope === 'all') return ps.map((p) => p.key);
+    if (scope === 'selected') return t.keys.filter((k) => ps.some((p) => p.key === k));
+    return ps[t.i] ? [ps[t.i].key] : [];
+  };
+  /** A PDF or photo's page count, for the Combine list (a photo is one page). */
+  const countPages = async (file) => {
+    if (isPhoto(file)) return 1;
+    if (file.size > maxSize) throw new Error(`Over ${formatBytes(maxSize)}.`);
+    const d = await openPdf(new Uint8Array(await file.arrayBuffer()), workerSrc);
+    try { return d.numPages; } finally { d.destroy(); }
+  };
+  /** Combine: the files in order replace the open document (it stays in Recent when kept) or go after the current page. */
+  const combine = async (list, mode) => {
+    if (mode === 'append' && pages.length) await addFiles(list, current + 1, (n) => `${plural(list.length, 'file')} combined · ${plural(n, 'page')} added after page ${current + 1}`);
+    else await openFiles(list);
+  };
+  /** Insert blank page: a one-page PDF made here, added as a file (so it is kept like any other). Blank pages of the
+      same size share one file. */
+  const insertBlank = async ({ size, where }) => {
+    const ps = latest.current;
+    const cur = ps[target.i] || ps[current];
+    if (!cur) return;
+    let w;
+    let h;
+    if (size === 'same') ({ w, h } = outSize(await loadGeom(cur), cur));
+    else ({ w, h } = paperSize(size));
+    w = Math.round(w * 100) / 100;
+    h = Math.round(h * 100) / 100;
+    const at = ps.indexOf(cur) + (where === 'before' ? 0 : 1);
+    const tag = `${w}x${h}`;
+    const done = (pos) => `Blank page inserted as page ${pos + 1} · Undo takes it away`;
+    const have = files.find((f) => f.blank === tag && docs.current.has(f.id));
+    if (have) {
+      const added = pagesFor(have.id, 1);
+      apply((now) => insertPages(now, at, added), true);
+      setSelected([added[0].key]); setCurrent(at); requestJump();
+      toast(done(at));
+      return;
+    }
+    const file = new File([await blankPdf(w, h)], 'Blank page.pdf', { type: 'application/pdf' });
+    const { added, ...got } = await readFiles([file], ps.length);
+    if (!added.length) return;
+    got.newFiles = got.newFiles.map((f) => ({ ...f, blank: tag }));
+    commitFiles(got);
+    apply((now) => insertPages(now, at, added), true);
+    setSelected([added[0].key]); setCurrent(at); requestJump();
+    toast(done(at));
+  };
+  /** Duplicate: each picked page gets a copy right after it, with its marks (new ids; my form fields renamed name_2…). */
+  const duplicate = (keys) => {
+    if (!keys.length) return;
+    if (latest.current.length + keys.length > maxPages) { toast.error(`That would go past ${maxPages} pages.`); return; }
+    const { pages: next, added, ids } = duplicatePages(latest.current, keys, new Set(takenNames));
+    apply(() => next, true);
+    // A copied field starts with the original's value (values are kept by mark id, not part of Undo).
+    setFormValues((fv) => {
+      const vals = fv[FIELD_VALUES];
+      if (!vals) return fv;
+      const copy = { ...vals };
+      for (const [a, b] of ids) if (a in vals) copy[b] = vals[a];
+      return { ...fv, [FIELD_VALUES]: copy };
+    });
+    setSelected(added);
+    const first = next.findIndex((p) => p.key === added[0]);
+    setCurrent(first); requestJump();
+    toast(`${plural(keys.length, 'page')} duplicated · Undo takes ${keys.length === 1 ? 'the copy' : 'the copies'} away`);
+  };
+  // Replace: the file is read when picked (shown in the dialog) and only joins the document on Replace.
+  const replacing = useRef(null);
+  const discardReplace = () => {
+    const r = replacing.current;
+    replacing.current = null;
+    if (r) for (const d of r.newDocs.values()) d.destroy();
+  };
+  const readReplacement = async (file) => {
+    discardReplace();
+    const got = await readFiles([file], Math.max(0, latest.current.length - target.keys.length));
+    if (!got.added.length) {
+      for (const d of got.newDocs.values()) d.destroy();
+      throw new Error(`${file.name} could not be used.`);
+    }
+    replacing.current = got;
+    return { doc: [...got.newDocs.values()][0], count: got.added.length };
+  };
+  const replaceWith = async (indices) => {
+    const got = replacing.current;
+    if (!got) return;
+    replacing.current = null;
+    const picked = indices.map((i) => got.added[i]).filter(Boolean);
+    const keys = target.keys.filter((k) => latest.current.some((p) => p.key === k));
+    if (!picked.length || !keys.length) { for (const d of got.newDocs.values()) d.destroy(); return; }
+    commitFiles(got);
+    const { pages: next, dropped } = replacePagesWith(latest.current, keys, picked);
+    apply(() => next, true);
+    setSelected(picked.map((p) => p.key));
+    const first = next.findIndex((p) => p.key === picked[0].key);
+    setCurrent(first); requestJump();
+    toast(`${plural(keys.length, 'page')} replaced${dropped ? ` · ${plural(dropped, 'mark')} on ${keys.length === 1 ? 'it' : 'them'} dropped` : ''} · Undo brings ${keys.length === 1 ? 'it' : 'them'} back`);
+  };
+  /** Crop: the box drawn on one page goes on this page, the picked pages or all (same place on each page). */
+  const applyCrop = async (scope) => {
+    const d = cropDraft;
+    if (!d) return;
+    const ps = latest.current;
+    const i = ps.findIndex((p) => p.key === d.key);
+    if (i < 0) return;
+    const t = { i, keys: selected.includes(d.key) ? selectedInOrder(ps, selected).map((p) => p.key) : [d.key] };
+    const keys = scopeKeys(scope, t);
+    const vals = new Map();
+    for (const p of ps.filter((x) => keys.includes(x.key))) vals.set(p.key, cropFromFrac(await loadGeom(p), p, d.frac));
+    apply((now) => setOnPages(now, keys, 'crop', (p) => vals.get(p.key)), true);
+    setCropDraft(null);
+    setTool('select');
+    const none = [...vals.values()].every((v) => !v);
+    toast(`${none ? 'Crop removed from' : 'Cropped'} ${plural(keys.length, 'page')} · Undo takes it back`);
+  };
+  /** Remove the crop from the page the box is on (or the page being worked on). */
+  const clearCrop = () => {
+    const key = cropDraft?.key || focusKey;
+    if (!key || !latest.current.find((p) => p.key === key)?.crop) { setCropDraft(null); return; }
+    apply((now) => setOnPages(now, [key], 'crop', () => null), true);
+    setCropDraft(null);
+    toast('Crop removed · Undo puts it back');
+  };
+  /** Resize: Letter or A4 (scaled to fit, centred, marks with it) or the original size, on the scope's pages. */
+  const resize = async ({ paper, scope }) => {
+    const keys = scopeKeys(scope);
+    const vals = new Map();
+    for (const p of latest.current.filter((x) => keys.includes(x.key))) {
+      vals.set(p.key, paper === 'original' ? null : fitFor(await loadGeom(p), p, paperSize(paper)));
+    }
+    apply((now) => setOnPages(now, keys, 'fit', (p) => vals.get(p.key)), true);
+    toast(`${plural(keys.length, 'page')} ${paper === 'original' ? 'back to their own size' : `resized to ${paperSize(paper).label}`} · Undo takes it back`);
+  };
+  // The Crop tool's box: the draft, or the page's own crop shown as a box to adjust.
+  const cropFracOf = (p) => {
+    if (cropDraft?.key === p.key) return cropDraft.frac;
+    if (!p.crop) return null;
+    const g = geomOf(p);
+    return fracOfRect(g, turnOf(g, p), keptRect(g, p));
+  };
+  // Leaving the Crop tool drops a box not applied.
+  useEffect(() => { if (tool !== 'crop') setCropDraft(null); }, [tool]);
 
   // Marks on a page. add/remove are undo steps; a drag calls begin() once, then patch().
   // Several edits can land in one event (close an empty text box, then add a mark), so each one
@@ -1230,6 +1412,8 @@ export function PdfWorkbench({
       return;
     }
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest?.('[data-mk-field]'))) return;
+    // A thumbnail's ⋯ menu (PH-232) keeps its own keys.
+    if (t?.closest?.('.mk-menu-wrap')) return;
     const inList = !!t?.closest?.('[role=listbox]');
     if (mod && ((k === 'z' && e.shiftKey) || (k === 'y' && !e.shiftKey))) { e.preventDefault(); redo(); return; }
     if (mod && k === 'z') { e.preventDefault(); undo(); return; }
@@ -1241,6 +1425,13 @@ export function PdfWorkbench({
       return;
     }
     if (!inList) return;
+    // The context-menu key or Shift+F10 opens the focused page's ⋯ menu.
+    if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+      e.preventDefault();
+      const at = Number(t.closest?.('[data-mk-pdf-pos]')?.dataset.mkPdfPos);
+      openThumbMenu(Number.isInteger(at) ? at : current);
+      return;
+    }
     if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); setSelected(pages.map((p) => p.key)); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (view === 'read' && markSel) { removeMarkById(markSel); setMarkSel(null); } else remove(); return; }
     if (e.key === ' ') {
@@ -1296,7 +1487,12 @@ export function PdfWorkbench({
         <FileDrop accept={ACCEPT} maxSize={maxSize} multiple label={opening ? 'Opening…' : 'Open PDF'} disabled={opening}
           hint={`Drop PDFs or photos of documents (they are merged) · up to ${formatBytes(maxSize)} · nothing is uploaded${keeping ? '; kept in this browser until you remove it' : ''}`}
           onFiles={openFiles} onReject={(r) => toast.error(`${r[0].file.name}: ${r[0].reason}`)} />
+        <div className="mk-pdf-empty-more">
+          <Button variant="ghost" size="sm" icon={CombineIcon} onClick={() => setDialog('combine')} disabled={opening}>Combine files…</Button>
+        </div>
         {keepStore && <RecentFiles items={recent} onOpen={openRecent} onRemove={removeRecent} onClearAll={clearRecent} disabled={opening} />}
+        <CombineDialog open={dialog === 'combine'} onClose={() => setDialog(null)} docOpen={false} currentPage={1} maxSize={maxSize}
+          countPages={countPages} onCombine={combine} />
       </div>
     );
   }
@@ -1323,12 +1519,56 @@ export function PdfWorkbench({
     insert: () => addInput.current?.click(), exportAs: setExportKind, print: () => setDialog('print'),
     // The preview is drawn on the Read view's pages, so the Stamp dialog opens there.
     detectFields: findFields, stamp: (k) => { setView('read'); setStampKind(k); },
+    // PH-232 page tools.
+    combine: () => setDialog('combine'), blank: () => openPageDialog('blank'), duplicate: () => duplicate(keysAt(current)),
+    replace: () => openPageDialog('replace'), resize: () => openPageDialog('resize'),
+    crop: () => { setView('read'); pickTool(view === 'read' && tool === 'crop' ? 'select' : 'crop'); },
   };
   // What the pages show: the applied stamps, with the one being set up in the dialog in place of the one it edits.
   const shownStamps = stampKind && stampDraft ? [...stamps.filter((x) => x.id !== stampDraft.id), stampDraft] : stamps;
   const stampItems = shownStamps.length ? stampPlan(shownStamps, pages.length, { file: name }) : null;
   const panelLabel = PANELS.find((p) => p.value === panel)?.label;
   const showPanel = panel && !(panel === 'pages' && view === 'pages'); // the grid already shows the pages
+
+  /** A thumbnail's ⋯ menu (PH-232): page tools for that page, or for the picked pages when it is one of them. */
+  const thumbMenu = (i) => {
+    const keys = keysAt(i);
+    const n = keys.length;
+    const what = n > 1 ? `${n} pages` : `page ${i + 1}`;
+    return [
+      { label: 'Insert blank page…', icon: BlankPageIcon, onClick: () => openPageDialog('blank', i), disabled: busy },
+      { label: 'Insert PDF after this page…', icon: AddIcon, onClick: () => { setCurrent(i); addInput.current?.click(); }, disabled: busy },
+      { label: `Duplicate ${what}`, icon: DuplicateIcon, onClick: () => duplicate(keys), disabled: busy },
+      { label: `Replace ${what}…`, icon: ReplaceIcon, onClick: () => openPageDialog('replace', i), disabled: busy },
+      'sep',
+      { label: `Rotate ${what} left`, icon: RotateLeftIcon, onClick: () => rotate(-90, keys) },
+      { label: `Rotate ${what} right`, icon: RotateRightIcon, onClick: () => rotate(90, keys) },
+      { label: 'Crop…', icon: CropIcon, onClick: () => { goTo(i, { read: true }); pickTool('crop'); }, disabled: busy },
+      { label: 'Resize…', icon: ResizeIcon, onClick: () => openPageDialog('resize', i), disabled: busy },
+      'sep',
+      { label: 'Move earlier', icon: LeftIcon, onClick: () => move(i, i - 1), hidden: n > 1, disabled: i === 0 },
+      { label: 'Move later', icon: RightIcon, onClick: () => move(i, i + 1), hidden: n > 1, disabled: i === pages.length - 1 },
+      { label: `Extract ${what}`, icon: ExtractIcon, onClick: () => extract(keys), disabled: busy },
+      { label: `Delete ${what}`, icon: DeleteIcon, danger: true, onClick: () => removeKeys(keys), disabled: n >= pages.length },
+    ];
+  };
+  /** Open thumbnail i's ⋯ menu (right-click, the context-menu key, Shift+F10). */
+  function openThumbMenu(i) {
+    setTimeout(() => root.current?.querySelector(`[data-mk-pdf-pos="${i}"] [data-mk-thumbmenu]`)?.click(), 0);
+  }
+  const thumbArt = (p, i) => {
+    const label = `Page ${i + 1}`;
+    const fr = frameOf(p, false);
+    if (fr.plain) return <PageCanvas doc={doc(p)} index={p.index} rotate={p.rotate} width={thumbWidth} label={label} />;
+    // Cropped or resized: the kept part, placed on the new paper.
+    return (
+      <span className="mk-pdf-paper mk-pdf-framed" style={{ aspectRatio: `1 / ${fr.aspect}` }}>
+        <span className="mk-pdf-framed-in" style={{ left: `${fr.box.x * 100}%`, top: `${fr.box.y * 100}%`, width: `${fr.box.w * 100}%`, height: `${fr.box.h * 100}%` }}>
+          <PageCanvas doc={doc(p)} index={p.index} rotate={p.rotate} width={Math.round(thumbWidth * fr.box.w)} clip={fr.crop} label={label} />
+        </span>
+      </span>
+    );
+  };
 
   const thumbList = (cls) => (
     <div className={cls} role="listbox" aria-label="Pages" aria-multiselectable="true">
@@ -1337,6 +1577,7 @@ export function PdfWorkbench({
           data-mk-pdf-pos={i} draggable
           className={cx('mk-pdf-thumb', sel.has(p.key) && 'mk-pdf-sel', i === current && 'mk-pdf-cur', over === i && 'mk-pdf-over')}
           onClick={(e) => { pick(e, i); if (view === 'read' && narrow() && !e.shiftKey && !e.metaKey && !e.ctrlKey) closePanel(); }}
+          onContextMenu={(e) => { e.preventDefault(); openThumbMenu(i); }}
           onDoubleClick={() => { setCurrent(i); setView('read'); }}
           onDragStart={(e) => { drag.current = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); }}
           onDragOver={(e) => { if (drag.current === null) return; e.preventDefault(); setOver(i); }}
@@ -1348,8 +1589,14 @@ export function PdfWorkbench({
             drag.current = null; setOver(null);
             if (from !== null && from !== i) { move(from, i); toast(`Page moved to ${i + 1}`); }
           }}>
-          <PageCanvas doc={doc(p)} index={p.index} rotate={p.rotate} width={thumbWidth} label={`Page ${i + 1}`} />
-          <span className="mk-pdf-num">{i + 1}</span>
+          {thumbArt(p, i)}
+          <span className="mk-pdf-num">{i + 1}{(p.crop || p.fit) && <span className="mk-pdf-num-tag">{p.fit ? ' · resized' : ' · cropped'}</span>}</span>
+          {/* The menu's clicks stay here: they mustn't pick the page or close the phone drawer. */}
+          <span className="mk-pdf-thumbmenu" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.stopPropagation()}>
+            <MenuButton label={<MoreIcon />} ariaLabel={`Page ${i + 1} actions`} caret={false} variant="ghost" size="sm" fixed
+              items={thumbMenu(i)} buttonProps={{ tabIndex: i === current ? 0 : -1, 'data-mk-thumbmenu': '', draggable: false }} />
+          </span>
         </div>
       ))}
     </div>
@@ -1391,7 +1638,12 @@ export function PdfWorkbench({
         lineCount={lineCounts[focusKey] ?? null} onFind={() => setFindOpen(true)} canRead={!!ocr}
         turnedRead={!!work && !!ocrRef.current.get(`${work.src}:${work.index}`)?.rotate}
         suggest={suggestOn && { count: suggestOn.items.length, page: pages.findIndex((p) => p.key === suggestOn.key) + 1 }}
-        onAcceptAll={acceptAll} onRejectAll={() => setSuggest(null)} />
+        onAcceptAll={acceptAll} onRejectAll={() => setSuggest(null)}
+        crop={cropping && {
+          has: !!cropDraft, picked: selected.length, busy,
+          canClear: !!pages.find((p) => p.key === (cropDraft?.key || focusKey))?.crop,
+          onApply: (scope) => run(() => applyCrop(scope)), onClear: clearCrop, onDone: () => pickTool('select'),
+        }} />
       {error && <Banner>{error}</Banner>}
       {notKept}
       <div className="mk-sr-only" aria-live="polite">{announce}</div>
@@ -1425,7 +1677,7 @@ export function PdfWorkbench({
                   <Button variant="ghost" size="sm" icon={RotateLeftIcon} label="Rotate picked pages left" disabled={none} onClick={() => rotate(-90)} />
                   <Button variant="ghost" size="sm" icon={RotateRightIcon} label="Rotate picked pages right" disabled={none} onClick={() => rotate(90)} />
                   <Button variant="ghost" size="sm" icon={DeleteIcon} label="Delete picked pages" disabled={none} onClick={remove} />
-                  <Button variant="ghost" size="sm" icon={ExtractIcon} label="Extract picked pages" disabled={none || busy} onClick={extract} />
+                  <Button variant="ghost" size="sm" icon={ExtractIcon} label="Extract picked pages" disabled={none || busy} onClick={() => extract()} />
                   <Button variant="ghost" size="sm" icon={AddIcon} label="Insert a PDF after this page" disabled={busy} onClick={() => addInput.current?.click()} />
                 </div>
                 {thumbList('mk-pdf-rail')}
@@ -1455,17 +1707,16 @@ export function PdfWorkbench({
             <div className="mk-pdf-scroll">
               {pages.map((p, i) => {
                 const w = widthOf(p);
+                const h = heightOf(p);
                 const drawn = i === current || (win && i >= win.from && i <= win.to);
-                return (
-                  <div key={p.key} className="mk-pdf-slot" data-mk-pdf-slot={i} data-mk-pdf-key={p.key}
-                    style={{ width: w, height: heightOf(p), marginBottom: PAGE_GAP }}>
-                    {drawn && (
-                      <div className={cx('mk-pdf-pagewrap', p.key === focusKey && 'mk-pdf-pagewrap-on')} style={{ width: w }}
-                        onPointerDownCapture={() => activate(i)} onFocusCapture={() => activate(i)}>
-                        <PageCanvas key={p.key} doc={doc(p)} index={p.index} rotate={p.rotate} width={w}
-                          className="mk-pdf-big" label={`Page ${i + 1} of ${pages.length}`} forms />
-                        <StampLayer doc={doc(p)} index={p.index} rotate={p.rotate} width={w} itemsFor={stampItems} n={i + 1} />
-                        <EditLayer key={`${p.key}-layer`} doc={doc(p)} page={p} width={w} tool={tool} opts={opts}
+                // PH-232: a cropped or resized page shows its kept part (on its new paper); the layers keep working
+                // in the whole page's space, clipped to that part, so marks outside a crop are hidden, not lost.
+                const fr = frameOf(p);
+                const cw = w * fr.box.w;
+                const ch = h * fr.box.h;
+                const fullW = fr.plain ? w : cw / (fr.crop.r - fr.crop.l || 1);
+                const layer = (lw) => (
+                  <EditLayer key={`${p.key}-layer`} doc={doc(p)} page={p} width={lw} tool={cropping ? 'select' : tool} opts={opts}
                           active={p.key === focusKey}
                           placing={placing} onPlaced={() => { setPlacing(null); setTool('select'); }}
                           selected={markSel} onSelect={setMarkSel} edit={editFor(p.key)}
@@ -1477,6 +1728,38 @@ export function PdfWorkbench({
                           fieldValues={formValues[FIELD_VALUES]} setFieldValue={setFieldValue} takenNames={takenNames}
                           onSignField={(m) => signField(p.key, m)}
                           suggestions={suggestOn?.key === p.key ? suggestOn.items : null} onSuggestion={onSuggestion} />
+                );
+                const label = `Page ${i + 1} of ${pages.length}`;
+                return (
+                  <div key={p.key} className="mk-pdf-slot" data-mk-pdf-slot={i} data-mk-pdf-key={p.key}
+                    style={{ width: w, height: h, marginBottom: PAGE_GAP }}>
+                    {drawn && (
+                      <div className={cx('mk-pdf-pagewrap', p.key === focusKey && 'mk-pdf-pagewrap-on', cropping && 'mk-pdf-cropping')}
+                        style={{ width: w, ...(fr.plain ? null : { height: h }) }}
+                        onPointerDownCapture={() => activate(i)} onFocusCapture={() => activate(i)}>
+                        {fr.plain ? (
+                          <>
+                            <PageCanvas key={p.key} doc={doc(p)} index={p.index} rotate={p.rotate} width={w}
+                              className="mk-pdf-big" label={label} forms />
+                            <StampLayer doc={doc(p)} index={p.index} rotate={p.rotate} width={w} itemsFor={stampItems} n={i + 1} />
+                            {layer(w)}
+                          </>
+                        ) : (
+                          <>
+                            <div className="mk-pdf-kept" style={{ left: fr.box.x * w, top: fr.box.y * h, width: cw, height: ch }}>
+                              <PageCanvas key={p.key} doc={doc(p)} index={p.index} rotate={p.rotate} width={cw} clip={fr.crop}
+                                className="mk-pdf-big" label={label} forms />
+                              <div className="mk-pdf-whole" style={{ left: -fr.crop.l * fullW, top: -fr.crop.t * fullW * fr.full, width: fullW, height: fullW * fr.full }}>
+                                {layer(fullW)}
+                              </div>
+                            </div>
+                            <StampLayer doc={doc(p)} index={p.index} rotate={p.rotate} width={w} itemsFor={stampItems} n={i + 1} size={fr.out} />
+                          </>
+                        )}
+                        {cropping && (
+                          <CropLayer width={w} height={h} frac={cropFracOf(p)} draft={cropDraft?.key === p.key} pageLabel={`page ${i + 1}`}
+                            onChange={(frac) => setCropDraft(frac ? { key: p.key, frac } : null)} />
+                        )}
                       </div>
                     )}
                   </div>
@@ -1512,6 +1795,14 @@ export function PdfWorkbench({
         onOpenTab={() => openPrinted()} />
       <StampDialog open={!!stampKind} kind={stampKind} stamps={stamps} total={pages.length} file={name}
         onApply={applyStamp} onRemove={removeStamp} onPreview={setStampDraft} onClose={() => { setStampKind(null); setStampDraft(null); }} />
+      <CombineDialog open={dialog === 'combine'} onClose={() => setDialog(null)} docOpen currentPage={current + 1} maxSize={maxSize}
+        countPages={countPages} onCombine={combine} />
+      <BlankPageDialog open={dialog === 'blank'} onClose={() => setDialog(null)} currentPage={target.i + 1}
+        currentSize={pages[target.i] ? outSize(geomOf(pages[target.i]), pages[target.i]) : null} onInsert={(o) => run(() => insertBlank(o))} />
+      <ResizeDialog open={dialog === 'resize'} onClose={() => setDialog(null)} currentPage={target.i + 1} picked={target.keys.length}
+        total={pages.length} onApply={(o) => run(() => resize(o))} />
+      <ReplaceDialog open={dialog === 'replace'} onClose={() => setDialog(null)} targets={target.keys.length} maxSize={maxSize}
+        onRead={readReplacement} onReplace={(ix) => run(() => replaceWith(ix))} onDiscard={discardReplace} />
       <SplitDialog open={dialog === 'split'} count={pages.length} onClose={() => setDialog(null)} onSplit={split} />
       <CompressDialog open={dialog === 'compress'} nowSize={{ bytes: totalSize, count: files.length }} scanCount={scanCount} onClose={() => setDialog(null)}
         onBuild={buildCompressed} onSave={(b) => save(b, `${baseName(name)} compressed.pdf`)} />

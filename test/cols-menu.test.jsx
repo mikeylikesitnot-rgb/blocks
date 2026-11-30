@@ -141,4 +141,20 @@ describe('MenuButton', () => {
     act(() => { fireEvent.mouseDown(screen.getByText('out')); });
     expect(screen.queryByRole('menu')).toBeNull();
   });
+
+  it('fixed: the menu is placed against the window under its button (not clipped by a scrolling parent) and closes on scroll', () => {
+    render(<div style={{ overflow: 'auto' }}><MenuButton label="⋯" ariaLabel="Page actions" caret={false} fixed buttonProps={{ tabIndex: -1, 'data-x': '1' }}
+      items={[{ label: 'Duplicate', onClick() {} }]} /></div>);
+    const btn = screen.getByRole('button', { name: 'Page actions' });
+    expect(btn.getAttribute('tabindex')).toBe('-1');
+    expect(btn.dataset.x).toBe('1');
+    btn.getBoundingClientRect = () => ({ left: 300, right: 332, top: 100, bottom: 132, width: 32, height: 32 });
+    fireEvent.click(btn);
+    const menu = screen.getByRole('menu');
+    expect(menu.className).toMatch(/mk-menu-fixed/);
+    expect(menu.style.top).toBe('136px');
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Duplicate' }));
+    act(() => { fireEvent.scroll(window); });
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
 });

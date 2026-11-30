@@ -7,7 +7,7 @@ import {
   HighlightIcon, ImageIcon, InitialsIcon, LeftIcon, NoteIcon, PagesIcon, RightIcon, RotateLeftIcon, RotateRightIcon,
   ScanIcon, SignIcon, SplitIcon, StampIcon, TextFileIcon, TypeIcon, WordIcon, AddIcon, PrintIcon, RectIcon, OvalIcon, LineIcon,
   ArrowIcon, CalloutIcon, TextFieldIcon, CheckboxIcon, DateFieldIcon, SignFieldIcon, DetectIcon, PageNumberIcon, HeaderFooterIcon,
-  WatermarkIcon, BatesIcon,
+  WatermarkIcon, BatesIcon, BlankPageIcon, CombineIcon, CropIcon, DuplicateIcon, ReplaceIcon, ResizeIcon,
 } from './icons.jsx';
 
 export const RIBBON_TABS = [
@@ -82,6 +82,7 @@ export function Ribbon({ a }) {
         </Group>
         <Group name="Sign">{signTools}</Group>
         <Group name="File">
+          <Tool icon={CombineIcon} label="Combine" onClick={a.combine} disabled={a.busy} title="Combine PDFs and photos into one document" />
           <Tool icon={PrintIcon} label="Print" onClick={a.print} disabled={a.busy} title="Print (⌘P)" />
         </Group>
       </>
@@ -120,11 +121,22 @@ export function Ribbon({ a }) {
           <Tool icon={LeftIcon} label="Move earlier" ariaLabel="Move page earlier" onClick={a.moveEarlier} disabled={!a.canEarlier || a.busy} />
           <Tool icon={RightIcon} label="Move later" ariaLabel="Move page later" onClick={a.moveLater} disabled={!a.canLater || a.busy} />
         </Group>
-        <Group name="Pages">
+        <Group name="Insert">
+          <Tool icon={CombineIcon} label="Combine" onClick={a.combine} disabled={a.busy} title="Combine PDFs and photos into one document" />
+          <Tool icon={BlankPageIcon} label="Blank page" onClick={a.blank} disabled={a.busy} title="Insert a blank page before or after this one" />
           <Tool icon={AddIcon} label="Insert PDF" onClick={a.insert} disabled={a.busy} title="Add a PDF or photo after the current page" />
+        </Group>
+        <Group name="Pages">
+          <Tool icon={DuplicateIcon} label="Duplicate" onClick={a.duplicate} disabled={a.busy} title="Copy the picked pages (with their marks) right after them" />
+          <Tool icon={ReplaceIcon} label="Replace" onClick={a.replace} disabled={a.busy} title="Replace the picked pages with pages from another file" />
           <Tool icon={DeleteIcon} label="Delete" onClick={a.remove} disabled={none} />
-          <Tool icon={ExtractIcon} label="Extract" onClick={a.extract} disabled={none} />
+          <Tool icon={ExtractIcon} label="Extract" onClick={() => a.extract()} disabled={none} />
           <Tool icon={SplitIcon} label="Split" onClick={a.split} disabled={a.busy || a.pageCount < 2} title={a.pageCount < 2 ? 'Split needs at least two pages' : undefined} />
+        </Group>
+        <Group name="Page size">
+          <Tool icon={CropIcon} label="Crop" onClick={a.crop} disabled={a.busy} pressed={read && a.tool === 'crop'}
+            title="Drag a box on a page, then crop this page, the picked pages or all" />
+          <Tool icon={ResizeIcon} label="Resize" onClick={a.resize} disabled={a.busy} title="Scale pages to Letter or A4" />
         </Group>
         <Group name="Stamp">
           <Tool icon={PageNumberIcon} label="Page numbers" onClick={() => a.stamp('pages')} disabled={a.busy} />

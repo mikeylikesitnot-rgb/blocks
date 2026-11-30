@@ -62,3 +62,11 @@ export const PageNumberIcon = make(<><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0
 export const HeaderFooterIcon = make(<><rect x="5" y="3" width="14" height="18" rx="1" /><path d="M8 6.5h8M8 17.5h8" /><path d="M8 11h8M8 13.5h5" strokeOpacity=".45" /></>);
 export const WatermarkIcon = make(<><rect x="5" y="3" width="14" height="18" rx="1" /><path d="M8.5 16.5 15.5 7.5" strokeDasharray="2 1.6" /></>);
 export const BatesIcon = make(<><rect x="5" y="3" width="14" height="18" rx="1" /><path d="M9 17h1M11.5 17h1M14 17h1" /><path d="M8 7h8M8 10h6" strokeOpacity=".45" /></>);
+// PH-232: combine and page tools.
+export const CombineIcon = make(<><path d="M8 3H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3M16 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-3" /><path d="M12 9v12M8.5 17.5 12 21l3.5-3.5" /></>);
+export const BlankPageIcon = make(<><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z" /><path d="M14 3v5h5M12 11v6M9 14h6" /></>);
+export const DuplicateIcon = make(<><rect x="8" y="8" width="12" height="13" rx="1.5" /><path d="M16 8V4.5A1.5 1.5 0 0 0 14.5 3h-9A1.5 1.5 0 0 0 4 4.5v11A1.5 1.5 0 0 0 5.5 17H8" /></>);
+export const ReplaceIcon = make(<><rect x="3" y="3" width="8" height="10" rx="1" /><rect x="13" y="11" width="8" height="10" rx="1" /><path d="M15 3h3a2 2 0 0 1 2 2v3M18.5 6.5 20 8l1.5-1.5M9 21H6a2 2 0 0 1-2-2v-3M5.5 17.5 4 16l-1.5 1.5" /></>);
+export const CropIcon = make(<path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" />);
+export const ResizeIcon = make(<><rect x="4" y="4" width="16" height="16" rx="1.5" /><path d="M9 15l6-6M11 9h4v4" /></>);
+export const MoreIcon = make(<><circle cx="5.5" cy="12" r="1.2" fill="currentColor" /><circle cx="12" cy="12" r="1.2" fill="currentColor" /><circle cx="18.5" cy="12" r="1.2" fill="currentColor" /></>);
