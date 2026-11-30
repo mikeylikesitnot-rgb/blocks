@@ -33,7 +33,7 @@ vi.mock('../src/pdf/render.js', () => ({
 
 const { OverlayProvider } = await import('../src/index.js');
 const { PdfWorkbench } = await import('../src/pdf/index.js');
-const { resetSmartConsent } = await import('../src/pdf/SmartTools.jsx');
+const { resetSmartConsent, SmartTools } = await import('../src/pdf/SmartTools.jsx');
 
 afterEach(() => { cleanup(); resetSmartConsent(); state.scanned = false; state.lines = ['Bill of sale 2009 BMW', 'VIN WBAPH5C55BA123456 Odometer 139,698', 'Owner signature']; });
 
@@ -69,6 +69,10 @@ function fakeAi(over = {}) {
     ...over,
   };
 }
+const confirmSendTo = async () => {
+  const dlg = await screen.findByRole('dialog', { name: /Send this document's text/ });
+  await act(async () => { fireEvent.click(within(dlg).getByRole('button', { name: 'Send' })); });
+};
 const confirmSend = async () => {
   const dlg = await screen.findByRole('dialog', { name: /Send this document's text to Claude/ });
   expect(dlg.textContent).toMatch(/Sends the text of 3 pages \(\d+ characters\) to Claude/);
@@ -111,6 +115,39 @@ describe('Smart Tools (PH-234)', () => {
     await act(async () => { fireEvent.click(within(drawer()).getByRole('button', { name: 'Ask' })); });
     await within(drawer()).findByText('Answer to Price?');
     expect(ai.ask.mock.calls[1][2]).toEqual([{ role: 'user', text: 'Who signed?' }, { role: 'assistant', text: 'Answer to Who signed?' }]);
+  });
+
+  it('a new document starts a new drawer: no chat or matched car from the last one', async () => {
+    const ai = fakeAi();
+    await open({ ai });
+    smartTab();
+    fireEvent.click(ribbonTool('Ask the document'));
+    await within(drawer()).findByText(/Sends the text/);
+    fireEvent.change(within(drawer()).getByRole('textbox', { name: 'Your question' }), { target: { value: 'Who signed?' } });
+    await act(async () => { fireEvent.click(within(drawer()).getByRole('button', { name: 'Ask' })); });
+    await confirmSend();
+    await within(drawer()).findByText('Answer to Who signed?');
+    fireEvent.click(within(drawer()).getByRole('button', { name: 'Close' }));
+    const file = new File([await makePdf(2)], 'Other.pdf', { type: 'application/pdf' });
+    await act(async () => { fireEvent.change(document.querySelector('input[type=file]'), { target: { files: [file] } }); });
+    await screen.findByText('Other.pdf');
+    fireEvent.click(ribbonTool('Ask the document'));
+    await within(drawer()).findByText(/Sends the text of 2 pages/);
+    expect(within(drawer()).queryByText('Answer to Who signed?')).toBeNull();
+  });
+
+  it('a deletion or redaction added later clears the chat, so earlier answers are not sent again', async () => {
+    const ai = fakeAi();
+    const collect = async () => ({ text: 'Buyer SSN 123-45-6789', chars: 21, pages: 1, textPages: 1, unread: 0 });
+    const tools = (removalKey) => <OverlayProvider><SmartTools open mode="ask" onMode={() => {}} onClose={() => {}} ai={ai} collect={collect} file="a.pdf" removalKey={removalKey} /></OverlayProvider>;
+    const r = render(tools(''));
+    await within(drawer()).findByText(/Sends the text/);
+    fireEvent.change(within(drawer()).getByRole('textbox', { name: 'Your question' }), { target: { value: 'SSN?' } });
+    await act(async () => { fireEvent.click(within(drawer()).getByRole('button', { name: 'Ask' })); });
+    await confirmSendTo(1);
+    await within(drawer()).findByText('Answer to SSN?');
+    r.rerender(tools('m1'));
+    await waitFor(() => expect(within(drawer()).queryByText('Answer to SSN?')).toBeNull());
   });
 
   it('cancelling the confirm sends nothing', async () => {

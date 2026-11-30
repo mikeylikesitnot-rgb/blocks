@@ -470,6 +470,11 @@ deletions and redactions left out, edited lines as edited (`docText` in `src/pdf
 owners, accidents, service records, title brand), `match` compares with the app's car by VIN, and `send` gets only the
 ticked fields of those `match` lists as `writable`, on an explicit click. New exports: `docText`, `pageTextFor`,
 `sendsLabel`, `VEHICLE_FIELDS`.
+v0.73.1 (review fixes): on a turned scan (no letter places) removals are applied word by word, so redacted words
+never reach the AI; a new document gets a fresh drawer; adding or undoing a deletion or redaction clears the chat and
+summary (they may quote it); a newer VIN lookup wins over an older one; the buttons wait while scans are being read;
+`ai.maxChars` (optional) makes the buttons say when only the first part of a long text is read; `extract` may return a
+`note` shown over the form; `send` gets the VIN the car was matched by.
 v0.68.1 (review fixes): shapes stack on screen in mark order like the download; callout wrapping uses pdf-lib's
 Helvetica widths on screen too; kept marks that can't be drawn (a shape without a box or line ends) are skipped on
 restore (`drawableMark` in `src/pdf/shapes.js`); no empty Undo step when a text box is reopened and closed unchanged.

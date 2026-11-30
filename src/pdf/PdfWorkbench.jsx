@@ -44,7 +44,7 @@ import { BookmarksPanel, SearchPanel } from './SidePanels.jsx';
 import { CommentsPanel } from './CommentsPanel.jsx';
 import { StampDialog } from './StampDialog.jsx';
 import { SmartTools } from './SmartTools.jsx';
-import { docText } from './smart.js';
+import { docText, ocrTurnedLines } from './smart.js';
 import { StampLayer } from './StampLayer.jsx';
 import { cleanStamp, stampIdsPast, stampPlan, newStampId } from './stamps.js';
 import { withCreated } from './comments.js';
@@ -1236,7 +1236,9 @@ export function PdfWorkbench({
       const read = ocrRef.current.get(`${p.src}:${p.index}`);
       let lines = [];
       try {
-        lines = read ? (read.textLines || read.lines) : (await cached(lineCache, p, pageTextLines)).lines;
+        // A turned scan's lines have no letter places: its removals are applied word by word (ocrTurnedLines).
+        lines = read ? (read.rotate ? ocrTurnedLines(read, p.marks) : (read.textLines || read.lines))
+          : (await cached(lineCache, p, pageTextLines)).lines;
       } catch { /* a page that can't be read adds no text */ }
       entries.push({ lines, marks: p.marks });
     }
@@ -1683,6 +1685,8 @@ export function PdfWorkbench({
   const marksTotal = markCount(pages);
   const busy = opening || !!reading;
   const unread = unreadScans(pages);
+  // PH-234: changes when a deletion or redaction is added or undone, so Smart Tools drops answers that may quote it.
+  const removalKey = pages.flatMap((p) => (p.marks || []).filter(isRemoval).map((m) => m.id)).join(',');
   const pickTool = (t) => { setTool(t); setMarkSel(null); setPlacing(null); };
   const ribbon = {
     view, setView, tool, setTool: pickTool, busy,
@@ -2002,7 +2006,8 @@ export function PdfWorkbench({
         onClose={() => setDialog(null)} check={checkRemove} onRemoved={removeProtect} />
       <PasswordPrompt ask={pwAsk} />
       {ai && (
-        <SmartTools open={!!smartMode} mode={smartMode || 'summary'} onMode={setSmartMode} onClose={() => setSmartMode(null)} ai={ai}
+        // A new document starts a new drawer (no chat, summary or matched car from the last one).
+        <SmartTools key={files[0]?.id ?? 'none'} removalKey={removalKey} open={!!smartMode} mode={smartMode || 'summary'} onMode={setSmartMode} onClose={() => setSmartMode(null)} ai={ai}
           collect={collectText} file={name} canRead={!!ocr} busy={busy} onReadScans={() => readPages(unreadScans(latest.current))} />
       )}
     </div>

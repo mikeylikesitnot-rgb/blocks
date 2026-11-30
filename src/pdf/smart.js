@@ -2,7 +2,7 @@
    the file: pdf.js text or OCR lines, with words waiting to be deleted or redacted left out (cutLines) and
    edited lines as edited. The app decides which AI runs; Blocks stays AI-agnostic. */
 import { rowsOf } from './export.js';
-import { cutLines, removalRects } from './redact.js';
+import { cutLines, cutWords, removalRects } from './redact.js';
 
 /** The fields "Pull vehicle fields" asks for, in form order. `kind` number fields are whole numbers. */
 export const VEHICLE_FIELDS = [
@@ -39,6 +39,29 @@ export function pageTextFor(lines, marks) {
 }
 
 /**
+ * A read scan's lines on a turned page (PH-219 keeps no letter places for those, so cutLines can't cut them): each
+ * line's words are matched back to the OCR words, in order, and only words no removal touches are kept (cutWords). A
+ * line whose words can't be matched is left out when the page has any removal, so nothing removed can slip through.
+ */
+export function ocrTurnedLines(read, marks) {
+  const lines = read?.textLines || [];
+  if (!(marks || []).some((m) => m?.type === 'remove')) return lines;
+  const words = read.words || [];
+  const kept = new Set(cutWords(words, marks));
+  const out = [];
+  let i = 0;
+  for (const l of lines) {
+    const n = String(l.text).split(' ').length;
+    const seg = words.slice(i, i + n);
+    i += n;
+    if (seg.length !== n || seg.map((w) => w.text).join(' ') !== l.text) continue;
+    const text = seg.filter((w) => kept.has(w) && w.text).map((w) => w.text).join(' ');
+    if (text) out.push({ ...l, text });
+  }
+  return out;
+}
+
+/**
  * The document's text for AI: `pages` = [{ lines, marks }] in document order. Each page with text starts with a
  * "--- Page N ---" line; rows are read top to bottom, cells left to right (tab between them).
  * Returns { text, chars, pages (all), textPages (pages with any text) }.
@@ -62,9 +85,13 @@ export function charsLabel(n) {
   return `~${n < 10000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') : Math.round(n / 1000)}k characters`;
 }
 
-/** What a Smart Tools button sends, in words: "Sends the text of 8 pages (~12k characters) to Claude". */
-export function sendsLabel({ textPages, chars }, to = 'AI') {
-  return `Sends the text of ${textPages} page${textPages === 1 ? '' : 's'} (${charsLabel(chars)}) to ${to}`;
+/**
+ * What a Smart Tools button sends, in words: "Sends the text of 8 pages (~12k characters) to Claude". With `max` (the
+ * app's limit) and more text than that: "… (only the first ~200k are read)".
+ */
+export function sendsLabel({ textPages, chars }, to = 'AI', max) {
+  const cut = max && chars > max ? `; only the first ${charsLabel(max).replace(/ characters?$/, '')} are read` : '';
+  return `Sends the text of ${textPages} page${textPages === 1 ? '' : 's'} (${charsLabel(chars)}${cut}) to ${to}`;
 }
 
 /** A field's value from the form box: numbers as whole numbers (commas and "mi" allowed), text trimmed; '' = null. */

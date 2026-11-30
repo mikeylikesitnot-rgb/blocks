@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { docText, pageTextFor, sendsLabel, VEHICLE_FIELDS } from '../src/pdf/index.js';
-import { charsLabel, fieldValue, fieldsText } from '../src/pdf/smart.js';
+import { charsLabel, fieldValue, fieldsText, ocrTurnedLines } from '../src/pdf/smart.js';
 import { removalMark } from '../src/pdf/redact.js';
 import { spreadText } from '../src/pdf/select.js';
 
@@ -41,7 +41,20 @@ describe('Smart Tools text collector (PH-234)', () => {
     expect(pageTextFor([a], [removalMark('delete', 'image', [{ x: 0, y: 0, w: 900, h: 900 }])]).map((l) => l.text)).toEqual(['Mileage 120,000']);
   });
 
+  it('a turned scan (no letter places) drops the words a removal touches, word by word', () => {
+    const w = (text, x0, y) => ({ text, x0, y0: y, x1: x0 + 30, y1: y, size: 10 });
+    const words = [w('SSN', 100, 500), w('123-45-6789', 140, 500), w('Buyer', 100, 480), w('Jane', 140, 480)];
+    const read = { rotate: 90, words, textLines: [{ id: 't1', text: 'SSN 123-45-6789', x: 5, y: -80, size: 10 }, { id: 't2', text: 'Buyer Jane', x: 5, y: -60, size: 10 }] };
+    const redact = removalMark('redact', 'box', [{ x: 135, y: 495, w: 40, h: 12 }]);
+    expect(ocrTurnedLines(read, [redact]).map((l) => l.text)).toEqual(['SSN', 'Buyer Jane']);
+    expect(ocrTurnedLines(read, []).map((l) => l.text)).toEqual(['SSN 123-45-6789', 'Buyer Jane']);
+    // Words that don't line up with the lines: with a removal on the page, those lines are left out.
+    expect(ocrTurnedLines({ ...read, words: words.slice(1) }, [redact]).map((l) => l.text)).toEqual([]);
+    expect(docText([{ lines: ocrTurnedLines(read, [redact]), marks: [redact] }]).text).not.toContain('6789');
+  });
+
   it('says what is sent, in words', () => {
+    expect(sendsLabel({ textPages: 300, chars: 250000 }, 'Claude', 200000)).toBe('Sends the text of 300 pages (~250k characters; only the first ~200k are read) to Claude');
     expect(sendsLabel({ textPages: 8, chars: 12345 }, 'Claude')).toBe('Sends the text of 8 pages (~12k characters) to Claude');
     expect(sendsLabel({ textPages: 1, chars: 640 })).toBe('Sends the text of 1 page (640 characters) to AI');
     expect(charsLabel(1500)).toBe('~1.5k characters');
