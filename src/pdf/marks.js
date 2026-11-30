@@ -1,0 +1,100 @@
+/* Marks drawn on a page (story 2): highlights, ink, text, stamps, notes and
+   signature images. Pure helpers, shared by the workbench and the PDF writer.
+
+   A mark lives on its page entry (`page.marks`), so it moves, rotates and is
+   deleted with the page, and Undo covers it. Coordinates are PDF points in the
+   page's own unrotated space (origin bottom-left, as pdf-lib draws):
+     box:  { x, y, w, h }   the axis-aligned area the mark covers
+     rot:  0|90|180|270     how the page was shown when the mark was made, so
+                            text and signatures stay upright as the person saw them
+   Types: hl {color} · ink {points [[x,y]…], color, width} · text {text, size, color}
+          stamp {label, date} · note {text} · image {src (PNG data URL), kind}. */
+
+let nextMark = 1;
+export const newMarkId = () => `m${nextMark++}`;
+
+export const MARK_COLORS = [
+  { value: '#ffd60a', label: 'Yellow' },
+  { value: '#34c759', label: 'Green' },
+  { value: '#ff6b9a', label: 'Pink' },
+  { value: '#0b2a6b', label: 'Blue ink' },
+  { value: '#c4161c', label: 'Red' },
+];
+export const STAMPS = ['SOLD', 'PAID', 'APPROVED', 'VOID', 'RECEIVED'];
+export const TEXT_SIZES = [10, 12, 14, 18, 24];
+
+/** "#ffd60a" -> [1, 0.84, 0.04] for pdf-lib's rgb(). */
+export function hexToRgb(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+  const n = m ? parseInt(m[1], 16) : 0;
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
+/** Today as "Nov 29, 2026" (stamps) or "11/29/2026" (the Date tool). */
+export const stampDate = (d = new Date()) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+export const shortDate = (d = new Date()) => d.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
+
+/**
+ * Text the standard PDF font (Helvetica, WinAnsi) can't draw: emoji, most
+ * non-Latin scripts. Returns the unique characters, or '' when all is fine.
+ */
+export function unsupportedChars(text) {
+  const bad = new Set();
+  for (const ch of String(text || '')) {
+    const c = ch.codePointAt(0);
+    const ok = c === 10 || (c >= 32 && c <= 126) || (c >= 160 && c <= 255) || '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ'.includes(ch);
+    if (!ok) bad.add(ch);
+  }
+  return [...bad].join('');
+}
+
+/** Upright size of a mark's content: its box with width and height swapped when made on a sideways page. */
+export function uprightSize(box, rot) {
+  return rot === 90 || rot === 270 ? { w: box.h, h: box.w } : { w: box.w, h: box.h };
+}
+
+/**
+ * Where pdf-lib should anchor content of upright size {w, h} that fills `box`
+ * when drawn with `rotate: degrees(rot)` (counter-clockwise about the anchor).
+ * Drawing it there makes it read upright when the page is shown at `rot`.
+ */
+export function anchorFor(box, rot) {
+  switch (rot) {
+    case 90: return { x: box.x + box.w, y: box.y };
+    case 180: return { x: box.x + box.w, y: box.y + box.h };
+    case 270: return { x: box.x, y: box.y + box.h };
+    default: return { x: box.x, y: box.y };
+  }
+}
+
+/** The PDF box covering two points (any corners). */
+export function boxFrom([x1, y1], [x2, y2]) {
+  return { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) };
+}
+
+/** The box around an ink stroke, padded by half its width. */
+export function inkBox(points, width = 2) {
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  const pad = width / 2;
+  return { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, w: Math.max(...xs) - Math.min(...xs) + width, h: Math.max(...ys) - Math.min(...ys) + width };
+}
+
+/** Move a mark by (dx, dy) PDF points; ink points move with it. */
+export function shiftMark(mark, dx, dy) {
+  const box = { ...mark.box, x: mark.box.x + dx, y: mark.box.y + dy };
+  return mark.points ? { ...mark, box, points: mark.points.map(([x, y]) => [x + dx, y + dy]) } : { ...mark, box };
+}
+
+const onPage = (pages, key, fn) => pages.map((p) => (p.key === key ? { ...p, marks: fn(p.marks || []) } : p));
+
+/** Add `mark` to the page with `key`. */
+export const addMark = (pages, key, mark) => onPage(pages, key, (ms) => [...ms, mark]);
+/** Replace fields of one mark (`patch` may be a function of the old mark). */
+export const updateMark = (pages, key, id, patch) =>
+  onPage(pages, key, (ms) => ms.map((m) => (m.id === id ? (typeof patch === 'function' ? patch(m) : { ...m, ...patch }) : m)));
+/** Remove one mark. */
+export const removeMark = (pages, key, id) => onPage(pages, key, (ms) => ms.filter((m) => m.id !== id));
+
+/** How many marks the pages hold, for the header line. */
+export const markCount = (pages) => pages.reduce((n, p) => n + (p.marks?.length || 0), 0);

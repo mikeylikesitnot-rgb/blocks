@@ -16,6 +16,12 @@ vi.mock('../src/pdf/render.js', () => ({
   pageAsJpeg: vi.fn(),
   saveFile: vi.fn((name, bytes, type) => saved.push({ name, bytes, type })),
   shownAngle: (p, r) => (p.rotate + r) % 360,
+  pageFields: vi.fn(async () => []),
+  // A 612x792 page at the view's width, not rotated: PDF y grows upward, pixels downward.
+  pageViewport: vi.fn(async (_doc, _i, rotate, width) => {
+    const s = width / 612;
+    return { angle: rotate, width, height: 792 * s, scale: s, toView: ([x, y]) => [x * s, (792 - y) * s], toPdf: ([x, y]) => [x / s, 792 - y / s] };
+  }),
 }));
 
 const { OverlayProvider } = await import('../src/index.js');

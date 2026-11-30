@@ -12,7 +12,7 @@ export const newKey = () => `p${nextKey++}`;
 /** Pages for a freshly opened source: one entry per page, no extra rotation. */
 export function pagesFor(src, count) {
   const out = [];
-  for (let index = 0; index < count; index += 1) out.push({ key: newKey(), src, index, rotate: 0 });
+  for (let index = 0; index < count; index += 1) out.push({ key: newKey(), src, index, rotate: 0, marks: [] });
   return out;
 }
 

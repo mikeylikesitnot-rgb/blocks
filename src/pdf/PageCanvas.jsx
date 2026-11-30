@@ -4,7 +4,7 @@ import { drawPage } from './render.js';
 /* One page drawn by pdf.js. It draws when it scrolls into view (thumbnails of a
    500-page file would otherwise all render at once), redraws when the page,
    its rotation or the width changes, and cancels a draw still running. */
-export function PageCanvas({ doc, index, rotate, width, className = '', label }) {
+export function PageCanvas({ doc, index, rotate, width, className = '', label, forms = false }) {
   const canvas = useRef(null);
   const [seen, setSeen] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -25,11 +25,11 @@ export function PageCanvas({ doc, index, rotate, width, className = '', label })
     let task = null;
     let gone = false;
     setFailed(false);
-    drawPage(doc, index, rotate, canvas.current, width)
+    drawPage(doc, index, rotate, canvas.current, width, { forms })
       .then((t) => { task = t; if (gone) t.cancel(); return t.promise; })
       .catch((err) => { if (!gone && err?.name !== 'RenderingCancelledException') setFailed(true); });
     return () => { gone = true; task?.cancel(); };
-  }, [seen, doc, index, rotate, width]);
+  }, [seen, doc, index, rotate, width, forms]);
 
   return (
     <span className={`mk-pdf-paper ${className}`}>

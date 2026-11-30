@@ -28,7 +28,7 @@ export const shownAngle = (page, extra) => (((page.rotate + extra) % 360) + 360)
  * Draw page `index` (0-based) of `doc` into `canvas`, `width` CSS pixels wide.
  * Returns the pdf.js render task so the caller can cancel it.
  */
-export async function drawPage(doc, index, rotate, canvas, width) {
+export async function drawPage(doc, index, rotate, canvas, width, { forms = false } = {}) {
   const page = await doc.getPage(index + 1);
   const angle = shownAngle(page, rotate);
   const base = page.getViewport({ scale: 1, rotation: angle });
@@ -37,7 +37,9 @@ export async function drawPage(doc, index, rotate, canvas, width) {
   canvas.width = Math.floor(viewport.width);
   canvas.height = Math.floor(viewport.height);
   canvas.style.aspectRatio = `${base.width} / ${base.height}`;
-  return page.render({ canvas, viewport });
+  // forms: leave form fields out of the drawing; the edit layer shows them as inputs.
+  const annotationMode = forms ? pdfjs.AnnotationMode.ENABLE_FORMS : pdfjs.AnnotationMode.ENABLE;
+  return page.render({ canvas, viewport, annotationMode });
 }
 
 /** True when the page has no text layer: a scan or a photo of paper. */
@@ -80,4 +82,53 @@ export function saveFile(name, bytes, type = 'application/pdf') {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+/**
+ * Geometry for drawing over a page `width` CSS pixels wide: its shown angle, size,
+ * and conversions between PDF points and pixels (pdf.js handles rotation and offsets).
+ */
+export async function pageViewport(doc, index, rotate, width) {
+  const page = await doc.getPage(index + 1);
+  const angle = shownAngle(page, rotate);
+  const base = page.getViewport({ scale: 1, rotation: angle });
+  const vp = page.getViewport({ scale: width / base.width, rotation: angle });
+  return {
+    angle,
+    width: vp.width,
+    height: vp.height,
+    scale: vp.scale,
+    toView: ([x, y]) => vp.convertToViewportPoint(x, y),
+    toPdf: ([x, y]) => vp.convertToPdfPoint(x, y),
+  };
+}
+
+/** The fillable form fields on a page (text, checkbox, radio, dropdown), with their current values. */
+export async function pageFields(doc, index) {
+  const page = await doc.getPage(index + 1);
+  const annots = await page.getAnnotations({ intent: 'display' });
+  const out = [];
+  for (const a of annots) {
+    if (a.subtype !== 'Widget' || !a.fieldName || a.hidden) continue;
+    let kind = null;
+    if (a.fieldType === 'Tx') kind = 'text';
+    else if (a.fieldType === 'Ch') kind = 'select';
+    else if (a.fieldType === 'Btn' && a.checkBox) kind = 'checkbox';
+    else if (a.fieldType === 'Btn' && a.radioButton) kind = 'radio';
+    if (!kind) continue;
+    const value = Array.isArray(a.fieldValue) ? a.fieldValue[0] : a.fieldValue;
+    out.push({
+      id: a.id,
+      name: a.fieldName,
+      kind,
+      rect: a.rect,
+      readOnly: !!a.readOnly,
+      multiline: !!a.multiLine,
+      maxLen: a.maxLen || 0,
+      exportValue: a.exportValue ?? a.buttonValue ?? 'Yes',
+      options: (a.options || []).map((o) => ({ value: o.exportValue, label: o.displayValue ?? o.exportValue })),
+      initial: kind === 'checkbox' ? (value !== undefined && value !== 'Off' && value === (a.exportValue ?? value)) : kind === 'radio' ? (value && value !== 'Off' ? value : '') : (value ?? ''),
+    });
+  }
+  return out;
 }

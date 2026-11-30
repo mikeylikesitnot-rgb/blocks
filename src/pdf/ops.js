@@ -1,35 +1,75 @@
 /* Writing PDFs with pdf-lib (optional peer). Everything runs where it is
    called (the browser in the workbench, Node in tests); nothing is uploaded.
    `sources` is a Map of source id -> Uint8Array of the original file. */
-import { PDFDocument, degrees } from 'pdf-lib';
+import {
+  BlendMode, LineCapStyle, PDFArray, PDFCheckBox, PDFDict, PDFDocument, PDFDropdown, PDFHexString, PDFName,
+  PDFObjectCopier, PDFOptionList, PDFRadioGroup, PDFRef, PDFString, PDFTextField, StandardFonts, degrees, rgb,
+} from 'pdf-lib';
 import { zipSync } from 'fflate';
 import { baseName } from './model.js';
+import { anchorFor, hexToRgb, unsupportedChars, uprightSize } from './marks.js';
 
-/** Load each source once per build; pdf-lib documents are not reused across builds. */
-async function loadSources(sources, pages) {
+/**
+ * Load each source once per build; pdf-lib documents are not reused across builds.
+ * `forms` (Map src -> { fieldName: value }) is written into each source's form first,
+ * so the copied pages carry the new values; `lockForms` flattens them into the page.
+ */
+async function loadSources(sources, pages, { forms, lockForms } = {}) {
   const docs = new Map();
   for (const p of pages) {
     if (docs.has(p.src)) continue;
     const bytes = sources.get(p.src);
     if (!bytes) throw new Error('A page points at a file that is no longer open.');
-    docs.set(p.src, await PDFDocument.load(bytes, { updateMetadata: false }));
+    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+    fillForm(doc, forms?.get(p.src), lockForms);
+    docs.set(p.src, doc);
   }
   return docs;
 }
 
+/** Put values into a document's form fields; unknown or odd fields are skipped. */
+export function fillForm(doc, values, lock) {
+  const hasForm = !!doc.catalog.getAcroForm();
+  if (!hasForm) return;
+  const form = doc.getForm();
+  let changed = false;
+  for (const [name, value] of Object.entries(values || {})) {
+    let field;
+    try { field = form.getField(name); } catch { continue; }
+    try {
+      if (field instanceof PDFTextField) {
+        const max = field.getMaxLength();
+        field.setText(max ? String(value ?? '').slice(0, max) : String(value ?? ''));
+      } else if (field instanceof PDFCheckBox) {
+        if (value) field.check(); else field.uncheck();
+      } else if (field instanceof PDFRadioGroup) {
+        if (value) field.select(String(value)); else field.clear();
+      } else if (field instanceof PDFDropdown || field instanceof PDFOptionList) {
+        if (value) field.select(String(value)); else field.clear();
+      } else continue;
+      changed = true;
+    } catch { /* a value the field refuses (not one of its options): leave it as it was */ }
+  }
+  if (changed) { try { form.updateFieldAppearances(); } catch { /* keep the values; viewers redraw them */ } }
+  if (lock) {
+    try { form.flatten(); } catch { throw new Error('This form could not be locked. Download it without Lock form.'); }
+  }
+}
+
 /**
- * New PDF from `pages` ({ src, index, rotate }) in that order.
- * `replace` (optional) maps a page key to { jpeg: Uint8Array, width, height }:
- * that page is drawn as the image instead of copied (used by Shrink scans).
+ * New PDF from `pages` ({ src, index, rotate, marks }) in that order.
+ * Options: `replace` maps a page key to { jpeg, width, height } (Shrink scans);
+ * `forms` and `lockForms` as in loadSources.
  */
-export async function buildPdf(sources, pages, { replace } = {}) {
+export async function buildPdf(sources, pages, { replace, forms, lockForms } = {}) {
   if (!pages.length) throw new Error('There are no pages to save.');
-  return assemble(await loadSources(sources, pages), pages, replace);
+  return assemble(await loadSources(sources, pages, { forms, lockForms }), pages, replace);
 }
 
 /** Write `pages` from already-loaded pdf-lib documents (so Split parses each source once). */
 async function assemble(docs, pages, replace) {
   const out = await PDFDocument.create();
+  const ctx = { out, fonts: {}, images: new Map() };
   for (const p of pages) {
     const image = replace?.get(p.key);
     if (image) {
@@ -41,15 +81,136 @@ async function assemble(docs, pages, replace) {
     const [copy] = await out.copyPages(docs.get(p.src), [p.index]);
     const base = copy.getRotation().angle || 0;
     if (p.rotate) copy.setRotation(degrees((((base + p.rotate) % 360) + 360) % 360));
-    out.addPage(copy);
+    const page = out.addPage(copy);
+    for (const mark of p.marks || []) await drawMark(ctx, page, mark);
   }
+  keepFormFields(out, docs);
   return out.save({ useObjectStreams: true });
 }
 
+/**
+ * copyPages brings the field widgets but not the document's form, so without
+ * this the fields in the new file stop working. Re-list every field the pages
+ * still use, and copy the source form's default font settings.
+ */
+function keepFormFields(out, docs) {
+  const fields = new Map(); // ref string -> top-level field ref
+  for (const page of out.getPages()) {
+    const annots = page.node.Annots();
+    if (!(annots instanceof PDFArray)) continue;
+    for (let i = 0; i < annots.size(); i += 1) {
+      let ref = annots.get(i);
+      let dict = out.context.lookup(ref);
+      if (!(dict instanceof PDFDict) || dict.get(PDFName.of('Subtype')) !== PDFName.of('Widget')) continue;
+      while (dict.get(PDFName.of('Parent')) instanceof PDFRef) {
+        ref = dict.get(PDFName.of('Parent'));
+        dict = out.context.lookup(ref);
+      }
+      if (ref instanceof PDFRef) fields.set(ref.toString(), ref);
+    }
+  }
+  const refs = [...fields.values()];
+  if (!refs.length) return;
+  const acro = out.catalog.getOrCreateAcroForm();
+  for (const ref of refs) acro.addField(ref);
+  for (const doc of docs.values()) {
+    const src = doc.catalog.getAcroForm();
+    if (!src) continue;
+    const copier = PDFObjectCopier.for(doc.context, out.context);
+    for (const key of ['DA', 'DR', 'NeedAppearances']) {
+      const v = src.dict.get(PDFName.of(key));
+      if (v !== undefined && acro.dict.get(PDFName.of(key)) === undefined) acro.dict.set(PDFName.of(key), copier.copy(v));
+    }
+  }
+}
+
+const color = (hex) => rgb(...hexToRgb(hex));
+const pngBytes = (dataUrl) => Uint8Array.from(atob(String(dataUrl).split(',')[1] || ''), (c) => c.charCodeAt(0));
+const safeText = (text) => {
+  const bad = unsupportedChars(text);
+  return bad ? [...String(text)].map((ch) => (bad.includes(ch) ? '?' : ch)).join('') : String(text);
+};
+
+/** A point (lx, ly) in the mark's upright space, turned and moved onto the page. */
+function place(anchor, rot, lx, ly) {
+  const t = (rot * Math.PI) / 180;
+  return { x: anchor.x + lx * Math.cos(t) - ly * Math.sin(t), y: anchor.y + lx * Math.sin(t) + ly * Math.cos(t) };
+}
+
+async function font(ctx, name) {
+  if (!ctx.fonts[name]) ctx.fonts[name] = await ctx.out.embedFont(name);
+  return ctx.fonts[name];
+}
+
+/** Draw one mark onto a page of the output (notes become comment annotations). */
+export async function drawMark(ctx, page, mark) {
+  const { box } = mark;
+  const rot = mark.rot || 0;
+  const size = uprightSize(box, rot);
+  const anchor = anchorFor(box, rot);
+  switch (mark.type) {
+    case 'hl':
+      page.drawRectangle({ x: box.x, y: box.y, width: box.w, height: box.h, color: color(mark.color), opacity: 0.4, blendMode: BlendMode.Multiply });
+      return;
+    case 'ink': {
+      if (!mark.points?.length) return;
+      const path = mark.points.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${-y}`).join(' ');
+      page.drawSvgPath(path, { x: 0, y: 0, borderColor: color(mark.color), borderWidth: mark.width || 2, borderLineCap: LineCapStyle.Round });
+      return;
+    }
+    case 'text': {
+      const f = await font(ctx, StandardFonts.Helvetica);
+      const lines = safeText(mark.text).split('\n');
+      lines.forEach((line, i) => {
+        const at = place(anchor, rot, 0, size.h - mark.size * (i + 1) + mark.size * 0.22);
+        page.drawText(line, { x: at.x, y: at.y, size: mark.size, font: f, color: color(mark.color), rotate: degrees(rot) });
+      });
+      return;
+    }
+    case 'stamp': {
+      const bold = await font(ctx, StandardFonts.HelveticaBold);
+      const red = color('#c4161c');
+      page.drawRectangle({ x: anchor.x, y: anchor.y, width: size.w, height: size.h, borderColor: red, borderWidth: 2, rotate: degrees(rot), opacity: 0, borderOpacity: 0.9 });
+      const big = size.h * 0.4;
+      const small = size.h * 0.19;
+      const label = safeText(mark.label);
+      const date = safeText(mark.date || '');
+      const lw = bold.widthOfTextAtSize(label, big);
+      const dw = bold.widthOfTextAtSize(date, small);
+      const a = place(anchor, rot, (size.w - lw) / 2, size.h * 0.44);
+      page.drawText(label, { x: a.x, y: a.y, size: big, font: bold, color: red, rotate: degrees(rot), opacity: 0.9 });
+      if (date) {
+        const b = place(anchor, rot, (size.w - dw) / 2, size.h * 0.14);
+        page.drawText(date, { x: b.x, y: b.y, size: small, font: bold, color: red, rotate: degrees(rot), opacity: 0.9 });
+      }
+      return;
+    }
+    case 'image': {
+      let img = ctx.images.get(mark.src);
+      if (!img) { img = await ctx.out.embedPng(pngBytes(mark.src)); ctx.images.set(mark.src, img); }
+      page.drawImage(img, { x: anchor.x, y: anchor.y, width: size.w, height: size.h, rotate: degrees(rot) });
+      return;
+    }
+    case 'note': {
+      const c = ctx.out.context;
+      const annot = c.obj({
+        Type: 'Annot', Subtype: 'Text', Name: 'Comment', Open: false, F: 4,
+        Rect: [box.x, box.y, box.x + box.w, box.y + box.h],
+        Contents: PDFHexString.fromText(String(mark.text || '')),
+        T: PDFString.of('Note'),
+        C: hexToRgb('#ffd60a'),
+      });
+      page.node.addAnnot(c.register(annot));
+      return;
+    }
+    default:
+  }
+}
+
 /** One file per group of positions (from parseRanges, or one group per page). */
-export async function splitPdf(sources, pages, groups, name) {
+export async function splitPdf(sources, pages, groups, name, options = {}) {
   const base = baseName(name);
-  const docs = await loadSources(sources, pages);
+  const docs = await loadSources(sources, pages, options);
   const files = [];
   for (const group of groups) {
     const picked = group.map((i) => pages[i]);
@@ -67,6 +228,16 @@ export function zipFiles(files) {
   const entries = {};
   for (const f of files) entries[f.name] = [f.bytes, { level: 0 }];
   return zipSync(entries);
+}
+
+/** How many form fields a PDF has (0 when it has no form or the form can't be read). */
+export async function formFieldCount(bytes) {
+  try {
+    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+    return doc.catalog.getAcroForm() ? doc.getForm().getFields().length : 0;
+  } catch {
+    return 0;
+  }
 }
 
 /** How many pages a PDF has (used when adding a file, and in tests). */

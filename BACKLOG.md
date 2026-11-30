@@ -7,6 +7,7 @@
 
 ## Done
 
+- 2026-11-29: v0.60.0 PdfWorkbench fill, mark up and sign (BLK-065): form fields (text, checkbox, radio, dropdown) written to the real fields with optional Lock form; Highlight, Draw, Text, Note (PDF comment), Stamp, Date; Sign with draw, typed handwriting font or photo, remembered per browser on request; marks ride with pages and Undo. Fixes form fields being dropped from copied pages. For Project Hub PH-217.
 - 2026-11-29: v0.59.0 `@mn/blocks/pdf` PdfWorkbench (BLK-064): read and organise PDFs in the browser (rotate, delete, move, Add PDF, Extract, Split, Compress, Undo, Download); pdfjs-dist, pdf-lib, fflate as optional peers; app passes the pdf.js `workerSrc`. For Project Hub PH-216.
 - 2026-11-27: v0.58.0 Modal `side="right"` (BLK-063): a drawer, full height on the right on desktop (`size="full"` is 80% of the window), full screen on phones; Esc, focus trap and stacking as before. Default stays centered. For Project Hub PH-189 (PhotoPrep in FB imports).
 - 2026-11-27: v0.57.1 nodemailer 10 allowed as the optional peer (`^7 || ^8 || ^9 || ^10`); the mailer's createTransport / sendMail / verify are unchanged on 10.6.1 and the suite passes on it. AIBrain (nodemailer 10) can drop its install override.

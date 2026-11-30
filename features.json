@@ -772,6 +772,18 @@
       "spec": null,
       "mockup": "https://claude.ai/artifact/9XhSYxYbPfPYCW8YfjAsBg",
       "fromRequest": null
+    },
+    {
+      "id": "BLK-065",
+      "name": "PdfWorkbench: fill, mark up and sign",
+      "area": "PDF",
+      "status": "live",
+      "since": "2026-11-29",
+      "description": "Read view fills form fields (written to the real fields; Lock form flattens), marks up (Highlight, Draw, Text, Note as comment, Stamp, Date; move, resize, delete, undo) and signs (draw, type in a bundled handwriting font, or upload; Remember on this browser). Form fields now survive page copies. For Project Hub PH-217.",
+      "branch": "pdf-sign",
+      "spec": null,
+      "mockup": "https://claude.ai/artifact/6b94CxqMGqXnuB51iTiv3H",
+      "fromRequest": null
     }
   ]
 }

@@ -3,22 +3,27 @@ import { Button } from '../Button.jsx';
 import { Segmented } from '../Layout.jsx';
 import { Banner } from '../States.jsx';
 import { FileDrop, formatBytes } from '../Attachments.jsx';
-import { useConfirm, useToast } from '../Overlay.jsx';
+import { Modal, useConfirm, useToast } from '../Overlay.jsx';
+import { Textarea } from '../Inputs.jsx';
 import { cx } from '../cx.js';
 import {
   baseName, insertPages, movePage, pagesFor, pushHistory, removePages, rotatePages, selectedInOrder,
 } from './model.js';
-import { buildPdf, splitPdf, zipFiles } from './ops.js';
+import { buildPdf, formFieldCount, splitPdf, zipFiles } from './ops.js';
 import { isScanned, openPdf, pageAsJpeg, saveFile } from './render.js';
+import { addMark, markCount, removeMark, updateMark } from './marks.js';
 import { PageCanvas } from './PageCanvas.jsx';
 import { CompressDialog, SplitDialog } from './Dialogs.jsx';
+import { EditLayer } from './EditLayer.jsx';
+import { MarkTools } from './MarkTools.jsx';
+import { SignDialog } from './SignDialog.jsx';
 import './pdf.css';
 
 const ACCEPT = ['application/pdf', '.pdf'];
 let nextSrc = 1;
 
 /* Read a PDF and organise its pages, all in the browser: merge, reorder, rotate,
-   delete, extract, split and compress. Needs pdfjs-dist, pdf-lib and fflate
+   delete, extract, split and compress; fill its form, mark it up and sign it. Needs pdfjs-dist, pdf-lib and fflate
    (optional peers) and an OverlayProvider above it. */
 export function PdfWorkbench({
   workerSrc, maxSize = 200e6, maxPages = 500, warnSize = 100e6, title, className = '',
@@ -45,6 +50,15 @@ export function PdfWorkbench({
   const anchor = useRef(null);
   const viewBox = useRef(null);
   const [viewWidth, setViewWidth] = useState(640);
+  // Story 2: markup, forms and signing (Read view only).
+  const [tool, setTool] = useState('select');
+  const [opts, setOpts] = useState({ hlColor: '#ffd60a', inkColor: '#0b2a6b', textColor: '#0b2a6b', textSize: 12, stamp: 'PAID' });
+  const [markSel, setMarkSel] = useState(null);
+  const [placing, setPlacing] = useState(null); // { src, w, h, kind } waiting for a click
+  const [signKind, setSignKind] = useState(null); // 'signature' | 'initials' while the dialog is open
+  const [noteEdit, setNoteEdit] = useState(null); // { key, id, text, isNew }
+  const [formValues, setFormValues] = useState({}); // src -> { fieldName: value }
+  const [lockForms, setLockForms] = useState(false);
 
   // Close every pdf.js document when the workbench goes away.
   useEffect(() => () => { for (const d of docs.current.values()) d.destroy(); }, []);
@@ -86,7 +100,7 @@ export function PdfWorkbench({
         const id = `s${nextSrc++}`;
         newBytes.set(id, data);
         newDocs.set(id, doc);
-        newFiles.push({ id, name: file.name, size: file.size });
+        newFiles.push({ id, name: file.name, size: file.size, fields: await formFieldCount(data) });
         added.push(...pagesFor(id, doc.numPages));
       }
     } catch (err) {
@@ -116,6 +130,7 @@ export function PdfWorkbench({
     setFiles(newFiles);
     setPages(added);
     setHistory([]);
+    setFormValues({}); setLockForms(false); setMarkSel(null); setPlacing(null); setTool('select');
     setSelected(added[0] ? [added[0].key] : []);
     setCurrent(0);
   });
@@ -184,26 +199,50 @@ export function PdfWorkbench({
     anchor.current = to;
   };
 
+  /** Form values and Lock form go into every file this workbench writes. */
+  const output = () => ({ forms: new Map(Object.entries(formValues)), lockForms });
   const save = (bytesOut, fileName) => saveFile(fileName, bytesOut);
-  const download = () => run(async () => save(await buildPdf(bytes.current, pages), name));
+  const download = () => run(async () => save(await buildPdf(bytes.current, pages, output()), name));
   const extract = () => run(async () => {
     const picked = selectedInOrder(pages, selected);
-    save(await buildPdf(bytes.current, picked), `${baseName(name)} pages.pdf`);
+    save(await buildPdf(bytes.current, picked, output()), `${baseName(name)} pages.pdf`);
     toast(`Saved ${picked.length} page${picked.length === 1 ? '' : 's'} as a new PDF`);
   });
   const split = async (groups) => {
-    const parts = await splitPdf(bytes.current, pages, groups, name);
+    const parts = await splitPdf(bytes.current, pages, groups, name, output());
     saveFile(`${baseName(name)} split.zip`, zipFiles(parts), 'application/zip');
     toast(`Split into ${parts.length} file${parts.length === 1 ? '' : 's'}`);
   };
   const buildCompressed = async (mode) => {
-    if (mode === 'light') return buildPdf(bytes.current, pages);
+    if (mode === 'light') return buildPdf(bytes.current, pages, output());
     const replace = new Map();
     for (const p of pages) {
+      // A scanned page with marks keeps its quality: the redraw would lose the marks' placement.
+      if (p.marks?.length) continue;
       const doc = docs.current.get(p.src);
       if (await scanned(p)) replace.set(p.key, await pageAsJpeg(doc, p.index, p.rotate));
     }
-    return buildPdf(bytes.current, pages, { replace });
+    return buildPdf(bytes.current, pages, { ...output(), replace });
+  };
+
+  // Marks on the page being read. add/remove are undo steps; a drag calls begin() once, then patch().
+  const curKey = pages[current]?.key;
+  const edit = {
+    add: (mark) => change(addMark(pages, curKey, mark)),
+    begin: () => setHistory((h) => pushHistory(h, pages)),
+    patch: (id, p) => setPages((ps) => updateMark(ps, curKey, id, p)),
+    remove: (id) => change(removeMark(pages, curKey, id)),
+    discard: (id) => setPages((ps) => removeMark(ps, curKey, id)),
+  };
+  useEffect(() => { setMarkSel(null); }, [curKey]);
+  const setFormValue = (src) => (field, value) => setFormValues((fv) => ({ ...fv, [src]: { ...fv[src], [field]: value } }));
+  const saveNote = () => {
+    const n = noteEdit;
+    setNoteEdit(null);
+    if (!n) return;
+    if (!n.text.trim()) { if (n.isNew) setPages((ps) => removeMark(ps, n.key, n.id)); return; }
+    if (!n.isNew) setHistory((h) => pushHistory(h, pages));
+    setPages((ps) => updateMark(ps, n.key, n.id, { text: n.text }));
   };
 
   const pick = (e, i) => {
@@ -289,6 +328,8 @@ export function PdfWorkbench({
   const sel = new Set(selected);
   const none = !selected.length;
   const cur = pages[current] || pages[0];
+  const formFields = files.reduce((n, f) => n + (f.fields || 0), 0);
+  const marksTotal = markCount(pages);
 
   return (
     <div ref={root} className={cx('mk-pdf', className)} data-docs={docsVersion} onKeyDown={onKeyDown}>
@@ -299,6 +340,8 @@ export function PdfWorkbench({
           {title && <h2>{title}</h2>}
           <span className="mk-pdf-file" title={files.map((f) => f.name).join(', ')}>
             {name}{files.length > 1 ? ` + ${files.length - 1} more` : ''} · {pages.length} page{pages.length === 1 ? '' : 's'}
+            {formFields > 0 && ` · ${formFields} form field${formFields === 1 ? '' : 's'}`}
+            {marksTotal > 0 && ` · ${marksTotal} mark${marksTotal === 1 ? '' : 's'}`}
           </span>
         </div>
         <Segmented label="View" value={view} onChange={setView}
@@ -322,6 +365,12 @@ export function PdfWorkbench({
         <span className="mk-pdf-count" aria-live="polite">{selected.length > 1 ? `${selected.length} selected` : `Page ${current + 1} of ${pages.length}`}</span>
       </div>
       {error && <Banner>{error}</Banner>}
+      {view === 'read' && (
+        <MarkTools tool={tool} setTool={(t) => { setTool(t); setMarkSel(null); setPlacing(null); }} opts={opts} setOpts={setOpts}
+          onSign={(k) => setSignKind(k)} selected={markSel} onDeleteMark={() => { edit.remove(markSel); setMarkSel(null); }}
+          placing={placing} onCancelPlace={() => setPlacing(null)}
+          hasForm={formFields > 0} lockForms={lockForms} setLockForms={setLockForms} />
+      )}
       <div className={cx('mk-pdf-work', view === 'pages' && 'mk-pdf-work-grid')}>
         <div className={view === 'read' ? 'mk-pdf-rail' : 'mk-pdf-grid'} role="listbox" aria-label="Pages" aria-multiselectable="true">
           {thumbs.map(({ p, i }) => (
@@ -347,12 +396,29 @@ export function PdfWorkbench({
         </div>
         {view === 'read' && (
           <div className="mk-pdf-view" ref={viewBox}>
-            <PageCanvas key={cur.key} doc={doc(cur)} index={cur.index} rotate={cur.rotate} width={viewWidth}
-              className="mk-pdf-big" label={`Page ${current + 1} of ${pages.length}`} />
+            <div className="mk-pdf-pagewrap" style={{ width: viewWidth }}>
+              <PageCanvas key={cur.key} doc={doc(cur)} index={cur.index} rotate={cur.rotate} width={viewWidth}
+                className="mk-pdf-big" label={`Page ${current + 1} of ${pages.length}`} forms />
+              <EditLayer key={`${cur.key}-layer`} doc={doc(cur)} page={cur} width={viewWidth} tool={tool} opts={opts}
+                placing={placing} onPlaced={() => { setPlacing(null); setTool('select'); }}
+                selected={markSel} onSelect={setMarkSel} edit={edit}
+                values={formValues[cur.src]} setValue={setFormValue(cur.src)}
+                onNote={(m, isNew) => setNoteEdit({ key: cur.key, id: m.id, text: m.text || '', isNew })} />
+            </div>
           </div>
         )}
       </div>
       <p className="mk-pdf-hint">Files stay in this browser. Pick several pages with ⌘/Ctrl-click, Shift-click, Shift+arrows, Space or ⌘A; move with drag or Alt+←/→; Delete; ⌘Z to undo.</p>
+      <SignDialog open={!!signKind} kind={signKind || 'signature'} onClose={() => setSignKind(null)}
+        onPick={(sig) => { setSignKind(null); setPlacing(sig); setMarkSel(null); }} />
+      <Modal open={!!noteEdit} onClose={saveNote} title="Note"
+        footer={<>
+          {noteEdit && !noteEdit.isNew && <Button variant="soft-danger" onClick={() => { const n = noteEdit; setNoteEdit(null); change(removeMark(pages, n.key, n.id)); setMarkSel(null); }}>Delete note</Button>}
+          <Button onClick={saveNote}>Done</Button>
+        </>}>
+        <Textarea aria-label="Note text" autoFocus rows={4} value={noteEdit?.text || ''}
+          onChange={(e) => setNoteEdit((n) => ({ ...n, text: e.target.value }))} placeholder="Shows as a comment in other PDF apps" />
+      </Modal>
       <SplitDialog open={dialog === 'split'} count={pages.length} onClose={() => setDialog(null)} onSplit={split} />
       <CompressDialog open={dialog === 'compress'} nowSize={{ bytes: totalSize, count: files.length }} scanCount={scanCount} onClose={() => setDialog(null)}
         onBuild={buildCompressed} onSave={(b) => save(b, `${baseName(name)} compressed.pdf`)} />
