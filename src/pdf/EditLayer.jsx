@@ -1,14 +1,22 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../cx.js';
+import { Button } from '../Button.jsx';
+import { useToast } from '../Overlay.jsx';
 import { pageFields, pageViewport } from './render.js';
 import {
   boxFrom, editMark, inkBox, newMarkId, shiftMark, shortDate, stampDate, unsupportedChars, uprightSize,
 } from './marks.js';
 import { EditedLine, TextLines, lineBox } from './TextLines.jsx';
+import {
+  MARKUP_STYLES, boxContents, charAt, charsOf, collapsed, hitText, markupMark, ordered, selRects, selText, textOffsets, wordAt,
+} from './select.js';
+import { imageAt } from './pageObjects.js';
 
 const RESIZABLE = new Set(['hl', 'image', 'stamp']);
 const KEEP_RATIO = new Set(['image', 'stamp']);
-const NAMES = { hl: 'Highlight', ink: 'Drawing', text: 'Text', stamp: 'Stamp', note: 'Note', image: 'Signature', edit: 'Edited line' };
+const NAMES = { hl: 'Highlight', ink: 'Drawing', text: 'Text', stamp: 'Stamp', note: 'Note', image: 'Signature', edit: 'Edited line', markup: 'Markup' };
+const markName = (m) => (m.type === 'markup' ? MARKUP_STYLES[m.style]?.label || 'Markup' : NAMES[m.type]);
+const POPUP_GAP = 8;
 
 /** Width and height in points of typed text at `size` (Helvetica metrics, as the PDF writer uses). */
 function measureText(text, size) {
@@ -29,8 +37,9 @@ function measureText(text, size) {
    pixels with pdf.js, so they stay put through zoom and rotation. */
 export function EditLayer({
   doc, page, width, tool, opts, placing, onPlaced, selected, onSelect, edit, values, setValue, onNote,
-  getLines, sampleFor, onLines, linesVersion,
+  getLines, sampleFor, onLines, linesVersion, getImages, onTool,
 }) {
+  const toast = useToast();
   const layer = useRef(null);
   const uid = useId();
   const [vp, setVp] = useState(null);
@@ -44,13 +53,40 @@ export function EditLayer({
   const [lineOpen, setLineOpenState] = useState(null);
   const lineRef = useRef(null);
   const setLineOpen = (v) => { lineRef.current = v; setLineOpenState(v); };
+  // Select tool (PH-225): what is picked on the page besides a mark, and the page's images.
+  // pick: { kind: 'text', a, b } (carets, see select.js) | { kind: 'image', image } | { kind: 'box', box, text, markIds, imageIds }
+  const [pick, setPick] = useState(null);
+  const [images, setImages] = useState([]);
+  const clicks = useRef(null); // the last press, to count double and triple clicks
+  const pendingLine = useRef(null); // { id, range } to open once Edit text has the page's lines
 
   useEffect(() => {
     let gone = false;
-    if (tool !== 'edittext' || !doc || !getLines) return undefined;
-    getLines(page).then((t) => { if (!gone) { setText(t); onLines?.(t.lines.length); } }).catch(() => { if (!gone) { setText({ lines: [], view: [0, 0, 612, 792] }); onLines?.(0); } });
+    if ((tool !== 'edittext' && tool !== 'select') || !doc || !getLines) return undefined;
+    Promise.resolve().then(() => getLines(page)).then((t) => {
+      if (gone) return;
+      setText(t);
+      onLines?.(t.lines.length);
+      const pend = pendingLine.current;
+      if (tool === 'edittext' && pend) {
+        pendingLine.current = null;
+        const line = t.lines.find((l) => l.id === pend.id);
+        if (line) openLine(line, pend.range);
+      }
+    }).catch(() => { if (!gone) { setText({ lines: [], view: [0, 0, 612, 792] }); onLines?.(0); } });
     return () => { gone = true; };
   }, [tool, doc, page.src, page.index, linesVersion]);
+
+  useEffect(() => {
+    let gone = false;
+    if (tool !== 'select' || !doc || !getImages) return undefined;
+    Promise.resolve().then(() => getImages(page)).then((l) => { if (!gone) setImages(l || []); }).catch(() => { if (!gone) setImages([]); });
+    return () => { gone = true; };
+  }, [tool, doc, page.src, page.index]);
+
+  useEffect(() => { if (tool !== 'select') setPick(null); }, [tool]);
+  // A new read of the page (OCR) changes its lines: carets into the old ones no longer apply.
+  useEffect(() => { setPick((k) => (k?.kind === 'text' ? null : k)); }, [linesVersion]);
 
   // Leaving the page or the tool keeps what was typed: the open line is saved, not dropped.
   useEffect(() => () => { saveLine(); }, [page.key, tool]);
@@ -131,7 +167,7 @@ export function EditLayer({
       onPlaced();
       return;
     }
-    if (tool === 'select') { onSelect(null); return; }
+    if (tool === 'select') { selectDown(e, p); return; }
     e.preventDefault();
     if (tool === 'hl') {
       setDraft({ type: 'hl', a: p, b: p });
@@ -171,6 +207,71 @@ export function EditLayer({
     }
   };
 
+  /* Select tool: a press on the page's words selects text (drag by letter, double-click a word,
+     triple-click a line, Shift-click extends); elsewhere a click picks the image under it and a
+     drag draws a box. On a phone a tap picks a word or an image; dragging scrolls. */
+  function selectDown(e, p) {
+    onSelect(null);
+    const lines = text?.lines || [];
+    const q = vp.toPdf(p);
+    const touch = e.pointerType === 'touch';
+    const last = clicks.current;
+    const n = last && e.timeStamp - last.t < 450 && Math.hypot(p[0] - last.p[0], p[1] - last.p[1]) < 6 ? last.n + 1 : 1;
+    clicks.current = { t: e.timeStamp, p, n };
+    const hit = hitText(lines, q, true);
+    if (hit) {
+      const line = lines[hit.line];
+      if (n >= 3) { setPick({ kind: 'text', a: { line: hit.line, i: 0 }, b: { line: hit.line, i: charsOf(line).length } }); return; }
+      if (n === 2 || touch) {
+        const [s, en] = wordAt(line, charAt(line, q[0]));
+        setPick({ kind: 'text', a: { line: hit.line, i: s }, b: { line: hit.line, i: en } });
+        return;
+      }
+      e.preventDefault();
+      const anchor = e.shiftKey && pick?.kind === 'text' ? pick.a : hit;
+      let focus = hit;
+      setPick({ kind: 'text', a: anchor, b: focus });
+      track(e, (pp) => {
+        if (Math.hypot(pp[0] - p[0], pp[1] - p[1]) >= 4) clicks.current = null; // a drag is not half of a double-click
+        const h = hitText(lines, vp.toPdf(pp), false);
+        if (h) { focus = h; setPick({ kind: 'text', a: anchor, b: h }); }
+      }, () => { if (collapsed(anchor, focus)) setPick(null); });
+      return;
+    }
+    const img = imageAt(images, q);
+    if (touch) { setPick(img ? { kind: 'image', image: img } : null); return; }
+    e.preventDefault();
+    let moved = false;
+    track(e, (pp) => {
+      if (!moved && Math.hypot(pp[0] - p[0], pp[1] - p[1]) < 4) return;
+      moved = true;
+      clicks.current = null;
+      setDraft({ type: 'box', a: p, b: pp });
+    }, (pp, ev) => {
+      setDraft(null);
+      if (ev?.type === 'pointercancel') return;
+      if (!moved) { setPick(img ? { kind: 'image', image: img } : null); return; }
+      const box = boxOf({ left: Math.min(p[0], pp[0]), top: Math.min(p[1], pp[1]), width: Math.abs(pp[0] - p[0]), height: Math.abs(pp[1] - p[1]) });
+      const got = boxContents(box, { lines, images, marks });
+      setPick(got.text || got.markIds.length || got.imageIds.length ? { kind: 'box', box, ...got } : null);
+    });
+  }
+
+  /** Show the I-beam over the page's words while the Select tool is on. */
+  const onHover = (e) => {
+    const el = layer.current;
+    if (!el || tool !== 'select' || placing || e.buttons || e.pointerType === 'touch') return;
+    const over = !e.target.closest?.('[data-mk-mark],[data-mk-field],[data-mk-chip]') && text?.lines?.length && hitText(text.lines, vp.toPdf(pt(e)), true);
+    el.style.cursor = over ? 'text' : '';
+  };
+
+  /** Open a line in the Edit text editor, optionally with some of its letters selected. */
+  function openLine(line, range) {
+    const mark = (page.marks || []).find((m) => m.type === 'edit' && m.lineId === line.id);
+    saveLine();
+    setLineOpen({ line, mark, text: mark ? mark.text : line.text, family: mark?.family ?? line.family, bold: mark?.bold ?? line.bold, italic: mark?.italic ?? line.italic, range: mark ? null : range });
+  }
+
   /** Reopen an edited line in the editor (Edit text tool). */
   const openEdit = (m) => {
     const line = text?.lines.find((l) => l.id === m.lineId)
@@ -183,6 +284,7 @@ export function EditLayer({
     if (m.type === 'edit' && tool === 'edittext' && !placing) { e.stopPropagation(); openEdit(m); return; }
     if (tool !== 'select' || placing) return;
     e.stopPropagation();
+    setPick(null);
     onSelect(m.id);
     if (m.type === 'edit') return; // an edited line stays where the old words are
     if (editing?.id === m.id) return;
@@ -218,7 +320,19 @@ export function EditLayer({
 
   const onKeyDown = (e) => {
     if (e.target.tagName === 'TEXTAREA' || e.target.closest?.('[data-mk-field]')) return;
-    if (e.key === 'Escape') { if (placing) onPlaced(); onSelect(null); e.stopPropagation(); return; }
+    const mod = e.metaKey || e.ctrlKey;
+    const inPopup = !!e.target.closest?.('[data-mk-popup]');
+    if (e.key === 'Escape') {
+      if (placing) onPlaced();
+      onSelect(null); setPick(null); e.stopPropagation();
+      if (inPopup) layer.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 'c' && picked.text) { e.preventDefault(); copy(picked.text); return; }
+    if (inPopup) return; // the popup's buttons take Enter and Space themselves
+    if ((e.key === 'Delete' || e.key === 'Backspace') && pick?.kind === 'box' && pick.markIds.length) {
+      e.preventDefault(); e.stopPropagation(); deleteBoxMarks(); return;
+    }
     const m = marks.find((x) => x.id === selected);
     if (!m) return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); edit.remove(m.id); onSelect(null); return; }
@@ -262,17 +376,116 @@ export function EditLayer({
     edit.add(editMark(line, o.text, { ...colors, view: text?.view, family: o.family, bold: o.bold, italic: o.italic }));
   }
 
-  const fieldValue = (f) => (values?.[f.name] !== undefined ? values[f.name] : f.initial);
+  // What the Select tool has picked, for the popup and the keys.
+  const lines = text?.lines || [];
+  const textPick = pick?.kind === 'text' && !collapsed(pick.a, pick.b) && lines.length ? pick : null;
+  const picked = { text: textPick ? selText(lines, textPick.a, textPick.b) : pick?.kind === 'box' ? pick.text : '' };
+
+  async function copy(str) {
+    try {
+      await navigator.clipboard.writeText(str);
+      toast('Copied');
+    } catch {
+      toast.error('This browser would not copy. Try again, or use Export → Text.');
+    }
+  }
+  function addMarkup(style) {
+    const m = markupMark(lines, textPick.a, textPick.b, style, style === 'hl' ? opts.hlColor : undefined);
+    if (!m) return;
+    edit.add(m);
+    setPick(null);
+    layer.current?.focus({ preventScroll: true });
+  }
+  function editWords() {
+    const [a, b] = ordered(textPick.a, textPick.b);
+    const line = lines[a.line];
+    const end = b.line === a.line ? b.i : charsOf(line).length;
+    pendingLine.current = { id: line.id, range: textOffsets(line, a.i, end) };
+    setPick(null);
+    onTool?.('edittext');
+  }
+  function deleteBoxMarks() {
+    edit.removeMany(pick.markIds);
+    setPick(pick.text || pick.imageIds.length ? { ...pick, markIds: [] } : null);
+    layer.current?.focus({ preventScroll: true });
+  }
+
+  /* The popup over what is picked: text gets Copy, Highlight, Underline, Strike and Edit; a box
+     gets Copy (its words) and Delete (my marks inside); a mark gets Delete. Deleting or redacting
+     the PDF's own text and images comes with PH-226, so those choices are not offered yet. */
   const sel = marks.find((m) => m.id === selected);
   const selRect = sel && rectOf(sel.type === 'ink' ? inkBox(sel.points, sel.width) : sel.box);
+  let popup = null;
+  if (tool === 'select' && !placing && !editing) {
+    let area = null;
+    let label = '';
+    let acts = [];
+    if (textPick) {
+      const rs = selRects(lines, textPick.a, textPick.b).map(rectOf);
+      area = { left: Math.min(...rs.map((v) => v.left)), top: Math.min(...rs.map((v) => v.top)), bottom: Math.max(...rs.map((v) => v.top + v.height)) };
+      label = 'Selected text';
+      acts = [
+        { k: 'copy', label: 'Copy', title: 'Copy (⌘C)', run: () => copy(picked.text) },
+        { k: 'hl', label: 'Highlight', run: () => addMarkup('hl') },
+        { k: 'ul', label: 'Underline', run: () => addMarkup('ul') },
+        { k: 'st', label: 'Strike', run: () => addMarkup('st') },
+        { k: 'edit', label: 'Edit', title: 'Change these words (Edit text)', run: editWords, gap: true },
+      ];
+    } else if (pick?.kind === 'box' && (pick.text || pick.markIds.length)) {
+      const v = rectOf(pick.box);
+      area = { left: v.left, top: v.top, bottom: v.top + v.height };
+      label = 'Selected area';
+      if (pick.text) acts.push({ k: 'copy', label: 'Copy', title: 'Copy the words in the box (⌘C)', run: () => copy(pick.text) });
+      if (pick.markIds.length) acts.push({ k: 'del', label: pick.markIds.length === 1 ? 'Delete mark' : `Delete ${pick.markIds.length} marks`, title: 'Delete (⌫)', danger: true, run: deleteBoxMarks });
+    } else if (sel && selRect) {
+      area = { left: selRect.left, top: selRect.top, bottom: selRect.top + selRect.height };
+      label = markName(sel);
+      acts = [{ k: 'del', label: 'Delete', title: 'Delete (⌫)', danger: true, run: () => { edit.remove(sel.id); onSelect(null); layer.current?.focus({ preventScroll: true }); } }];
+    }
+    if (area && acts.length) {
+      // Above the selection when it fits there (its real height is measured once drawn), else below it.
+      const place = (h) => (area.top - h - POPUP_GAP >= 0 ? area.top - h - POPUP_GAP : area.bottom + POPUP_GAP);
+      const moveFocus = (e) => {
+        const btns = [...e.currentTarget.querySelectorAll('button')];
+        const at = btns.indexOf(document.activeElement);
+        const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (!d) return;
+        e.preventDefault(); e.stopPropagation(); // arrows here move between the buttons, not the pages
+        btns[(at + d + btns.length) % btns.length]?.focus();
+      };
+      popup = (
+        <div className="mk-pdf-popup" role="toolbar" aria-label={label} data-mk-popup data-mk-chip onKeyDown={moveFocus}
+          style={{ left: Math.max(4, area.left), top: place(40) }}
+          ref={(el) => {
+            // Keep it on the page (pulled left at the right edge), and clear of the words: on a phone it wraps taller.
+            if (!el) return;
+            el.style.left = `${Math.max(4, Math.min(area.left, vp.width - el.offsetWidth - 4))}px`;
+            el.style.top = `${place(el.offsetHeight || 40)}px`;
+          }}>
+          {acts.map((a) => [
+            a.gap && <span key={`${a.k}-gap`} className="mk-pdf-popup-gap" aria-hidden />,
+            <Button key={a.k} size="sm" variant={a.danger ? 'soft-danger' : 'ghost'} title={a.title} onClick={a.run}
+              className={a.k === 'hl' || a.k === 'ul' || a.k === 'st' ? `mk-pdf-popup-${a.k}` : undefined}>{a.label}</Button>,
+          ])}
+        </div>
+      );
+    }
+  }
+
+  const fieldValue = (f) => (values?.[f.name] !== undefined ? values[f.name] : f.initial);
 
   return (
     // The layer is the drawing surface; marks inside are reachable by keyboard.
     // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
     <div ref={layer} tabIndex={0} role="application" aria-label="Page markup" aria-roledescription="markup layer"
       className={cx('mk-pdf-layer', tool === 'edittext' ? 'mk-pdf-layer-edit' : tool !== 'select' && 'mk-pdf-layer-draw', placing && 'mk-pdf-layer-place')}
-      style={{ width: vp.width, height: vp.height }} onPointerDown={onDown} onKeyDown={onKeyDown}
-      onMouseDown={(e) => { if ((tool !== 'select' || placing) && !e.target.closest?.('textarea,input,select,[data-mk-chip]')) e.preventDefault(); }}>
+      style={{ width: vp.width, height: vp.height }} onPointerDown={onDown} onKeyDown={onKeyDown} onPointerMove={onHover}
+      onMouseDown={(e) => {
+        // No browser text selection or image drag: the tools (and the Select tool's own text selection) handle presses.
+        if (e.target.closest?.('textarea,input,select,[data-mk-chip]')) return;
+        if (tool !== 'select' || placing || !e.target.closest?.('[data-mk-mark],[data-mk-field]')) e.preventDefault();
+      }}>
+      {popup}
       {fields.filter((f) => !(f.readOnly && f.kind === 'text')).map((f) => {
         const r = rectOf(boxFrom([f.rect[0], f.rect[1]], [f.rect[2], f.rect[3]]));
         // On a turned page the field turns with it: size it upright, then rotate it into its box.
@@ -315,6 +528,24 @@ export function EditLayer({
         )}
       </svg>
 
+      {textPick && selRects(lines, textPick.a, textPick.b).map((q, k) => (
+        <div key={`ts${k}`} className="mk-pdf-textsel" style={rectOf(q)} />
+      ))}
+      {pick?.kind === 'image' && <div className="mk-pdf-objsel" style={rectOf(pick.image.box)} />}
+      {pick?.kind === 'box' && (
+        <>
+          <div className="mk-pdf-boxsel" style={rectOf(pick.box)} />
+          {pick.imageIds.map((id) => images.find((i) => i.id === id)).filter(Boolean).map((i) => <div key={i.id} className="mk-pdf-objsel" style={rectOf(i.box)} />)}
+          {pick.markIds.map((id) => marks.find((m) => m.id === id)).filter(Boolean).map((m) => <div key={m.id} className="mk-pdf-objsel" style={rectOf(m.box)} />)}
+        </>
+      )}
+      {draft?.type === 'box' && (
+        <div className="mk-pdf-boxdraft" style={{
+          left: Math.min(draft.a[0], draft.b[0]), top: Math.min(draft.a[1], draft.b[1]),
+          width: Math.abs(draft.b[0] - draft.a[0]), height: Math.abs(draft.b[1] - draft.a[1]),
+        }} />
+      )}
+
       {marks.filter((m) => m.type !== 'ink').map((m) => {
         const r = rectOf(m.box);
         const up = uprightSize(m.box, m.rot || 0);
@@ -326,13 +557,17 @@ export function EditLayer({
         return (
           <div key={m.id} data-mk-mark={m.id} role="button" tabIndex={tool === 'select' || (tool === 'edittext' && m.type === 'edit') ? 0 : -1}
             onKeyDown={(e) => { if (tool === 'edittext' && m.type === 'edit' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); openEdit(m); } }}
-            aria-label={`${NAMES[m.type]}${m.text ? `: ${m.text}` : m.label ? `: ${m.label}` : ''}`} aria-pressed={selected === m.id}
-            className={cx('mk-pdf-mark', `mk-pdf-mark-${m.type}`)}
+            aria-label={`${markName(m)}${m.text ? `: ${m.text}` : m.label ? `: ${m.label}` : ''}`} aria-pressed={selected === m.id}
+            className={cx('mk-pdf-mark', `mk-pdf-mark-${m.type}`, m.type === 'markup' && `mk-pdf-markup-${m.style}`)}
             style={{ left: r.left, top: r.top, width: r.width, height: r.height, ...(m.type === 'hl' ? { background: m.color } : null), ...(m.type === 'edit' && lineOpen?.line.id === m.lineId ? { visibility: 'hidden' } : null) }}
             onPointerDown={(e) => onMarkDown(e, m)}
-            onFocus={() => { if (tool === 'select') onSelect(m.id); }}
+            onFocus={() => { if (tool === 'select') { setPick(null); onSelect(m.id); } }}
             onDoubleClick={() => { if (m.type === 'text') { edit.begin(); setEditing({ id: m.id, isNew: false }); } if (m.type === 'note') onNote(m, false); }}>
-            {m.type !== 'hl' && (
+            {m.type === 'markup' && (m.rects || []).map((q, k) => {
+              const v = rectOf(q);
+              return <span key={k} className="mk-pdf-markup-bar" style={{ left: v.left - r.left, top: v.top - r.top, width: v.width, height: Math.max(v.height, 1), background: m.color }} />;
+            })}
+            {m.type !== 'hl' && m.type !== 'markup' && (
               <div className="mk-pdf-mark-in" style={inner}>
                 {m.type === 'text' && (isEditing
                   ? <textarea autoFocus aria-label="Text" className="mk-pdf-text-edit" value={m.text}

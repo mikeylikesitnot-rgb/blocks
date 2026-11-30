@@ -820,6 +820,18 @@
       "spec": null,
       "mockup": "https://claude.ai/artifact/84KQLdkXLrEAYZvEZf8gb2",
       "fromRequest": null
+    },
+    {
+      "id": "BLK-069",
+      "name": "PdfWorkbench: Select tool",
+      "area": "PDF",
+      "status": "live",
+      "since": "2026-11-30",
+      "description": "One Select tool picks the page's words (drag by letter across lines, double-click a word, triple-click a line, Shift-click extends; read scans too), images (outline on click) or my marks, and draws a box on empty space. A popup offers Copy (⌘C), Highlight, Underline, Strike (undoable marks drawn into downloads) and Edit (opens the words in Edit text); marks get Delete. Image placements come from pdf.js's operator list (src/pdf/pageObjects.js) for PH-226's real delete/redact. For Project Hub PH-225.",
+      "branch": "ph-225-pdf-select",
+      "spec": null,
+      "mockup": "https://claude.ai/artifact/84KQLdkXLrEAYZvEZf8gb2",
+      "fromRequest": null
     }
   ]
 }

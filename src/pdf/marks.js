@@ -8,7 +8,8 @@
      rot:  0|90|180|270     how the page was shown when the mark was made, so
                             text and signatures stay upright as the person saw them
    Types: hl {color} · ink {points [[x,y]…], color, width} · text {text, size, color}
-          stamp {label, date} · note {text} · image {src (PNG data URL), kind}. */
+          stamp {label, date} · note {text} · image {src (PNG data URL), kind}
+          markup {style hl|ul|st, color, text, rects} (Select tool, PH-225; see select.js). */
 
 let nextMark = 1;
 export const newMarkId = () => `m${nextMark++}`;
@@ -80,10 +81,13 @@ export function inkBox(points, width = 2) {
   return { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, w: Math.max(...xs) - Math.min(...xs) + width, h: Math.max(...ys) - Math.min(...ys) + width };
 }
 
-/** Move a mark by (dx, dy) PDF points; ink points move with it. */
+/** Move a mark by (dx, dy) PDF points; ink points and markup bars move with it. */
 export function shiftMark(mark, dx, dy) {
   const box = { ...mark.box, x: mark.box.x + dx, y: mark.box.y + dy };
-  return mark.points ? { ...mark, box, points: mark.points.map(([x, y]) => [x + dx, y + dy]) } : { ...mark, box };
+  const out = { ...mark, box };
+  if (mark.points) out.points = mark.points.map(([x, y]) => [x + dx, y + dy]);
+  if (mark.rects) out.rects = mark.rects.map((r) => ({ ...r, x: r.x + dx, y: r.y + dy }));
+  return out;
 }
 
 const onPage = (pages, key, fn) => pages.map((p) => (p.key === key ? { ...p, marks: fn(p.marks || []) } : p));
@@ -95,6 +99,8 @@ export const updateMark = (pages, key, id, patch) =>
   onPage(pages, key, (ms) => ms.map((m) => (m.id === id ? (typeof patch === 'function' ? patch(m) : { ...m, ...patch }) : m)));
 /** Remove one mark. */
 export const removeMark = (pages, key, id) => onPage(pages, key, (ms) => ms.filter((m) => m.id !== id));
+/** Remove several marks at once (a box selection). */
+export const removeMarks = (pages, key, ids) => { const gone = new Set(ids); return onPage(pages, key, (ms) => ms.filter((m) => !gone.has(m.id))); };
 
 /** How many marks the pages hold, for the header line. */
 export const markCount = (pages) => pages.reduce((n, p) => n + (p.marks?.length || 0), 0);

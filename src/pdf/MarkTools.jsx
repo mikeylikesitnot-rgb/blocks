@@ -3,7 +3,7 @@ import { Select } from '../Inputs.jsx';
 import { MARK_COLORS, STAMPS, TEXT_SIZES } from './marks.js';
 
 export const TOOLS = [
-  { value: 'select', label: 'Select', hint: 'Click a mark to pick it; drag to move. Delete removes it. Blue boxes are form fields: click and type.' },
+  { value: 'select', label: 'Select', hint: 'Drag across words to select them (double-click a word, triple-click a line, Shift-click to extend); click an image or a mark to pick it, drag a mark to move it; drag on empty space for a box. Esc clears. Blue boxes are form fields.' },
   { value: 'edittext', label: 'Edit text', hint: 'Click any line of the page to change it. Enter saves, Esc cancels.' },
   { value: 'hl', label: 'Highlight', hint: 'Drag across the text to highlight it.' },
   { value: 'ink', label: 'Draw', hint: 'Draw with a mouse, trackpad, finger or pen.' },

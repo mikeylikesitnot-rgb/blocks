@@ -335,6 +335,14 @@ v0.63.1: the Sign menu became two ribbon tools, Signature and Initials; the side
 (`role="toolbar"`, "Side panels"). On phones a `fill` workbench keeps the page at least half the screen tall (v0.63.2; 60% in v0.63.1), so the
 host should let it scroll there.
 
+**v0.64.0 Select tool (Project Hub PH-225).** The Select tool now selects the page's own words (drag by letter across
+lines, double-click a word, triple-click a line, Shift-click to extend; read scans too), outlines an image or a mark on
+click, and draws a box on empty space. A popup over the selection offers Copy (and ⌘C), Highlight, Underline, Strike
+and Edit (opens those words in Edit text); a picked mark or a box with marks in it offers Delete. Props are unchanged;
+marks gain a `markup` type (`{ style: 'hl'|'ul'|'st', color, text, rects }`) that is drawn into downloads. Apps that
+test the workbench: the Select hint text changed, and pressing on empty page space no longer only clears the pick (a
+drag draws a box). Deleting or redacting the PDF's own text and images comes in PH-226.
+
 ## Work on the kit
 
 ```bash

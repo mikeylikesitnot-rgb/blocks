@@ -9,11 +9,11 @@ import {
   baseName, insertPages, movePage, nextZoom, pagesFor, pushHistory, removePages, rotatePages, selectedInOrder, ZOOM_BASE,
 } from './model.js';
 import { buildPdf, formFieldCount, replacePages, splitPdf, zipFiles } from './ops.js';
-import { imageToPdfBytes, isScanned, openPdf, pageAsJpeg, pageAsPng, pageTextLines, samplePage, saveFile } from './render.js';
+import { imageToPdfBytes, isScanned, openPdf, pageAsJpeg, pageAsPng, pageImages, pageTextLines, samplePage, saveFile } from './render.js';
 import { readPage, stopOcr } from './ocr.js';
 import { toDocx, toText, toXlsx } from './export.js';
 import { OcrBanner } from './OcrBanner.jsx';
-import { addMark, editMark, markCount, removeMark, updateMark } from './marks.js';
+import { addMark, editMark, markCount, removeMark, removeMarks, updateMark } from './marks.js';
 import { lineBox } from './TextLines.jsx';
 import { FindReplace } from './FindReplace.jsx';
 import { PageCanvas } from './PageCanvas.jsx';
@@ -93,6 +93,7 @@ export function PdfWorkbench({
   const [exportKind, setExportKind] = useState(null);
   const [findOpen, setFindOpen] = useState(false);
   const lineCache = useRef(new Map()); // `${src}:${index}` -> Promise<{ lines, view }>
+  const imageCache = useRef(new Map()); // `${src}:${index}` -> Promise<image placements> (Select tool)
 
   // Close every pdf.js document when the workbench goes away.
   useEffect(() => () => { for (const d of docs.current.values()) d.destroy(); stopOcr(); }, []);
@@ -175,6 +176,7 @@ export function PdfWorkbench({
     bytes.current = newBytes;
     scanCache.current = new Map();
     lineCache.current = new Map();
+    imageCache.current = new Map();
     ocrRef.current = new Map();
     setOcrVersion((v) => v + 1);
     setDocsVersion((v) => v + 1);
@@ -332,6 +334,7 @@ export function PdfWorkbench({
     begin: () => setHistory((h) => pushHistory(h, latest.current)),
     patch: (id, p) => apply((ps) => updateMark(ps, curKey, id, p), false),
     remove: (id) => apply((ps) => removeMark(ps, curKey, id), true),
+    removeMany: (ids) => apply((ps) => removeMarks(ps, curKey, ids), true),
     discard: (id) => apply((ps) => removeMark(ps, curKey, id), false),
     // A new mark left empty: take it away together with the undo step that added it.
     cancelAdd: (id) => { setHistory((h) => h.slice(0, -1)); apply((ps) => removeMark(ps, curKey, id), false); },
@@ -348,6 +351,7 @@ export function PdfWorkbench({
     const read = ocrRef.current.get(`${p.src}:${p.index}`);
     return read ? Promise.resolve({ lines: read.lines, view: read.view }) : cached(lineCache, p, pageTextLines);
   }, [docsVersion, ocrVersion]);
+  const getImages = useCallback((p) => cached(imageCache, p, pageImages), [docsVersion]);
 
   /** Read scanned pages (OCR), one at a time; pages done keep their text if Cancel stops it. */
   const readPages = async (targets) => {
@@ -730,7 +734,8 @@ export function PdfWorkbench({
                 selected={markSel} onSelect={setMarkSel} edit={edit}
                 values={formValues[cur.src]} setValue={setFormValue(cur.src)}
                 onNote={(m, isNew) => setNoteEdit({ key: cur.key, id: m.id, text: m.text || '', isNew })}
-                getLines={getLines} sampleFor={sampleFor} onLines={setLineCount} linesVersion={ocrVersion} />
+                getLines={getLines} sampleFor={sampleFor} onLines={setLineCount} linesVersion={ocrVersion}
+                getImages={getImages} onTool={pickTool} />
             </div>
           </div>
         )}

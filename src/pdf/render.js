@@ -2,6 +2,8 @@
    it needs a canvas and the pdf.js worker, whose URL the app passes in
    (Vite: import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'). */
 import * as pdfjs from 'pdfjs-dist';
+import { spreadText } from './select.js';
+import { imagePlacements } from './pageObjects.js';
 
 let workerSet = '';
 
@@ -149,6 +151,26 @@ function fontStyle(font, generic) {
   };
 }
 
+/** Width of one letter at size 100 (canvas metrics), so a run's width is shared out fairly; null without a canvas. */
+function letterWidth() {
+  let ctx = null;
+  try { ctx = document.createElement('canvas').getContext('2d'); } catch { ctx = null; }
+  if (!ctx) return null;
+  ctx.font = '100px Helvetica, Arial, sans-serif';
+  const seen = new Map();
+  return (ch) => {
+    if (!seen.has(ch)) seen.set(ch, ctx.measureText(ch).width);
+    return seen.get(ch);
+  };
+}
+
+/** Where the page's images land (Select tool; PH-226 builds on it). See pageObjects.js. */
+export async function pageImages(doc, index) {
+  const page = await doc.getPage(index + 1);
+  const list = await page.getOperatorList();
+  return imagePlacements(list, pdfjs.OPS);
+}
+
 /**
  * The page's text as editable lines: runs of upright text on one baseline, split
  * where a wide gap separates columns ("Buyer      Jordan Reyes" gives two).
@@ -158,6 +180,7 @@ export async function pageTextLines(doc, index) {
   const page = await doc.getPage(index + 1);
   await page.getOperatorList(); // loads the fonts, so their names and styles are known
   const content = await page.getTextContent();
+  const measure = letterWidth();
   const items = [];
   for (const it of content.items) {
     if (typeof it.str !== 'string' || !it.transform) continue;
@@ -181,24 +204,31 @@ export async function pageTextLines(doc, index) {
     const sameLine = last && Math.abs(it.y - last.y) < Math.min(it.size, last.size) * 0.35
       && it.size / last.size > 0.8 && it.size / last.size < 1.25;
     const gap = last ? it.x - (last.x + last.w) : 0;
+    const chars = spreadText(it.str, it.x, it.w, measure);
     if (sameLine && gap > -last.size * 0.5 && gap < last.size * 1.5) {
       const space = gap > last.size * 0.2 && !/\s$/.test(last.text) && !/^\s/.test(it.str) ? ' ' : '';
+      if (space) last.chars.push({ ch: ' ', x0: last.x + last.w, x1: Math.max(it.x, last.x + last.w) });
+      last.chars.push(...chars);
       last.text += space + it.str;
       last.w = Math.max(last.w, it.x + it.w - last.x);
     } else {
-      runs.push({ x: it.x, y: it.y, w: it.w, size: it.size, text: it.str, fontName: it.fontName });
+      runs.push({ x: it.x, y: it.y, w: it.w, size: it.size, text: it.str, fontName: it.fontName, chars });
     }
   }
   const lines = [];
   runs.forEach((r, i) => {
-    const text = r.text.trim();
+    // Trim the ends the way text.trim() would, keeping each letter's place (Select tool).
+    const chars = r.chars;
+    while (chars.length && /\s/.test(chars[0].ch)) chars.shift();
+    while (chars.length && /\s/.test(chars[chars.length - 1].ch)) chars.pop();
+    const text = chars.map((c) => c.ch).join('');
     if (!text) return;
     const st = content.styles?.[r.fontName] || {};
     let font = null;
     try { if (page.commonObjs.has(r.fontName)) font = page.commonObjs.get(r.fontName); } catch { font = null; }
     lines.push({
       id: `l${i}-${Math.round(r.x)}-${Math.round(r.y)}`,
-      x: r.x, y: r.y, w: r.w, size: r.size, text,
+      x: r.x, y: r.y, w: r.w, size: r.size, text, chars,
       ...fontStyle(font, st.fontFamily),
       ascent: Number.isFinite(st.ascent) && st.ascent > 0 ? st.ascent : 0.8,
       descent: Number.isFinite(st.descent) && st.descent < 0 ? st.descent : -0.22,

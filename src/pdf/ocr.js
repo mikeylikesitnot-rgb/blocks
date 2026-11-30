@@ -2,6 +2,7 @@
    The app hosts the engine files and passes their URLs:
      { workerPath: '/ocr/worker.min.js', corePath: '/ocr/core', langPath: '/ocr/lang' }
    langPath holds eng.traineddata.gz (the LSTM "best_int" model). Nothing goes to a server. */
+import { spreadText } from './select.js';
 
 let engine = null; // Promise<tesseract worker>
 let engineKey = '';
@@ -98,9 +99,16 @@ export function ocrToText(blocks, toPdf, pxPerPt, { rotate = 0, view = [0, 0, 61
             const first = run[0];
             const last = run[run.length - 1];
             const conf = median(run.map((w) => w.conf));
+            // Each letter's place, from the word boxes (Select tool): words share their width, spaces fill the gaps.
+            const chars = [];
+            run.forEach((w, k) => {
+              if (k) chars.push({ ch: ' ', x0: run[k - 1].x1, x1: Math.max(run[k - 1].x1, w.x0) });
+              chars.push(...spreadText(w.text, w.x0, Math.max(0.5, w.x1 - w.x0)));
+            });
             lines.push({
               id: `ocr${n}`,
               text: run.map((w) => w.text).join(' '),
+              chars,
               x: first.x0,
               y: first.y0,
               w: Math.max(1, last.x1 - first.x0),

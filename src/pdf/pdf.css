@@ -192,3 +192,20 @@ textarea.mk-pdf-field { resize: none; padding-top: 2px; }
 .mk-pdf-line-low { outline: 1px dashed var(--mk-tint-warning-fg); background: var(--mk-tint-warning-bg); opacity: .85; }
 @media (prefers-reduced-motion: reduce) { .mk-pdf-ocr-bar i { transition: none; } }
 .mk-pdf-export-menu { min-width: 240px; white-space: nowrap; }
+
+/* PH-225: the Select tool. Text selection, picked images and boxes, the popup, and text markup marks. */
+.mk-pdf-textsel { position: absolute; pointer-events: none; background: color-mix(in srgb, var(--mk-focus) 28%, transparent); mix-blend-mode: multiply; border-radius: 1px; }
+.mk-pdf-objsel { position: absolute; pointer-events: none; outline: 2px solid var(--mk-focus); outline-offset: 2px; border-radius: 2px; }
+.mk-pdf-boxsel { position: absolute; pointer-events: none; border: 1.5px dashed var(--mk-focus); border-radius: 2px; }
+.mk-pdf-boxdraft { position: absolute; pointer-events: none; border: 1px solid var(--mk-focus); background: color-mix(in srgb, var(--mk-focus) 8%, transparent); }
+.mk-pdf-popup { position: absolute; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; max-width: calc(100% - 8px); box-sizing: border-box; padding: 3px; background: var(--mk-surface); color: var(--mk-text); border: 1px solid var(--mk-border); border-radius: var(--mk-radius); box-shadow: var(--mk-shadow-lg); }
+.mk-pdf-popup-gap { width: 1px; height: 18px; margin: 0 3px; background: var(--mk-border); }
+.mk-pdf-popup .mk-pdf-popup-hl { box-shadow: inset 0 -3px 0 #ffd60a; }
+.mk-pdf-popup .mk-pdf-popup-ul { text-decoration: underline; text-underline-offset: 3px; }
+.mk-pdf-popup .mk-pdf-popup-st { text-decoration: line-through; }
+.mk-pdf-mark-markup { cursor: move; }
+.mk-pdf-markup-bar { position: absolute; pointer-events: none; }
+.mk-pdf-markup-hl .mk-pdf-markup-bar { opacity: .42; mix-blend-mode: multiply; border-radius: 1px; }
+@media (max-width: 640px) {
+  .mk-pdf-popup .mk-btn { min-height: 44px; }
+}

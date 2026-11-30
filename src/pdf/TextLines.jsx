@@ -43,7 +43,8 @@ export function EditedLine({ m, scale }) {
 
 /*
  * Edit text: every line of the page outlined (click to change it), and the
- * inline editor for the open line. `open` is { line, text, family, bold, italic, mark };
+ * inline editor for the open line. `open` is { line, text, family, bold, italic, mark, range? }
+ * (range: [start, end] letters to select on opening, from the Select tool's Edit);
  * onStart opens a line (saving any open one first), setOpen updates the open one.
  * The outlines are invisible click targets over the page's own words, not styled actions.
  */
@@ -75,7 +76,7 @@ export function TextLines({ lines, view, marks, vp, rectOf, open, setOpen, onSta
     editor = (
       <>
         <input className="mk-pdf-line-input" style={style} value={open.text} autoFocus aria-label="Edit line"
-          onFocus={(e) => e.currentTarget.select()}
+          onFocus={(e) => { if (open.range) e.currentTarget.setSelectionRange(...open.range); else e.currentTarget.select(); }}
           onChange={(e) => setOpen({ ...open, text: e.target.value })}
           onKeyDown={(e) => {
             if (e.key === 'Enter') { e.preventDefault(); onSave(); }

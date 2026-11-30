@@ -215,6 +215,14 @@ export async function drawMark(ctx, page, mark) {
     case 'hl':
       page.drawRectangle({ x: box.x, y: box.y, width: box.w, height: box.h, color: color(mark.color), opacity: 0.4, blendMode: BlendMode.Multiply });
       return;
+    case 'markup':
+      // Highlight, underline or strike from the Select tool: filled boxes in the page's own space.
+      for (const r of mark.rects || []) {
+        page.drawRectangle(mark.style === 'hl'
+          ? { x: r.x, y: r.y, width: r.w, height: r.h, color: color(mark.color), opacity: 0.4, blendMode: BlendMode.Multiply }
+          : { x: r.x, y: r.y, width: r.w, height: r.h, color: color(mark.color) });
+      }
+      return;
     case 'ink': {
       if (!mark.points?.length) return;
       const path = mark.points.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${-y}`).join(' ');
