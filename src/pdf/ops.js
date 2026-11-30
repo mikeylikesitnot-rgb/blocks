@@ -131,13 +131,11 @@ async function assemble(docs, pages, replace, textLayers) {
     if (p.rotate) copy.setRotation(degrees((((base + p.rotate) % 360) + 360) % 360));
     const page = out.addPage(copy);
     const layer = textLayers?.get(`${p.src}:${p.index}`);
+    // Wrap the page's own drawing in save/restore first: some files (scanners especially) leave a
+    // scale or flip in effect at the end of the page, which would move the hidden text and marks.
+    if (layer?.length || p.marks?.length) page.translateContent(0, 0);
     if (layer?.length) await drawTextLayer(ctx, page, layer);
-    if (p.marks?.length) {
-      // Wrap the page's own drawing in save/restore first: some files leave a scale or flip
-      // in effect at the end of the page, which would move or mirror the marks.
-      page.translateContent(0, 0);
-      for (const mark of p.marks) await drawMark(ctx, page, mark);
-    }
+    for (const mark of p.marks || []) await drawMark(ctx, page, mark);
   }
   keepFormFields(out, docs);
   return out.save({ useObjectStreams: true });

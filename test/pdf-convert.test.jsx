@@ -94,16 +94,27 @@ describe('PdfWorkbench reading scans and exports', () => {
     expect(page.node.Contents()).toBeTruthy(); // the hidden text was written on the scan page
   });
 
-  it('Cancel stops reading; pages already read keep their text', async () => {
+  it('Cancel stops reading; a page read before keeps its text even when read again is cancelled', async () => {
     await open();
-    let release;
     fireEvent.click(await screen.findByRole('button', { name: 'Read all 2 scanned pages' }));
     await screen.findByText(/Page 1 was read/);
-    read.hang = new Promise((r) => { release = r; });
+    read.hang = new Promise(() => {}); // like tesseract after terminate(): never settles
     fireEvent.click(screen.getByRole('button', { name: 'Read again' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
-    release();
-    expect(await screen.findByText(/Page 1 is a scan/)).toBeTruthy();
+    expect(await screen.findByText(/Page 1 was read/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open…' }).disabled).toBe(false);
+  });
+
+  it('Cancel during Export → read first still finishes the export', async () => {
+    await open();
+    read.hang = new Promise(() => {});
+    fireEvent.click(screen.getByRole('button', { name: /^Export/, expanded: false }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Plain text (.txt)' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Export' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull()); // the dialog steps aside for the banner
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(new TextDecoder().decode(saved[0].bytes)).toContain('Odometer 68,214');
   });
 
   it('Excel export reads scans first and puts each page on a sheet', async () => {

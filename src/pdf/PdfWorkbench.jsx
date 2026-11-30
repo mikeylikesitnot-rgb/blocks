@@ -73,14 +73,16 @@ export function PdfWorkbench({
   const ocrRef = useRef(new Map()); // `${src}:${index}` -> { words, lines, view, rotate, conf }
   const [ocrVersion, setOcrVersion] = useState(0);
   const [reading, setReading] = useState(null); // { done, total } while reading
-  const cancelRead = useRef(false);
+  const readRun = useRef(0); // each read gets a number; Cancel or a newer read retires the old one
+  const cancelRead = useRef(null); // rejects the read in progress (tesseract leaves a terminated job pending)
+  const [announce, setAnnounce] = useState(''); // one live region for screen readers
   const [scanKeys, setScanKeys] = useState(null); // Set of `${src}:${index}` pages with no text
   const [exportKind, setExportKind] = useState(null);
   const [findOpen, setFindOpen] = useState(false);
   const lineCache = useRef(new Map()); // `${src}:${index}` -> Promise<{ lines, view }>
 
   // Close every pdf.js document when the workbench goes away.
-  useEffect(() => () => { for (const d of docs.current.values()) d.destroy(); }, []);
+  useEffect(() => () => { for (const d of docs.current.values()) d.destroy(); stopOcr(); }, []);
 
   // Width of the page view, so the page fills it (up to 900px).
   useEffect(() => {
@@ -336,14 +338,22 @@ export function PdfWorkbench({
       seen.add(k);
       todo.push(p);
     }
-    cancelRead.current = false;
+    const run = ++readRun.current;
+    const live = () => readRun.current === run;
     let done = 0;
     try {
       for (const p of todo) {
-        if (cancelRead.current) break;
-        setReading({ done, total: todo.length });
-        const result = await readPage(docs.current.get(p.src), p.index, ocr);
-        if (cancelRead.current) break;
+        if (!live()) break;
+        const total = todo.length;
+        setReading({ done, total, part: 0 });
+        setAnnounce(`Reading page ${done + 1} of ${total}`);
+        const cancelled = new Promise((_, reject) => { cancelRead.current = () => reject(new Error('cancelled')); });
+        const result = await Promise.race([
+          readPage(docs.current.get(p.src), p.index, ocr, (part) => { if (live()) setReading({ done, total, part }); }),
+          cancelled,
+        ]);
+        if (!live()) break;
+        // A page read again replaces its old text only now, after it succeeded.
         const k = `${p.src}:${p.index}`;
         ocrRef.current.set(k, result);
         lineCache.current.delete(k);
@@ -351,14 +361,27 @@ export function PdfWorkbench({
         done += 1;
       }
     } catch (err) {
-      if (!cancelRead.current) toast.error(`Reading stopped: ${err.message || 'the reader failed'}`);
+      if (live()) toast.error(`Reading stopped: ${err.message || 'the reader failed'}`);
     } finally {
-      setReading(null);
+      if (live()) { setReading(null); cancelRead.current = null; }
     }
-    if (done && !cancelRead.current) toast(`${done} page${done === 1 ? '' : 's'} read · Edit text and Find & replace work on ${done === 1 ? 'it' : 'them'} now`);
+    if (done && live()) {
+      const msg = `${done} page${done === 1 ? '' : 's'} read · Edit text and Find & replace work on ${done === 1 ? 'it' : 'them'} now`;
+      toast(msg);
+      setAnnounce(msg);
+    }
     return done;
   };
-  const cancelReading = () => { cancelRead.current = true; stopOcr(); setReading(null); toast('Stopped. Pages already read keep their text.'); };
+  const cancelReading = () => {
+    readRun.current += 1; // the running loop stops at its next check
+    cancelRead.current?.();
+    cancelRead.current = null;
+    // The engine finishes the page it is on and that result is dropped; stopping the worker mid-page
+    // makes tesseract.js throw, so it is only stopped when the workbench goes away.
+    setReading(null);
+    setAnnounce('Reading stopped. Pages already read keep their text.');
+    toast('Stopped. Pages already read keep their text.');
+  };
   const unreadScans = (list) => list.filter((p) => scanKeys?.has(`${p.src}:${p.index}`) && !ocrRef.current.has(`${p.src}:${p.index}`));
 
   /** Export: lines (with edits applied) to text, Word or Excel; or page images with every mark. */
@@ -379,7 +402,9 @@ export function PdfWorkbench({
     }
     const pagesLines = [];
     for (const p of targets) {
-      const { lines } = await getLines(p);
+      const read = ocrRef.current.get(`${p.src}:${p.index}`);
+      // A read page exports what was read (turned pages included); other pages their own text.
+      const { lines } = read ? { lines: read.textLines || read.lines } : await getLines(p);
       const edits = new Map((p.marks || []).filter((m) => m.type === 'edit').map((m) => [m.lineId, m.text]));
       pagesLines.push({ lines: lines.map((l) => (edits.has(l.id) ? { ...l, text: edits.get(l.id) } : l)).filter((l) => l.text) });
     }
@@ -536,8 +561,8 @@ export function PdfWorkbench({
         <Segmented label="View" value={view} onChange={setView}
           items={[{ value: 'read', label: 'Read' }, { value: 'pages', label: 'Pages' }]} />
         <div className="mk-pdf-acts">
-          <Button variant="secondary" onClick={() => openInput.current?.click()} disabled={opening}>Open…</Button>
-          <Button variant="secondary" onClick={() => addInput.current?.click()} disabled={opening}>Add PDF</Button>
+          <Button variant="secondary" onClick={() => openInput.current?.click()} disabled={opening || !!reading}>Open…</Button>
+          <Button variant="secondary" onClick={() => addInput.current?.click()} disabled={opening || !!reading}>Add PDF</Button>
           <MenuButton label="Export" variant="secondary" align="end" disabled={opening || !!reading} menuClassName="mk-pdf-export-menu"
             items={[
               { label: 'Word document (.docx)', onClick: () => setExportKind('docx') },
@@ -561,20 +586,22 @@ export function PdfWorkbench({
         <span className="mk-pdf-count" aria-live="polite">{selected.length > 1 ? `${selected.length} selected` : `Page ${current + 1} of ${pages.length}`}</span>
       </div>
       {error && <Banner>{error}</Banner>}
+      <div className="mk-sr-only" aria-live="polite">{announce}</div>
       {view === 'read' && ocr && cur && (
         <OcrBanner pageNumber={current + 1} reading={reading}
           scanned={scanKeys?.has(`${cur.src}:${cur.index}`)}
           result={ocrRef.current.get(`${cur.src}:${cur.index}`)}
           unreadScans={unreadScans(pages).length}
           onRead={() => readPages([cur])} onReadAll={() => readPages(unreadScans(pages))} onCancel={cancelReading}
-          onReadAgain={() => { ocrRef.current.delete(`${cur.src}:${cur.index}`); setOcrVersion((v) => v + 1); readPages([cur]); }} />
+          onReadAgain={() => readPages([cur])} />
       )}
       {view === 'read' && (
         <MarkTools tool={tool} setTool={(t) => { setTool(t); setMarkSel(null); setPlacing(null); }} opts={opts} setOpts={setOpts}
           onSign={(k) => setSignKind(k)} selected={markSel} onDeleteMark={() => { edit.remove(markSel); setMarkSel(null); }}
           placing={placing} onCancelPlace={() => setPlacing(null)}
           hasForm={formFields > 0} lockForms={lockForms} setLockForms={setLockForms}
-          lineCount={lineCount} onFind={() => setFindOpen(true)} canRead={!!ocr} />
+          lineCount={lineCount} onFind={() => setFindOpen(true)} canRead={!!ocr}
+          turnedRead={!!cur && !!ocrRef.current.get(`${cur.src}:${cur.index}`)?.rotate} />
       )}
       <div className={cx('mk-pdf-work', view === 'pages' && 'mk-pdf-work-grid')}>
         <div className={view === 'read' ? 'mk-pdf-rail' : 'mk-pdf-grid'} role="listbox" aria-label="Pages" aria-multiselectable="true">

@@ -5,6 +5,7 @@
 
 let engine = null; // Promise<tesseract worker>
 let engineKey = '';
+let onProgress = null; // the page being read reports here (0..1)
 
 /** The shared OCR worker, started on first use. */
 export function ocrEngine(cfg) {
@@ -18,14 +19,15 @@ export function ocrEngine(cfg) {
         corePath: cfg.corePath,
         langPath: cfg.langPath,
         workerBlobURL: false,
-        logger: () => {},
+        logger: (m) => { if (m?.status === 'recognizing text' && onProgress) onProgress(0.1 + 0.9 * (m.progress || 0)); },
       });
     })().catch((err) => { engine = null; throw err; });
   }
   return engine;
 }
 
-/** Stop the worker (Cancel); the next read starts a new one. */
+/** Stop the worker (Cancel); the next read starts a new one. Callers race their read against their own cancel,
+    because tesseract.js leaves a job that was running when its worker is terminated pending forever. */
 export async function stopOcr() {
   const running = engine;
   engine = null;
@@ -46,6 +48,7 @@ const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s[Math.
 export function ocrToText(blocks, toPdf, pxPerPt, { rotate = 0, view = [0, 0, 612, 792] } = {}) {
   const words = [];
   const lines = [];
+  const textLines = []; // reading order in the drawing (x right, y up), for export on any page
   const confs = [];
   let n = 0;
   for (const block of blocks || []) {
@@ -70,6 +73,19 @@ export function ocrToText(blocks, toPdf, pxPerPt, { rotate = 0, view = [0, 0, 61
         // One size per line for the hidden text, so short glyphs (digits, x-height words) don't split it.
         const lineSize = median(lineWords.map((w) => w.size));
         for (const w of lineWords) w.size = lineSize;
+        if (rotate !== 0) {
+          // A turned page: no editable lines, but keep the text in reading order for export and search counts.
+          const gapRuns = [[ws[0]]];
+          for (let i = 1; i < ws.length; i += 1) {
+            if (ws[i].bbox.x0 - ws[i - 1].bbox.x1 > lineSize * pxPerPt * 1.5) gapRuns.push([]);
+            gapRuns[gapRuns.length - 1].push(ws[i]);
+          }
+          for (const run of gapRuns) {
+            const conf = median(run.map((w) => w.confidence ?? 0));
+            textLines.push({ id: `ocrt${n}`, text: run.map((w) => String(w.text).trim()).join(' '), x: run[0].bbox.x0 / pxPerPt, y: -baseAt(run[0].bbox.x0, run[0]) / pxPerPt, size: lineSize, conf, low: conf < 75 });
+            n += 1;
+          }
+        }
         if (rotate === 0) {
           // Split at wide gaps, so "Price        $27,450.00" gives two lines (and two cells in Excel).
           const size = median(lineWords.map((w) => w.size));
@@ -103,17 +119,18 @@ export function ocrToText(blocks, toPdf, pxPerPt, { rotate = 0, view = [0, 0, 61
       }
     }
   }
-  return { words, lines, view, rotate, conf: confs.length ? confs.reduce((s, c) => s + c, 0) / confs.length : 0 };
+  return { words, lines, textLines: rotate === 0 ? lines : textLines, view, rotate, conf: confs.length ? confs.reduce((s, c) => s + c, 0) / confs.length : 0 };
 }
 
 /**
  * Read one page: draw it at 300 dpi (less for very large pages), run OCR, and
  * return { words, lines, view, rotate, conf } in the page's own PDF points.
  */
-export async function readPage(doc, index, cfg) {
+export async function readPage(doc, index, cfg, progress) {
   const page = await doc.getPage(index + 1);
   const base = page.getViewport({ scale: 1 });
-  const scale = Math.min(300 / 72, Math.sqrt(36e6 / (base.width * base.height)));
+  // 300 dpi, but under ~16 MP: iOS Safari draws nothing on a larger canvas.
+  const scale = Math.min(300 / 72, Math.sqrt(16e6 / (base.width * base.height)));
   const viewport = page.getViewport({ scale });
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(viewport.width);
@@ -122,8 +139,15 @@ export async function readPage(doc, index, cfg) {
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   await page.render({ canvas, viewport }).promise;
+  progress?.(0.1);
   const worker = await ocrEngine(cfg);
-  const { data } = await worker.recognize(canvas, {}, { blocks: true, text: false, hocr: false, tsv: false });
+  onProgress = progress || null;
+  let data;
+  try {
+    ({ data } = await worker.recognize(canvas, {}, { blocks: true, text: false, hocr: false, tsv: false }));
+  } finally {
+    onProgress = null;
+  }
   canvas.width = 0;
   page.cleanup?.();
   return ocrToText(data.blocks, (x, y) => viewport.convertToPdfPoint(x, y), scale, { rotate: page.rotate || 0, view: page.view });

@@ -87,10 +87,15 @@ describe('ocrToText', () => {
     expect(gap.lines.map((l) => l.text)).toEqual(['Price', '$27,450.00']);
   });
 
-  it('keeps words but no editable lines on a turned page', () => {
-    const r = ocrToText(block([{ confidence: 90, words: [word('Hi', 0, 10)] }]), (x, y) => [x, y], 1, { rotate: 90 });
-    expect(r.words).toHaveLength(1);
+  it('a turned page: words and text for export, but no editable lines', () => {
+    const r = ocrToText(block([
+      { confidence: 90, baseline: { x0: 0, y0: 100, x1: 400, y1: 100 }, words: [word('Owner', 50, 120)] },
+      { confidence: 60, baseline: { x0: 0, y0: 200, x1: 400, y1: 200 }, words: [word('Issued', 50, 110, 60)] },
+    ]), (x, y) => [x, y], 1, { rotate: 90 });
+    expect(r.words).toHaveLength(2);
     expect(r.lines).toHaveLength(0);
+    expect(rowsOf(r.textLines).map((row) => row.cells)).toEqual([['Owner'], ['Issued']]);
+    expect(r.textLines[1].low).toBe(true);
   });
 });
 
@@ -107,7 +112,10 @@ describe('exports', () => {
   });
 
   it('cell values: money, negatives, percent and dates become numbers; IDs stay text', () => {
-    expect(cellValue('$27,450.00')).toEqual({ type: 'number', value: 27450, percent: false, money: true });
+    expect(cellValue('$27,450.00')).toEqual({ type: 'number', value: 27450, percent: false, decimals: true, money: true });
+    expect(cellValue('05/06/85')).toEqual({ type: 'date', value: 31173 }); // 1985, not 2085
+    expect(cellValue('123456789012').type).toBe('text'); // account numbers stay text
+    expect(cellValue('12.5%')).toMatchObject({ value: 0.125, percent: true, decimals: true });
     expect(cellValue('(150)')).toMatchObject({ type: 'number', value: -150 });
     expect(cellValue('12%')).toMatchObject({ type: 'number', value: 0.12, percent: true });
     expect(cellValue('03/14/2023')).toEqual({ type: 'date', value: 44999 });
@@ -137,5 +145,21 @@ describe('exports', () => {
     expect(s1).toContain('<c r="B3" s="1"><v>44999</v></c>');
     const s2 = strFromU8(files['xl/worksheets/sheet2.xml']);
     expect(s2).toContain('<is><t xml:space="preserve">07030</t></is>');
+  });
+
+  it('the text layer is drawn inside a save/restore wrap of a scanner page', async () => {
+    const { PDFName } = await import('pdf-lib');
+    const { decodePDFRawStream, PDFRawStream, PDFArray } = await import('pdf-lib');
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([612, 792]);
+    page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.stream('612 0 0 792 0 0 cm')));
+    const out = await PDFDocument.load(await buildPdf(new Map([['a', await doc.save()]]), pagesFor('a', 1), {
+      textLayers: new Map([['a:0', [{ text: 'Hello', x0: 60, y0: 700, x1: 100, y1: 700, size: 12 }]]]),
+    }));
+    const c = out.getPage(0).node.Contents();
+    const ops = (c instanceof PDFArray ? c.asArray() : [c]).map((r) => { const st = out.context.lookup(r); return Buffer.from(st instanceof PDFRawStream ? decodePDFRawStream(st).decode() : st.getContents()).toString('latin1'); }).join('\n');
+    const cm = ops.indexOf('612 0 0 792 0 0 cm');
+    expect(ops.slice(0, cm).trim().startsWith('q')).toBe(true);
+    expect(ops.indexOf('Q', cm)).toBeLessThan(ops.indexOf('3 Tr'));
   });
 });

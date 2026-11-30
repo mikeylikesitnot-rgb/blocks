@@ -84,7 +84,8 @@ export function cellValue(raw) {
   const t = String(raw).trim();
   const d = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(t);
   if (d) {
-    const year = d[3].length === 2 ? 2000 + Number(d[3]) : Number(d[3]);
+    const yy = Number(d[3]);
+    const year = d[3].length === 2 ? (yy < 50 ? 2000 + yy : 1900 + yy) : yy; // "85" is 1985, "23" is 2023
     const ms = Date.UTC(year, Number(d[1]) - 1, Number(d[2]));
     const back = new Date(ms);
     if (back.getUTCMonth() === Number(d[1]) - 1 && back.getUTCDate() === Number(d[2])) {
@@ -92,11 +93,13 @@ export function cellValue(raw) {
     }
   }
   const num = /^(-)?\(?(-)?\$?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\)?(%)?$/.exec(t);
-  if (num && !/^0\d/.test(num[3]) && num[3].replace(/[,.]/g, '').length <= 15) {
+  // Plain runs of 12+ digits are account or invoice numbers: Excel would show them as 1.23457E+14.
+  const longId = /^\d{12,}$/.test(t);
+  if (num && !longId && !/^0\d/.test(num[3]) && num[3].replace(/[,.]/g, '').length <= 15) {
     let v = Number(num[3].replace(/,/g, ''));
     if (num[1] || num[2] || /^\(.*\)$/.test(t)) v = -v;
     if (num[4]) v /= 100;
-    return { type: 'number', value: v, percent: !!num[4], money: t.includes('$') };
+    return { type: 'number', value: v, percent: !!num[4], decimals: num[3].includes('.'), money: t.includes('$') };
   }
   return { type: 'text', value: t };
 }
@@ -105,7 +108,7 @@ function sheetXml(rows) {
   const body = rows.map((cells, r) => `<row r="${r + 1}">${cells.map((raw, c) => {
     const ref = `${colName(c)}${r + 1}`;
     const v = cellValue(raw);
-    if (v.type === 'number') return `<c r="${ref}"${v.percent ? ' s="2"' : v.money ? ' s="3"' : ''}><v>${v.value}</v></c>`;
+    if (v.type === 'number') return `<c r="${ref}"${v.percent ? (v.decimals ? ' s="4"' : ' s="2"') : v.money ? ' s="3"' : ''}><v>${v.value}</v></c>`;
     if (v.type === 'date') return `<c r="${ref}" s="1"><v>${v.value}</v></c>`;
     return v.value ? `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xml(v.value)}</t></is></c>` : '';
   }).join('')}</row>`).join('');
@@ -122,6 +125,6 @@ export function toXlsx(pages) {
   files['_rels/.rels'] = strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
   files['xl/workbook.xml'] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${xml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`);
   files['xl/_rels/workbook.xml.rels'] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
-  files['xl/styles.xml'] = strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0.00"/></numFmts><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="9" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+  files['xl/styles.xml'] = strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0.00"/></numFmts><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="9" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
   return zipSync(files);
 }

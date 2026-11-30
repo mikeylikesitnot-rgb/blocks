@@ -141,7 +141,6 @@ textarea.mk-pdf-field { resize: none; padding-top: 2px; }
 .mk-pdf-ocr-text span { color: var(--mk-muted); font-size: var(--mk-text-sm); }
 .mk-pdf-ocr-bar { flex: 1 1 200px; height: 6px; border-radius: 3px; background: var(--mk-surface-2); overflow: hidden; }
 .mk-pdf-ocr-bar i { display: block; height: 100%; background: var(--mk-primary); transition: width .25s; }
-.mk-pdf-ocr-badge { font-size: var(--mk-text-xs); font-weight: var(--mk-weight-label); padding: 2px 10px; border-radius: var(--mk-radius-full); background: var(--mk-tint-success-bg); color: var(--mk-tint-success-fg); }
 .mk-pdf-line-low { outline: 1px dashed var(--mk-tint-warning-fg); background: var(--mk-tint-warning-bg); opacity: .85; }
 @media (prefers-reduced-motion: reduce) { .mk-pdf-ocr-bar i { transition: none; } }
 .mk-pdf-export-menu { min-width: 240px; white-space: nowrap; }

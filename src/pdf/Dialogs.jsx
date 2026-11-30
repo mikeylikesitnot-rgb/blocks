@@ -122,17 +122,18 @@ const EXPORTS = {
 export function ExportDialog({ kind, onClose, selectedCount, scansIn, canRead, onExport }) {
   const [scope, setScope] = useState('all');
   const [readFirst, setReadFirst] = useState(true);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { if (kind) { setScope('all'); setReadFirst(true); setBusy(false); } }, [kind]);
+  useEffect(() => { if (kind) { setScope('all'); setReadFirst(true); } }, [kind]);
   const info = EXPORTS[kind] || EXPORTS.txt;
   const scans = scansIn(scope);
-  const go = async () => {
-    setBusy(true);
-    try { await onExport({ kind, scope, readFirst: canRead && readFirst && scans > 0 }); onClose(); } finally { setBusy(false); }
+  // Close first: reading scans shows its progress and Cancel in the banner, which the dialog would cover.
+  const go = () => {
+    const options = { kind, scope, readFirst: canRead && readFirst && scans > 0 };
+    onClose();
+    onExport(options);
   };
   return (
     <Modal open={!!kind} onClose={onClose} title={`Export as ${info.title.toLowerCase()}`} subtitle={info.note}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={go} loading={busy}>Export</Button></>}>
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={go}>Export</Button></>}>
       <div className="mk-pdf-opts" role="radiogroup" aria-label="Pages">
         <label className="mk-pdf-opt"><input type="radio" name="mk-pdf-exp" checked={scope === 'all'} onChange={() => setScope('all')} />
           <span><b>All pages</b></span></label>

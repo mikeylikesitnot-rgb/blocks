@@ -1,4 +1,5 @@
 import { Button } from '../Button.jsx';
+import { Badge } from '../Badge.jsx';
 
 /*
  * Above the page in Read view: offers to read a scanned page (OCR), shows
@@ -8,7 +9,7 @@ export function OcrBanner({ pageNumber, scanned, result, unreadScans, reading, o
   if (reading) {
     const pct = reading.total ? Math.round(((reading.done + (reading.part || 0)) / reading.total) * 100) : 0;
     return (
-      <div className="mk-pdf-ocr" role="status" aria-live="polite">
+      <div className="mk-pdf-ocr">
         <div className="mk-pdf-ocr-text">
           <b>Reading page {Math.min(reading.done + 1, reading.total)} of {reading.total}…</b>
           <span>English · about 10 seconds a page · in this browser</span>
@@ -21,16 +22,19 @@ export function OcrBanner({ pageNumber, scanned, result, unreadScans, reading, o
     );
   }
   if (result) {
-    const unsure = result.lines.filter((l) => l.low).length;
+    const unsure = (result.textLines || result.lines).filter((l) => l.low).length;
+    const turned = result.rotate && result.rotate % 360;
     return (
       <div className="mk-pdf-ocr mk-pdf-ocr-done">
         <div className="mk-pdf-ocr-text">
           <b>Page {pageNumber} was read · {Math.round(result.conf)}% sure</b>
-          <span>{unsure
-            ? `${unsure} line${unsure === 1 ? ' is' : 's are'} unsure: check names and numbers in Edit text.`
-            : 'Search, copy and Edit text work on it; the download keeps the text.'}</span>
+          <span>{turned
+            ? 'The download is searchable and export includes it. Edit text and Find & replace work on upright pages only.'
+            : unsure
+              ? `${unsure} line${unsure === 1 ? ' is' : 's are'} unsure: check names and numbers in Edit text.`
+              : 'Search, copy and Edit text work on it; the download keeps the text.'}</span>
         </div>
-        <span className="mk-pdf-ocr-badge">Searchable</span>
+        <Badge text="Searchable" tone="success" />
         <Button variant="ghost" size="sm" onClick={onReadAgain}>Read again</Button>
       </div>
     );
