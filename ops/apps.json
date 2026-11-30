@@ -18,6 +18,14 @@
       "about": "This list as a tray app: install and update these apps (updates itself)"
     },
     {
+      "name": "Tock",
+      "kind": "electron-release",
+      "repo": "mikeylikesitnot-rgb/Tock",
+      "product": "Tock",
+      "platforms": ["darwin", "win32"],
+      "about": "Menu bar timers: countdowns, stopwatch, Pomodoro, alarms (updates itself)"
+    },
+    {
       "name": "WindowsManager",
       "kind": "script-repo",
       "repo": "mikeylikesitnot-rgb/WindowsManager",
