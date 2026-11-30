@@ -43,6 +43,9 @@ describe('field names', () => {
     expect(kindForLabel('Sign here')).toBe('signature');
     expect(kindForLabel('Designer')).toBe('text');
     expect(kindForLabel('Date', 'checkbox')).toBe('checkbox');
+    expect(kindForLabel('Date signed')).toBe('date');
+    expect(kindForLabel('Signature date')).toBe('date');
+    expect(kindForLabel('Signed by')).toBe('signature');
     const lines = [text('l1', 72, 700, 'Buyer name:'), text('l2', 72, 740, 'Vehicle')];
     expect(labelFor(lines, { x: 140, y: 698, w: 200, h: 16 })).toBe('Buyer name');
     // A label over a box.
@@ -78,6 +81,8 @@ describe('Detect fields', () => {
     expect(got.hlines).toEqual([{ x0: 140, x1: 340, y: 700 }, { x0: 72, x1: 272, y: 300.5 }]);
     expect(got.rects).toEqual([{ x: 72, y: 400, w: 12, h: 12 }]);
     expect(subpaths([M, 0, 0, L, 1, 0, M, 5, 5, L, 6, 5, Z])).toHaveLength(2);
+    // A zero-height `re` stroked as an underline comes as moveTo, lineTo, closePath.
+    expect(pathRules(list(path(OPS.stroke, [M, 100, 200, L, 300, 200, Z])), OPS).hlines).toEqual([{ x0: 100, x1: 300, y: 200 }]);
   });
 
   it('finds underscore runs in text', () => {
@@ -200,10 +205,30 @@ describe('fields in the download (AcroForm)', () => {
       .rejects.toThrow(/Lock form can’t draw/);
   });
 
+  it('a signature field signed in the workbench is left out (the signature image is the signature)', async () => {
+    const doc = await build([
+      field('f1', 'signature', 'Sig', { x: 100, y: 450, w: 180, h: 36 }, { required: true }),
+      field('f2', 'signature', 'Other', { x: 100, y: 350, w: 180, h: 36 }),
+      { id: 'i1', type: 'image', kind: 'signature', fieldId: 'f1', rot: 0, box: { x: 100, y: 450, w: 120, h: 36 },
+        src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' },
+    ]);
+    expect(doc.getForm().getFields().map((f) => f.getName())).toEqual(['Other']);
+  });
+
   it('values live under their own key and never reach a source file’s form', async () => {
     expect(FIELD_VALUES.startsWith('@')).toBe(true);
     const doc = await build([field('f1', 'checkbox', 'C', { x: 10, y: 10, w: 12, h: 12 })], { forms: new Map([[FIELD_VALUES, { f1: true }]]) });
     expect(doc.getForm().getField('C')).toBeInstanceOf(PDFCheckBox);
     expect(doc.getForm().getCheckBox('C').isChecked()).toBe(false);
+  });
+});
+
+describe('the file’s own field names (pdf.js 6 gives a Map)', () => {
+  it('formFieldNames reads a Map or an object', async () => {
+    const { formFieldNames } = await import('../src/pdf/render.js');
+    expect(typeof formFieldNames).toBe('function');
+    expect(await formFieldNames({ getFieldObjects: async () => new Map([['Stock #', []], ['a.b', []]]) })).toEqual(['Stock #', 'a.b']);
+    expect(await formFieldNames({ getFieldObjects: async () => ({ x: [] }) })).toEqual(['x']);
+    expect(await formFieldNames({ getFieldObjects: async () => null })).toEqual([]);
   });
 });

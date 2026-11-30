@@ -414,7 +414,8 @@ rot }`, see `src/pdf/fields.js`); its value is a form value under the key `'@fie
 may now hold that key. `buildPdf` takes `fieldValues` ({ markId: value }) and writes field marks as AcroForm fields
 (`writeFields`); without it the fields are written empty. Fields are left out of the Comments panel and the mark count
 (the header counts them as form fields). Tool values `field-text`, `field-checkbox`, `field-date`, `field-signature`
-are new.
+are new. v0.69.1: an image mark may carry `fieldId` (a signature placed into a signature field with Sign here); that
+signature field is then left out of the download.
 v0.68.1 (review fixes): shapes stack on screen in mark order like the download; callout wrapping uses pdf-lib's
 Helvetica widths on screen too; kept marks that can't be drawn (a shape without a box or line ends) are skipped on
 restore (`drawableMark` in `src/pdf/shapes.js`); no empty Undo step when a text box is reopened and closed unchanged.

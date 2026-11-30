@@ -183,7 +183,8 @@ export function pathRules({ fnArray = [], argsArray = [] } = {}, OPS) {
         for (const sp of subpaths(Array.isArray(data) ? data[0] : data)) {
           if (sp.curved || sp.pts.length < 2) continue;
           const pts = sp.pts.map(([x, y]) => apply(m, x, y));
-          if (stroke && pts.length === 2 && !sp.closed) {
+          // A stroked line, or a zero-height `re` (pdf.js gives moveTo, lineTo, closePath).
+          if (stroke && pts.length === 2) {
             const [[x0, y0], [x1, y1]] = pts;
             if (Math.abs(y1 - y0) < 0.75 && lw <= 3) hlines.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), y: (y0 + y1) / 2 });
             continue;

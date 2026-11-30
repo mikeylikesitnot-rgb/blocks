@@ -180,7 +180,10 @@ export async function pageRules(doc, index) {
 
 /** Every form field name in a document (pdf.js getFieldObjects), so new fields get names of their own. */
 export async function formFieldNames(doc) {
-  try { return Object.keys((await doc.getFieldObjects()) || {}); } catch { return []; }
+  try {
+    const fo = await doc.getFieldObjects(); // a Map in pdf.js 6, a plain object in older builds
+    return fo instanceof Map ? [...fo.keys()] : Object.keys(fo || {});
+  } catch { return []; }
 }
 
 /**

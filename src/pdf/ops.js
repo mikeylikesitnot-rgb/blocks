@@ -170,8 +170,10 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
     // scale or flip in effect at the end of the page, which would move the hidden text and marks.
     if (layer?.length || p.marks?.length) page.translateContent(0, 0);
     if (layer?.length) await drawTextLayer(ctx, page, layer);
+    // A signature field signed in the workbench (its signature image names it) is left out: the image is the signature.
+    const signed = new Set((p.marks || []).filter((m) => m.type === 'image' && m.fieldId).map((m) => m.fieldId));
     for (const mark of p.marks || []) {
-      if (mark.type === 'field') placed.push({ page, mark }); else await drawMark(ctx, page, mark);
+      if (mark.type === 'field') { if (!(mark.kind === 'signature' && signed.has(mark.id))) placed.push({ page, mark }); } else await drawMark(ctx, page, mark);
     }
   }
   keepFormFields(out, docs);
@@ -199,8 +201,14 @@ export async function writeFields(ctx, placed, { values = {}, lock = false } = {
   const form = out.getForm();
   const c = out.context;
   const taken = new Set();
-  for (const f of form.getFields()) {
-    const parts = f.getName().split('.');
+  let names = [];
+  try { names = form.getFields().map((f) => f.getName()); } catch {
+    // A form pdf-lib can't wrap: read the top-level names directly.
+    const list = form.acroForm.dict.lookup(PDFName.of('Fields'));
+    if (list instanceof PDFArray) for (let i = 0; i < list.size(); i += 1) names.push(c.lookup(list.get(i))?.get?.(PDFName.of('T'))?.decodeText?.() || '');
+  }
+  for (const n of names) {
+    const parts = n.split('.');
     parts.forEach((_, i) => taken.add(parts.slice(0, i + 1).join('.')));
   }
   const helv = await font(ctx, StandardFonts.Helvetica);

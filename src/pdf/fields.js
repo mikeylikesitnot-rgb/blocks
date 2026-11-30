@@ -101,8 +101,14 @@ export function cleanLabel(text) {
 /** The kind a label suggests: "Signature"/"Sign here" -> signature, "Date"/"DOB" -> date, else `fallback`. */
 export function kindForLabel(label, fallback = 'text') {
   if (fallback === 'checkbox') return fallback;
-  if (/\bsign(ature|ed|\s+here)?\b/i.test(label || '')) return 'signature';
-  if (/\b(date|dob)\b/i.test(label || '')) return 'date';
+  const l = String(label || '');
+  const date = /\b(date|dob)\b/i;
+  const sign = /\bsign(ature|ed|\s+here)?\b/i;
+  // The last word decides ("Date signed" is a date, "Signature date" too); then any mention.
+  const last = l.trim().split(/\s+/).pop() || '';
+  if (date.test(last) || /^date\b/i.test(l.trim())) return 'date';
+  if (sign.test(l)) return 'signature';
+  if (date.test(l)) return 'date';
   return fallback;
 }
 
@@ -210,7 +216,7 @@ export function detectFields({ lines = [], rules = {}, view = [0, 0, 612, 792], 
   const out = [];
   const names = new Set(taken);
   for (const c of cands) {
-    if (c.kind !== 'checkbox' && hasWords(lines, c.box)) continue;
+    if (hasWords(lines, c.box)) continue;
     if (existing.some((b) => sameSpot(b, c.box))) continue;
     if (out.some((o) => sameSpot(o.box, c.box))) continue;
     const label = (c.kind === 'checkbox' && labelAfter(lines, c.box)) || labelFor(lines, c.box);

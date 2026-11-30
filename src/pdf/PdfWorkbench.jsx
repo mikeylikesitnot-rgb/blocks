@@ -20,7 +20,7 @@ import { clearPrint, openPrinted, printPdf } from './print.js';
 import { toDocx, toText, toXlsx } from './export.js';
 import { OcrBanner } from './OcrBanner.jsx';
 import { addMark, boxFrom, editMark, markCount, markIdsPast, newMarkId, removeMark, removeMarks, updateMark, uprightSize } from './marks.js';
-import { FIELD_VALUES, detectFields, fieldCount, fieldMark, fieldNames, suggestName } from './fields.js';
+import { FIELD_VALUES, detectFields, fieldCount, fieldMark, fieldNames, sameSpot, suggestName } from './fields.js';
 import { docState, highestId, newWorkId, pdfStore, recentRow, viewState } from './keep.js';
 import { RecentFiles } from './RecentFiles.jsx';
 import { lineBox } from './TextLines.jsx';
@@ -364,7 +364,8 @@ export function PdfWorkbench({
     // New pages, marks and files get ids past the restored ones.
     nextSrc = Math.max(nextSrc, highestId(st.files.map((f) => f.id), 's') + 1);
     keysPast(highestId(keptPages.map((p) => p.key), 'p'));
-    markIdsPast(highestId(keptPages.flatMap((p) => p.marks.map((m) => m.id)), 'm'));
+    // Form values of created fields are keyed by mark id: a deleted field's value mustn't pass to a new mark.
+    markIdsPast(highestId([...keptPages.flatMap((p) => p.marks.map((m) => m.id)), ...Object.keys(st.formValues?.[FIELD_VALUES] || {})], 'm'));
     await flushSaves();
     showDoc({ newDocs, newBytes, newFiles: st.files, newPages: keptPages, ocrMap: new Map(Array.isArray(st.ocr) ? st.ocr : []) });
     const at = Math.max(0, Math.min(keptPages.length - 1, Number(st.current) || 0));
@@ -747,7 +748,7 @@ export function PdfWorkbench({
         return;
       }
       setMarkSel(null); // the picked field's popover would cover the suggestions
-      setSuggest({ key: p.key, rot: (((base + (p.rotate || 0)) % 360) + 360) % 360, items });
+      setSuggest({ key: p.key, base, items });
       setAnnounce(`${items.length} suggested field${items.length === 1 ? '' : 's'} on page ${pos}`);
     } catch {
       toast.error('Fields couldn’t be detected on this page.');
@@ -759,9 +760,13 @@ export function PdfWorkbench({
     taken.add(name);
     return withCreated(fieldMark({ kind: sg.kind, box: sg.box, rot, name }));
   };
+  // Turned as the page is now (it may have been rotated since Detect); a spot that has a field by now is skipped.
+  const suggestRot = (page) => (((suggest.base + (page?.rotate || 0)) % 360) + 360) % 360;
+  const freeSpot = (page, sg) => !(page?.marks || []).some((m) => m.type === 'field' && sameSpot(m.box, sg.box));
   const onSuggestion = (action, sg) => {
     if (!suggest) return;
-    if (action === 'accept') editFor(suggest.key).add(suggestedMark(sg, suggest.rot, new Set(takenNames)));
+    const page = latest.current.find((p) => p.key === suggest.key);
+    if (action === 'accept' && freeSpot(page, sg)) editFor(suggest.key).add(suggestedMark(sg, suggestRot(page), new Set(takenNames)));
     const rest = suggest.items.filter((x) => x.id !== sg.id);
     setSuggest(rest.length ? { ...suggest, items: rest } : null);
   };
@@ -769,7 +774,9 @@ export function PdfWorkbench({
   const acceptAll = () => {
     if (!suggest) return;
     const taken = new Set(takenNames);
-    const marks = suggest.items.map((sg) => suggestedMark(sg, suggest.rot, taken));
+    const page = latest.current.find((p) => p.key === suggest.key);
+    const marks = suggest.items.filter((sg) => freeSpot(page, sg)).map((sg) => suggestedMark(sg, suggestRot(page), taken));
+    if (!marks.length) { setSuggest(null); return; }
     apply((ps) => marks.reduce((acc, m) => addMark(acc, suggest.key, m), ps), true);
     setSuggest(null);
     toast(`${marks.length} field${marks.length === 1 ? '' : 's'} added · Undo takes them away`);
@@ -786,7 +793,8 @@ export function PdfWorkbench({
     const w = (sideways ? sig.h : sig.w) * k;
     const h = (sideways ? sig.w : sig.h) * k;
     const box = { x: mark.box.x + (mark.box.w - w) / 2, y: mark.box.y + (mark.box.h - h) / 2, w, h };
-    editFor(key).add({ id: newMarkId(), type: 'image', kind: sig.kind, src: sig.src, rot, box });
+    // fieldId: the signature fills that field, so the download leaves the (now signed) empty /Sig field out.
+    editFor(key).add({ id: newMarkId(), type: 'image', kind: sig.kind, src: sig.src, rot, box, fieldId: mark.id });
   };
 
   /** Read scanned pages (OCR), one at a time; pages done keep their text if Cancel stops it. */
@@ -1188,7 +1196,7 @@ export function PdfWorkbench({
       if (k === '0') zoomTo('fit'); else zoomBy(k === '-' || k === '_' ? -1 : 1);
       return;
     }
-    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest?.('[data-mk-field]'))) return;
     const inList = !!t?.closest?.('[role=listbox]');
     if (mod && ((k === 'z' && e.shiftKey) || (k === 'y' && !e.shiftKey))) { e.preventDefault(); redo(); return; }
     if (mod && k === 'z') { e.preventDefault(); undo(); return; }

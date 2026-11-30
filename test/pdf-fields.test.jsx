@@ -97,11 +97,20 @@ describe('PH-230 create form fields', () => {
     const name = within(props).getByRole('textbox', { name: 'Name' });
     fireEvent.change(name, { target: { value: '  ' } });
     expect(within(props).getByRole('alert').textContent).toMatch(/needs a name/);
-    fireEvent.change(name, { target: { value: 'Buyer' } });
-    fireEvent.keyDown(name, { key: 'Enter' });
+    // Esc puts the name back, even though the blur that follows would save it.
+    fireEvent.change(name, { target: { value: 'Typo' } });
+    fireEvent.keyDown(name, { key: 'Escape' });
+    fireEvent.blur(name);
+    expect(screen.queryByRole('textbox', { name: 'Typo' })).toBeNull();
+    fireEvent.click(document.querySelector('.mk-pdf-fieldtag'));
+    fireEvent.focus(document.querySelector('.mk-pdf-fieldtag'));
+    const name2 = within(screen.getByRole('group', { name: 'Text field properties' })).getByRole('textbox', { name: 'Name' });
+    fireEvent.change(name2, { target: { value: 'Buyer' } });
+    fireEvent.keyDown(name2, { key: 'Enter' });
     await screen.findByRole('textbox', { name: 'Buyer' });
-    fireEvent.click(within(props).getByRole('checkbox', { name: 'Required' }));
-    fireEvent.change(within(props).getByRole('combobox', { name: 'Font size' }), { target: { value: '12' } });
+    const props2 = screen.getByRole('group', { name: 'Text field properties' });
+    fireEvent.click(within(props2).getByRole('checkbox', { name: 'Required' }));
+    fireEvent.change(within(props2).getByRole('combobox', { name: 'Font size' }), { target: { value: '12' } });
     // Fields aren't comments, and don't count as marks.
     expect(screen.queryByText(/\bmarks?\b/)).toBeNull();
     const doc = await download();

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../Button.jsx';
 import { Input, Select } from '../Inputs.jsx';
 import { DATE_FORMATS, FIELD_SIZES, cleanName, fieldLabel } from './fields.js';
@@ -11,10 +11,12 @@ import { DATE_FORMATS, FIELD_SIZES, cleanName, fieldLabel } from './fields.js';
 export function FieldProps({ mark, taken, onChange, onDelete, style, popRef }) {
   const id = useId();
   const [name, setName] = useState(mark.name);
+  const cancelled = useRef(false); // Esc: the blur that follows must not save the typed name
   useEffect(() => { setName(mark.name); }, [mark.id, mark.name]);
   const clean = cleanName(name);
   const error = !clean ? 'A field needs a name.' : clean !== mark.name && taken.has(clean) ? 'Another field has this name.' : '';
   const saveName = () => {
+    if (cancelled.current) { cancelled.current = false; setName(mark.name); return; }
     if (error) { setName(mark.name); return; }
     if (clean !== mark.name) onChange({ name: clean });
     else setName(mark.name);
@@ -28,8 +30,8 @@ export function FieldProps({ mark, taken, onChange, onDelete, style, popRef }) {
         <span>Name</span>
         <Input id={`${id}-name`} size={14} value={name} invalid={!!error} aria-invalid={!!error || undefined}
           aria-describedby={error ? `${id}-err` : undefined}
-          onChange={(e) => setName(e.target.value)} onBlur={saveName}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveName(); } if (e.key === 'Escape') setName(mark.name); }} />
+          onChange={(e) => { cancelled.current = false; setName(e.target.value); }} onBlur={saveName}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveName(); } if (e.key === 'Escape') { cancelled.current = true; setName(mark.name); } }} />
       </label>
       <label className="mk-pdf-fieldprops-check">
         <input type="checkbox" checked={!!mark.required} onChange={(e) => onChange({ required: e.target.checked })} /> Required

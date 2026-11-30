@@ -280,7 +280,8 @@ export function EditLayer({
       setDraft(null);
       if (ev?.type === 'pointercancel') return;
       const s = vp.scale;
-      const moved = Math.abs(q[0] - p[0]) >= 4 && Math.abs(q[1] - p[1]) >= 4;
+      // A flat drag along a line keeps its width (the height gets the minimum).
+      const moved = Math.abs(q[0] - p[0]) >= 4 || Math.abs(q[1] - p[1]) >= 4;
       const def = DEFAULT_FIELD[kind];
       const sideways = rot === 90 || rot === 270;
       const r = moved
@@ -384,7 +385,8 @@ export function EditLayer({
 
   const onMarkDown = (e, m) => {
     if (m.type === 'edit' && tool === 'edittext' && !placing) { e.stopPropagation(); openEdit(m); return; }
-    // A press in a form field's input fills it (the click picks the field, see fieldEl); its name tag moves it.
+    // A press in a form field's input only fills it (filling a form shouldn't open the properties over the next
+    // field); its name tag picks and moves it.
     if (m.type === 'field' && e.target.closest?.('[data-mk-field]')) return;
     if (tool !== 'select' || placing) return;
     e.stopPropagation();
@@ -585,7 +587,9 @@ export function EditLayer({
   }
   const removeText = (mode) => addRemoval(mode, 'text', selRects(lines, textPick.a, textPick.b), picked.text);
   // Box Delete also takes my marks inside; Redact draws over them.
-  const removeBox = (mode) => addRemoval(mode, 'box', [pick.box], pick.text, mode === 'delete' ? pick.markIds : []);
+  // Form fields I made inside a redacted box go too: their typed values would sit over the black box in the file.
+  const removeBox = (mode) => addRemoval(mode, 'box', [pick.box], pick.text,
+    mode === 'delete' ? pick.markIds : pick.markIds.filter((id) => marks.find((m) => m.id === id)?.type === 'field'));
   // Image Delete takes only the image; Redact blacks out its whole area.
   const removeImage = (mode) => addRemoval(mode, mode === 'delete' ? 'image' : 'box', [pick.image.box], '');
 
@@ -758,10 +762,7 @@ export function EditLayer({
     const on = selected === m.id;
     return (
       <div key={m.id} data-mk-mark={m.id} className={cx('mk-pdf-mark', 'mk-pdf-mark-field', on && 'mk-pdf-mark-field-on', m.required && 'mk-pdf-mark-field-req')}
-        style={{ left: r.left, top: r.top, width: r.width, height: r.height }} onPointerDown={(e) => onMarkDown(e, m)}
-        // Picked on the click, not the press: picking changes the tool strip, and a page that moved between press and
-        // release would lose the click (a checkbox wouldn't toggle).
-        onClick={(e) => { if (tool === 'select' && !placing && e.target.closest?.('[data-mk-field]')) { setPick(null); onSelect(m.id); } }}>
+        style={{ left: r.left, top: r.top, width: r.width, height: r.height }} onPointerDown={(e) => onMarkDown(e, m)}>
         <div className="mk-pdf-mark-in" style={inner}>{control}</div>
         {tool === 'select' && !placing && (
           <span className="mk-pdf-fieldtag" role="button" tabIndex={0} aria-pressed={on}
