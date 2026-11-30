@@ -71,7 +71,10 @@
 .mk-pdf-zoomlbl { min-width: 64px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (max-width: 640px) {
   .mk-pdf-main { height: 72vh; min-height: 360px; }
-  .mk-pdf-fill .mk-pdf-main { height: auto; min-height: 0; }
+  /* A phone's chrome (top bar, tabs, ribbon, strip, status) is tall: the page keeps at least 60% of the screen and the
+     host scrolls the rest, rather than the page shrinking to a sliver. */
+  .mk-pdf-fill { height: auto; min-height: 100%; }
+  .mk-pdf-fill .mk-pdf-main { height: auto; min-height: 60dvh; }
   .mk-pdf-siderail { width: 52px; }
   .mk-pdf-panel, .mk-pdf-panel-search, .mk-pdf-panel-bookmarks { position: absolute; z-index: 5; left: 52px; top: 0; bottom: 0; width: min(300px, calc(100% - 64px)); box-shadow: var(--mk-shadow-lg); }
   .mk-pdf-view { padding: var(--mk-space-3); }

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Button } from '../Button.jsx';
 import { Tabs } from '../Layout.jsx';
-import { MenuButton } from '../MenuButton.jsx';
 import { cx } from '../cx.js';
 import {
   CompressIcon, CursorIcon, DateIcon, DeleteIcon, DrawIcon, EditIcon, ExcelIcon, ExtractIcon, FindIcon, GridIcon,
@@ -48,11 +47,14 @@ export function Ribbon({ a }) {
     <Tool key={value} icon={icon} label={label} pressed={read && a.tool === value} disabled={!read || a.busy}
       title={read ? undefined : 'Switch to Read view to use this tool'} onClick={() => a.setTool(value)} />
   );
-  const signMenu = (
-    <MenuButton key="sign" disabled={!read || a.busy} caret={false}
-      className="mk-btn mk-btn-ghost mk-btn-sm mk-pdf-tool mk-pdf-tool-accent"
-      label={<><SignIcon className="mk-icon" />Sign</>}
-      items={[{ label: 'Signature', onClick: () => a.onSign('signature') }, { label: 'Initials', onClick: () => a.onSign('initials') }]} />
+  // Signature and Initials are plain tools, not a menu: a menu inside the sideways-scrolling ribbon would be clipped.
+  const signTools = (
+    <>
+      <Tool icon={SignIcon} label="Signature" onClick={() => a.onSign('signature')} disabled={!read || a.busy} accent
+        title={read ? undefined : 'Switch to Read view to sign'} />
+      <Tool icon={InitialsIcon} label="Initials" onClick={() => a.onSign('initials')} disabled={!read || a.busy}
+        title={read ? undefined : 'Switch to Read view to sign'} />
+    </>
   );
   const readScans = (
     <Tool icon={ScanIcon} label="Read scans" onClick={a.readScans} disabled={!a.canRead || !a.unread || a.busy}
@@ -76,7 +78,7 @@ export function Ribbon({ a }) {
           {mode('stamp', StampIcon, 'Stamp')}
           {mode('date', DateIcon, 'Date')}
         </Group>
-        <Group name="Sign">{signMenu}</Group>
+        <Group name="Sign">{signTools}</Group>
       </>
     ),
     edit: (
@@ -110,7 +112,7 @@ export function Ribbon({ a }) {
           <Tool icon={AddIcon} label="Insert PDF" onClick={a.insert} disabled={a.busy} title="Add a PDF or photo after the current page" />
           <Tool icon={DeleteIcon} label="Delete" onClick={a.remove} disabled={none} />
           <Tool icon={ExtractIcon} label="Extract" onClick={a.extract} disabled={none} />
-          <Tool icon={SplitIcon} label="Split" onClick={a.split} disabled={a.busy} />
+          <Tool icon={SplitIcon} label="Split" onClick={a.split} disabled={a.busy || a.pageCount < 2} title={a.pageCount < 2 ? 'Split needs at least two pages' : undefined} />
         </Group>
         <Group name="Size"><Tool icon={CompressIcon} label="Compress" onClick={a.compress} disabled={a.busy} /></Group>
         <Group name="View">
@@ -123,8 +125,7 @@ export function Ribbon({ a }) {
     sign: (
       <>
         <Group name="Sign">
-          <Tool icon={SignIcon} label="Signature" onClick={() => a.onSign('signature')} disabled={!read || a.busy} accent />
-          <Tool icon={InitialsIcon} label="Initials" onClick={() => a.onSign('initials')} disabled={!read || a.busy} />
+          {signTools}
           {mode('date', DateIcon, 'Date')}
         </Group>
         <Group name="Fill">

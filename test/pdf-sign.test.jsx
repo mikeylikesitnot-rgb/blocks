@@ -140,8 +140,7 @@ describe('PdfWorkbench markup', () => {
 
   it('signs: type a name, place it, remember it on this browser', async () => {
     const layer = await open(await blank());
-    fireEvent.click(screen.getByRole('button', { name: /Sign/ }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Signature' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Signature' }));
     fireEvent.click(screen.getByRole('button', { name: 'Type' }));
     fireEvent.change(await screen.findByLabelText('Full name'), { target: { value: 'Michael Nguyen' } });
     await screen.findByRole('radio', { name: /Michael Nguyen/ });
@@ -157,8 +156,7 @@ describe('PdfWorkbench markup', () => {
   it('a saved signature can be reused and deleted', async () => {
     localStorage.setItem('mk-pdf-signatures', JSON.stringify([{ id: 's1', kind: 'signature', src: PNG, w: 300, h: 90 }]));
     await open(await blank());
-    fireEvent.click(screen.getByRole('button', { name: /Sign/ }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Signature' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Signature' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Delete saved signature' }));
     expect(JSON.parse(localStorage.getItem('mk-pdf-signatures'))).toEqual([]);
   });
@@ -207,7 +205,7 @@ describe('PdfWorkbench markup', () => {
 
   it('Remember starts unticked every time the dialog opens', async () => {
     await open(await blank());
-    const openSign = async () => { fireEvent.click(screen.getByRole('button', { name: /Sign/ })); fireEvent.click(await screen.findByRole('menuitem', { name: 'Signature' })); };
+    const openSign = async () => { fireEvent.click(screen.getByRole('button', { name: 'Signature' })); };
     await openSign();
     fireEvent.click(screen.getByLabelText('Remember on this browser'));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));

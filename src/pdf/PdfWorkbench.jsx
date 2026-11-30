@@ -505,8 +505,19 @@ export function PdfWorkbench({
     if (read) setView('read');
   };
   /** A jump from the side panel; on a phone the drawer closes so the page shows. */
-  const jumpFromPanel = (i) => { goTo(i, { read: true }); if (narrow()) setPanel(null); };
-  const togglePanel = (p) => setPanel((cur) => (cur === p ? null : p));
+  const jumpFromPanel = (i) => { goTo(i, { read: true }); if (narrow()) closePanel(); };
+  // In the Pages grid the Pages panel isn't shown (the grid is the pages), so its icon goes back to Read view.
+  const togglePanel = (p) => {
+    if (p === 'pages' && view === 'pages') { setView('read'); setPanel('pages'); return; }
+    setPanel((cur) => (cur === p ? null : p));
+  };
+  /** Close the panel and put focus back on its rail icon, so the workbench keys keep working. */
+  const closePanel = () => {
+    const was = panel;
+    setPanel(null);
+    setTimeout(() => root.current?.querySelector(`[data-mk-pdf-panel="${was}"]`)?.focus(), 0);
+  };
+  const [searchQ, setSearchQ] = useState(''); // kept while other panels are open
 
   /* Keys work only inside the workbench, so the host page keeps its own scrolling and shortcuts.
      ←/→ (↑/↓) change page, Shift adds to the pick, Alt moves the page; Space toggles; ⌘A picks all
@@ -514,10 +525,19 @@ export function PdfWorkbench({
   const onKeyDown = (e) => {
     if (!pages.length || dialog || opening) return;
     const t = e.target;
+    // Esc closes the phone drawer (after a search box has used it to clear itself).
+    if (e.key === 'Escape' && !e.defaultPrevented && panel && narrow() && t?.closest?.('.mk-pdf-panel')) { e.preventDefault(); closePanel(); return; }
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
     const inList = !!t?.closest?.('[role=listbox]');
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
+    // From the page itself (no mark picked; a picked mark takes the arrows to nudge): ←/→ and PageUp/PageDown turn pages.
+    if (!mod && !e.altKey && view === 'read' && t?.closest?.('.mk-pdf-view') && !markSel
+      && ['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown'].includes(e.key)) {
+      e.preventDefault();
+      goTo(current + (e.key === 'ArrowRight' || e.key === 'PageDown' ? 1 : -1));
+      return;
+    }
     if (!inList) return;
     if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); setSelected(pages.map((p) => p.key)); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (view === 'read' && markSel) { edit.remove(markSel); setMarkSel(null); } else remove(); return; }
@@ -549,7 +569,7 @@ export function PdfWorkbench({
     const el = root.current?.querySelector(`[data-mk-pdf-pos="${current}"]`);
     el?.scrollIntoView?.({ block: 'nearest' });
     if (el && root.current.querySelector('[role=listbox]')?.contains(document.activeElement)) el.focus();
-  }, [current, view, pages]);
+  }, [current, view, pages, panel]);
 
   const drag = useRef(null);
   const [over, setOver] = useState(null);
@@ -587,7 +607,7 @@ export function PdfWorkbench({
     canRead: !!ocr, unread: unread.length, readScans: () => readPages(unread),
     none, rotate, remove, extract, split: () => setDialog('split'), compress: () => setDialog('compress'),
     moveEarlier: () => move(current, current - 1), moveLater: () => move(current, current + 1),
-    canEarlier: current > 0, canLater: current < pages.length - 1,
+    canEarlier: current > 0, canLater: current < pages.length - 1, pageCount: pages.length,
     insert: () => addInput.current?.click(), exportAs: setExportKind,
   };
   const panelLabel = PANELS.find((p) => p.value === panel)?.label;
@@ -599,7 +619,7 @@ export function PdfWorkbench({
         <div key={p.key} role="option" aria-selected={sel.has(p.key)} tabIndex={i === current ? 0 : -1}
           data-mk-pdf-pos={i} draggable
           className={cx('mk-pdf-thumb', sel.has(p.key) && 'mk-pdf-sel', i === current && 'mk-pdf-cur', over === i && 'mk-pdf-over')}
-          onClick={(e) => pick(e, i)}
+          onClick={(e) => { pick(e, i); if (view === 'read' && narrow() && !e.shiftKey && !e.metaKey && !e.ctrlKey) closePanel(); }}
           onDoubleClick={() => { setCurrent(i); setView('read'); }}
           onDragStart={(e) => { drag.current = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); }}
           onDragOver={(e) => { if (drag.current === null) return; e.preventDefault(); setOver(i); }}
@@ -660,17 +680,20 @@ export function PdfWorkbench({
           onReadAgain={() => readPages([cur])} />
       )}
       <div className="mk-pdf-main">
-        <nav className="mk-pdf-siderail" aria-label="Side panels">
-          {PANELS.map((p) => (
-            <Button key={p.value} variant="ghost" size="sm" icon={p.icon} label={p.label} aria-pressed={panel === p.value}
-              className={cx('mk-pdf-railbtn', panel === p.value && 'mk-pdf-tool-on')} onClick={() => togglePanel(p.value)} />
-          ))}
-        </nav>
+        <div className="mk-pdf-siderail" role="toolbar" aria-label="Side panels" aria-orientation="vertical">
+          {PANELS.map((p) => {
+            const on = !!showPanel && panel === p.value;
+            return (
+              <Button key={p.value} variant="ghost" size="sm" icon={p.icon} label={p.label} aria-pressed={on} data-mk-pdf-panel={p.value}
+                className={cx('mk-pdf-railbtn', on && 'mk-pdf-tool-on')} onClick={() => togglePanel(p.value)} />
+            );
+          })}
+        </div>
         {showPanel && (
           <aside className={cx('mk-pdf-panel', `mk-pdf-panel-${panel}`)} aria-label={panelLabel}>
             <div className="mk-pdf-panel-head">
               <span>{panelLabel}{panel === 'pages' && <span className="mk-pdf-panel-count">{pages.length}</span>}</span>
-              <Button variant="ghost" size="xs" icon={CloseIcon} label="Close panel" onClick={() => setPanel(null)} />
+              <Button variant="ghost" size="xs" icon={CloseIcon} label="Close panel" onClick={closePanel} />
             </div>
             {panel === 'pages' && (
               <>
@@ -686,7 +709,7 @@ export function PdfWorkbench({
             )}
             {panel === 'search' && (
               <div className="mk-pdf-panel-body">
-                <SearchPanel pages={pages} getLines={getLines} onJump={jumpFromPanel}
+                <SearchPanel q={searchQ} setQ={setSearchQ} pages={pages} getLines={getLines} onJump={jumpFromPanel}
                   unread={ocr ? unread.length : 0} onReadScans={ocr && !busy ? () => readPages(unread) : null} />
               </div>
             )}
@@ -698,7 +721,7 @@ export function PdfWorkbench({
           </aside>
         )}
         {view === 'pages' ? thumbList('mk-pdf-grid') : (
-          <div className="mk-pdf-view" ref={viewBox}>
+          <div className="mk-pdf-view" ref={viewBox} onPointerDown={() => { if (showPanel && narrow()) setPanel(null); }}>
             <div className="mk-pdf-pagewrap" style={{ width: viewWidth }}>
               <PageCanvas key={cur.key} doc={doc(cur)} index={cur.index} rotate={cur.rotate} width={viewWidth}
                 className="mk-pdf-big" label={`Page ${current + 1} of ${pages.length}`} forms />

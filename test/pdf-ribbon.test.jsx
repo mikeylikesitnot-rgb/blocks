@@ -52,7 +52,7 @@ async function open(props = {}) {
   return r;
 }
 const tab = (name) => fireEvent.click(screen.getByRole('tab', { name }));
-const ribbon = () => screen.getByRole('toolbar', { name: /tools$/ });
+const ribbon = () => screen.getByRole('toolbar', { name: /^(Home|Edit|Pages|Sign|Convert) tools$/ });
 const tool = (name) => within(ribbon()).getByRole('button', { name });
 const pageBox = () => screen.getByRole('textbox', { name: 'Page number' });
 
@@ -109,7 +109,7 @@ describe('PH-220 ribbon layout', () => {
     const tabs = within(screen.getByRole('tablist', { name: 'Ribbon' })).getAllByRole('tab').map((t) => t.textContent);
     expect(tabs).toEqual(['Home', 'Edit', 'Pages', 'Sign', 'Convert']);
     const want = {
-      Home: ['Select', 'Edit text', 'Highlight', 'Text', 'Draw', 'Note', 'Stamp', 'Date', 'Sign'],
+      Home: ['Select', 'Edit text', 'Highlight', 'Text', 'Draw', 'Note', 'Stamp', 'Date', 'Signature', 'Initials'],
       Edit: ['Edit text', 'Find & replace', 'Text', 'Date', 'Highlight', 'Draw', 'Note', 'Stamp', 'Read scans'],
       Pages: ['Rotate left', 'Rotate right', 'Move page earlier', 'Move page later', 'Insert PDF', 'Delete', 'Extract', 'Split', 'Compress', 'Pages grid', 'Read view'],
       Sign: ['Signature', 'Initials', 'Date', 'Fill form', 'Text'],
@@ -160,7 +160,7 @@ describe('PH-220 ribbon layout', () => {
 
   it('left rail: Pages panel shows thumbnails and its own page bar; clicking the open icon closes it', async () => {
     await open();
-    const rail = screen.getByRole('navigation', { name: 'Side panels' });
+    const rail = screen.getByRole('toolbar', { name: 'Side panels' });
     const pagesBtn = within(rail).getByRole('button', { name: 'Pages' });
     expect(pagesBtn.getAttribute('aria-pressed')).toBe('true');
     const panel = screen.getByRole('complementary', { name: 'Pages' });
@@ -178,13 +178,14 @@ describe('PH-220 ribbon layout', () => {
 
   it('Search finds words on every page, and a result jumps to its page', async () => {
     await open();
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Side panels' })).getByRole('button', { name: 'Search' }));
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Side panels' })).getByRole('button', { name: 'Search' }));
     const panel = screen.getByRole('complementary', { name: 'Search' });
     fireEvent.change(within(panel).getByRole('searchbox', { name: 'Search this PDF' }), { target: { value: 'owner' } });
     expect(await within(panel).findByText('1 match on 1 page')).toBeTruthy();
     fireEvent.change(within(panel).getByRole('searchbox'), { target: { value: 'o' } });
     expect(await within(panel).findByText('3 matches on 3 pages')).toBeTruthy();
     fireEvent.change(within(panel).getByRole('searchbox'), { target: { value: 'jordan' } });
+    expect(await within(panel).findByText('1 match on 1 page')).toBeTruthy();
     const hit = await within(panel).findByRole('button', { name: /Jordan.*p3/ });
     fireEvent.click(hit);
     expect(pageBox().value).toBe('3');
@@ -194,14 +195,14 @@ describe('PH-220 ribbon layout', () => {
   it('Bookmarks lists the outline and jumps; a PDF without one says so', async () => {
     state.outline = [{ title: 'Owner history', dest: 'owner', items: [] }];
     await open();
-    const bm = within(screen.getByRole('navigation', { name: 'Side panels' })).getByRole('button', { name: 'Bookmarks' });
+    const bm = within(screen.getByRole('toolbar', { name: 'Side panels' })).getByRole('button', { name: 'Bookmarks' });
     fireEvent.click(bm);
     fireEvent.click(await screen.findByRole('button', { name: /Owner history/ }));
     expect(pageBox().value).toBe('3');
     cleanup();
     state.outline = [];
     await open();
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Side panels' })).getByRole('button', { name: 'Bookmarks' }));
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Side panels' })).getByRole('button', { name: 'Bookmarks' }));
     expect(await screen.findByText('This PDF has no bookmarks.')).toBeTruthy();
   });
 
@@ -264,11 +265,51 @@ describe('PH-220 ribbon layout', () => {
     await open({ fill: true });
     expect(document.querySelector('.mk-pdf').classList.contains('mk-pdf-fill')).toBe(true);
     expect(screen.queryByRole('complementary')).toBeNull();
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Side panels' })).getByRole('button', { name: 'Search' }));
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Side panels' })).getByRole('button', { name: 'Search' }));
     const panel = screen.getByRole('complementary', { name: 'Search' });
     fireEvent.change(within(panel).getByRole('searchbox'), { target: { value: 'odometer' } });
     fireEvent.click(await within(panel).findByRole('button', { name: /Odometer.*p2/ }));
     expect(screen.queryByRole('complementary')).toBeNull(); // the drawer closes so the page shows
     expect(pageBox().value).toBe('2');
+  });
+
+  it('review fixes: Split needs two pages, the Pages icon leaves the grid, ←/→ on the page turn pages, the search query is kept', async () => {
+    await open();
+    tab('Pages');
+    expect(tool('Split').disabled).toBe(false);
+    fireEvent.click(tool('Pages grid'));
+    const rail = screen.getByRole('toolbar', { name: 'Side panels' });
+    const pagesBtn = within(rail).getByRole('button', { name: 'Pages' });
+    expect(pagesBtn.getAttribute('aria-pressed')).toBe('false'); // no panel is shown in the grid
+    fireEvent.click(pagesBtn);
+    expect(screen.getByRole('complementary', { name: 'Pages' })).toBeTruthy(); // back in Read view with the panel
+    const view = document.querySelector('.mk-pdf-view');
+    fireEvent.keyDown(view, { key: 'ArrowRight' });
+    expect(pageBox().value).toBe('2');
+    fireEvent.keyDown(view, { key: 'PageUp' });
+    expect(pageBox().value).toBe('1');
+    fireEvent.click(within(rail).getByRole('button', { name: 'Search' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search this PDF' }), { target: { value: 'odometer' } });
+    fireEvent.click(within(rail).getByRole('button', { name: 'Bookmarks' }));
+    fireEvent.click(within(rail).getByRole('button', { name: 'Search' }));
+    expect(screen.getByRole('searchbox', { name: 'Search this PDF' }).value).toBe('odometer');
+    fireEvent.click(screen.getByRole('button', { name: 'Close panel' }));
+    await waitFor(() => expect(document.activeElement).toBe(within(rail).getByRole('button', { name: 'Search' })));
+  });
+
+  it('on a phone, picking a page in the drawer or tapping the page closes it; Esc closes it too', async () => {
+    window.matchMedia = (q) => ({ matches: q.includes('max-width: 640px'), media: q, addEventListener() {}, removeEventListener() {} });
+    await open();
+    const rail = screen.getByRole('toolbar', { name: 'Side panels' });
+    fireEvent.click(within(rail).getByRole('button', { name: 'Pages' }));
+    fireEvent.click(within(screen.getByRole('complementary', { name: 'Pages' })).getAllByRole('option')[2]);
+    expect(screen.queryByRole('complementary')).toBeNull();
+    expect(pageBox().value).toBe('3');
+    fireEvent.click(within(rail).getByRole('button', { name: 'Bookmarks' }));
+    fireEvent.pointerDown(document.querySelector('.mk-pdf-view'));
+    expect(screen.queryByRole('complementary')).toBeNull();
+    fireEvent.click(within(rail).getByRole('button', { name: 'Search' }));
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search this PDF' }), { key: 'Escape' });
+    expect(screen.queryByRole('complementary')).toBeNull();
   });
 });

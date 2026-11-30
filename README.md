@@ -331,6 +331,9 @@ Props are unchanged except the new `fill`: with it the workbench takes its conta
 container a height); without it the page area is a fixed `min(78vh, 1100px)` as before. `title` now shows as a small
 label before the file name. The old Export menu button is gone: exports are on the Convert tab. Apps that test the
 workbench by button names: page tools (Rotate, Delete, Extract, Split, Compress, Move) are on the Pages tab.
+v0.63.1: the Sign menu became two ribbon tools, Signature and Initials; the side panel icons are a toolbar
+(`role="toolbar"`, "Side panels"). On phones a `fill` workbench keeps the page at least 60% of the screen tall, so the
+host should let it scroll there.
 
 ## Work on the kit
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../Button.jsx';
 import { SearchInput } from '../Inputs.jsx';
 import { findRegex, splitHits } from './marks.js';
@@ -10,14 +10,18 @@ const SHOW = 200;
  * Search panel: finds words on every page (text pages, and scans that were read), as edited.
  * Clicking a result jumps to its page.
  */
-export function SearchPanel({ pages, getLines, onJump, unread = 0, onReadScans }) {
-  const [q, setQ] = useState('');
+export function SearchPanel({ q, setQ, pages, getLines, onJump, unread = 0, onReadScans }) {
   const [hits, setHits] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const re = findRegex(q.trim());
+  // Search again only when the page order or an edited line changes, not on every mark drag.
+  const latest = useRef(pages);
+  latest.current = pages;
+  const searchKey = useMemo(() => pages.map((p) => `${p.key}:${(p.marks || []).filter((m) => m.type === 'edit').map((m) => `${m.lineId}=${m.text}`).join(',')}`).join('|'), [pages]);
 
   useEffect(() => {
+    const pages = latest.current;
     let gone = false;
     const rx = findRegex(q.trim());
     if (!rx) { setHits([]); setBusy(false); return undefined; }
@@ -43,7 +47,7 @@ export function SearchPanel({ pages, getLines, onJump, unread = 0, onReadScans }
       setBusy(false);
     }, 200);
     return () => { gone = true; clearTimeout(t); };
-  }, [q, pages, getLines]);
+  }, [q, searchKey, getLines]);
 
   const pageCount = new Set(hits.map((h) => h.pageIndex)).size;
   return (
@@ -63,7 +67,7 @@ export function SearchPanel({ pages, getLines, onJump, unread = 0, onReadScans }
         <ul className="mk-pdf-hits">
           {hits.slice(0, SHOW).map((h) => (
             <li key={h.key}>
-              <Button variant="ghost" size="sm" className="mk-pdf-hit" onClick={() => onJump(h.pageIndex)}>
+              <Button variant="ghost" size="sm" className="mk-pdf-hit" disabled={busy} onClick={() => onJump(h.pageIndex)}>
                 <span className="mk-pdf-hit-text">{splitHits(h.text, re).map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}</span>
                 <span className="mk-pdf-hit-page">p{h.pageIndex + 1}</span>
               </Button>
