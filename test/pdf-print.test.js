@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { printPdf, clearPrint } from '../src/pdf/print.js';
+import { printPdf, clearPrint, openPrinted } from '../src/pdf/print.js';
 
 // PH-228: printing goes through a hidden iframe of a blob URL; a blocked frame opens a new tab; URLs are revoked.
 const made = [];
@@ -33,6 +33,7 @@ describe('printPdf', () => {
     const frame = document.querySelector('iframe.mk-pdf-printframe');
     expect(frame.getAttribute('aria-hidden')).toBe('true');
     expect(frame.src).toBe('blob:test/1');
+    expect(revoked).toEqual([]); // kept while the print dialog may be open
     await new Promise((r) => { setTimeout(r, 40); });
     expect(document.querySelector('iframe')).toBeNull();
     expect(revoked).toEqual(['blob:test/1']);
@@ -46,6 +47,19 @@ describe('printPdf', () => {
     expect(document.querySelector('iframe')).toBeNull();
     const blocked = await printPdf(new Uint8Array([1]), { document: fakeDoc(() => { throw new Error('x'); }), window: { open: () => null } });
     expect(blocked).toBe('blocked');
+    // A click can still open it, and the URL lives until the next print.
+    const open2 = vi.fn(() => ({}));
+    expect(openPrinted({ open: open2 })).toBe(true);
+    expect(open2).toHaveBeenCalledWith('blob:test/2', '_blank');
+    expect(revoked).not.toContain('blob:test/2');
+  });
+
+  it('a print still loading when cleared settles as cancelled', async () => {
+    const doc = { createElement: (t) => document.createElement(t), body: { appendChild: (el) => document.body.appendChild(el) } };
+    const p = printPdf(new Uint8Array([1]), { document: doc });
+    clearPrint();
+    expect(await p).toBe('cancelled');
+    expect(revoked).toEqual(['blob:test/1']);
   });
 
   it('a new print removes the last one\'s frame and URL', async () => {

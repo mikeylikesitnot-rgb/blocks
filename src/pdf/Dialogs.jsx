@@ -160,14 +160,18 @@ export function ExportDialog({ kind, onClose, selectedCount, scansIn, canRead, o
 
 /* Print (PH-228): all pages, the current page, or the picked pages. The document is printed as it would
    download: marks drawn in, form values filled, pending deletions and redactions applied. */
-export function PrintDialog({ open, onClose, current, total, selectedCount, removals = 0, onPrint }) {
+export function PrintDialog({ open, onClose, current, total, selectedCount, removals = 0, onPrint, onOpenTab }) {
   const [scope, setScope] = useState('all');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { if (open) { setScope(selectedCount > 1 ? 'selected' : 'all'); setBusy(false); setError(''); } }, [open]);
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => { if (open) { setScope(selectedCount > 1 ? 'selected' : 'all'); setBusy(false); setError(''); setBlocked(false); } }, [open]);
   const go = async () => {
-    setBusy(true); setError('');
-    try { await onPrint(scope); onClose(); } catch (err) { setError(err.message || 'Could not print.'); } finally { setBusy(false); }
+    setBusy(true); setError(''); setBlocked(false);
+    try {
+      // 'blocked': the browser stopped both the print and the new tab; a button opens the PDF from a fresh click.
+      if (await onPrint(scope) === 'blocked') { setBlocked(true); setError('The browser blocked printing here. Open the PDF in a new tab and print it from there.'); } else onClose();
+    } catch (err) { setError(err.message || 'Could not print.'); } finally { setBusy(false); }
   };
   const opt = (value, title, note, disabled = false) => (
     <label className={`mk-pdf-opt${disabled ? ' mk-pdf-opt-off' : ''}`}>
@@ -185,6 +189,7 @@ export function PrintDialog({ open, onClose, current, total, selectedCount, remo
         {opt('selected', 'Picked pages', selectedCount > 1 ? `${selectedCount} pages picked in the Pages panel` : 'Pick pages in the Pages panel first', selectedCount < 2)}
       </div>
       {error && <p className="mk-pdf-err" role="alert">{error}</p>}
+      {blocked && onOpenTab && <Button variant="secondary" onClick={() => { if (onOpenTab()) onClose(); }}>Open PDF in a new tab</Button>}
     </Modal>
   );
 }

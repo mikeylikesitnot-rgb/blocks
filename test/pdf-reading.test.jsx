@@ -28,6 +28,7 @@ let printResult = 'printed';
 vi.mock('../src/pdf/print.js', () => ({
   printPdf: vi.fn(async (bytes) => { printed.push(bytes); return printResult; }),
   clearPrint: vi.fn(),
+  openPrinted: vi.fn(() => true),
 }));
 
 if (!window.PointerEvent) {
@@ -287,6 +288,7 @@ describe('PH-228 print', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Print' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Print' }));
     expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Open PDF in a new tab' })).toBeTruthy();
   });
 
   it('⌘P outside the workbench is left to the browser', async () => {
