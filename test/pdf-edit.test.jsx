@@ -17,6 +17,8 @@ vi.mock('../src/pdf/render.js', () => ({
   openPdf: vi.fn(async (bytes) => ({ numPages: (await PDFDocument.load(bytes)).getPageCount(), destroy: vi.fn() })),
   drawPage: vi.fn(async () => ({ promise: Promise.resolve(), cancel: vi.fn() })),
   isScanned: vi.fn(async () => false),
+  pageWithout: vi.fn(),
+  jpegCodec: {},
   pageAsJpeg: vi.fn(async () => ({ jpeg: JPEG, width: 612, height: 792 })),
   saveFile: vi.fn((name, bytes, type) => saved.push({ name, bytes, type })),
   shownAngle: (p, r) => (p.rotate + r) % 360,

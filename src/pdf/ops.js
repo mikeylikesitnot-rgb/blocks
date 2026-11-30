@@ -10,6 +10,8 @@ import {
 import { zipSync } from 'fflate';
 import { baseName, pagesFor } from './model.js';
 import { anchorFor, fitSize, hexToRgb, standardFontName, unsupportedChars, uprightSize } from './marks.js';
+import { dropUnreachable, removeFromPage } from './content.js';
+import { cutWords, removalRects } from './redact.js';
 
 /**
  * Load each source once per build; pdf-lib documents are not reused across builds.
@@ -92,14 +94,30 @@ export function fillForm(doc, values, lock) {
  * New PDF from `pages` ({ src, index, rotate, marks }) in that order.
  * Options: `replace` maps a page key to { jpeg, width, height } (Shrink scans);
  * `forms` and `lockForms` as in loadSources.
+ * Delete/redact marks (PH-226) take content out of the page (content.js). A page the engine
+ * can't clean safely is redrawn by `renderPage(page, rects)` -> { jpeg, view: [x0, y0, x1, y1] }
+ * (the source page, unturned, with the rects painted over) and becomes that image; without
+ * `renderPage` such a page is an error. `codec` lets partly covered JPEGs be painted.
+ * `report` (an object) gets `fallback`: the 1-based output pages that became images.
  */
-export async function buildPdf(sources, pages, { replace, forms, lockForms, textLayers } = {}) {
+export async function buildPdf(sources, pages, { replace, forms, lockForms, textLayers, renderPage, codec, report } = {}) {
   if (!pages.length) throw new Error('There are no pages to save.');
-  return assemble(await loadSources(sources, pages, { forms, lockForms }), pages, replace, textLayers);
+  return assemble(await loadSources(sources, pages, { forms, lockForms }), pages, { replace, textLayers, renderPage, codec, report });
+}
+
+/** A page whose content couldn't be cut safely: replace all it draws with the rendered image. */
+async function flattenPage(ctx, page, img) {
+  const c = ctx.out.context;
+  page.node.set(PDFName.of('Resources'), c.obj({}));
+  page.node.set(PDFName.of('Contents'), c.obj([]));
+  page.node.delete(PDFName.of('Annots'));
+  const jpg = await ctx.out.embedJpg(img.jpeg);
+  const [x0, y0, x1, y1] = img.view;
+  page.drawImage(jpg, { x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0) });
 }
 
 /** Write `pages` from already-loaded pdf-lib documents (so Split parses each source once). */
-async function assemble(docs, pages, replace, textLayers) {
+async function assemble(docs, pages, { replace, textLayers, renderPage, codec, report } = {}) {
   const out = await PDFDocument.create();
   const ctx = { out, fonts: {}, images: new Map() };
   // Copy each source's pages in one call, so a field with widgets on several pages is copied once.
@@ -118,7 +136,9 @@ async function assemble(docs, pages, replace, textLayers) {
       copies.get(k).push(copied[i]);
     });
   }
-  for (const p of pages) {
+  const fallback = [];
+  let removed = false;
+  for (const [pos, p] of pages.entries()) {
     const image = replace?.get(p.key);
     if (image) {
       const jpg = await out.embedJpg(image.jpeg);
@@ -130,7 +150,17 @@ async function assemble(docs, pages, replace, textLayers) {
     const base = copy.getRotation().angle || 0;
     if (p.rotate) copy.setRotation(degrees((((base + p.rotate) % 360) + 360) % 360));
     const page = out.addPage(copy);
-    const layer = textLayers?.get(`${p.src}:${p.index}`);
+    const rects = removalRects(p.marks);
+    if (rects.length) {
+      removed = true;
+      const done = await removeFromPage(out, page, rects, { codec });
+      if (!done.ok) {
+        if (!renderPage) throw new Error(`Page ${pos + 1} can’t have content removed safely here (${done.reason}).`);
+        await flattenPage(ctx, page, await renderPage(p, rects));
+        fallback.push(pos + 1);
+      }
+    }
+    const layer = cutWords(textLayers?.get(`${p.src}:${p.index}`), p.marks);
     // Wrap the page's own drawing in save/restore first: some files (scanners especially) leave a
     // scale or flip in effect at the end of the page, which would move the hidden text and marks.
     if (layer?.length || p.marks?.length) page.translateContent(0, 0);
@@ -138,6 +168,12 @@ async function assemble(docs, pages, replace, textLayers) {
     for (const mark of p.marks || []) await drawMark(ctx, page, mark);
   }
   keepFormFields(out, docs);
+  if (report) report.fallback = fallback;
+  if (removed) {
+    // The replaced streams, images and fields are still in the file until nothing points at them.
+    await out.flush();
+    dropUnreachable(out);
+  }
   return out.save({ useObjectStreams: true });
 }
 
@@ -262,6 +298,10 @@ export async function drawMark(ctx, page, mark) {
       page.drawImage(img, { x: anchor.x, y: anchor.y, width: size.w, height: size.h, rotate: degrees(rot) });
       return;
     }
+    case 'remove':
+      // The content itself is taken out by content.js; a redaction also gets its solid black box.
+      if (mark.mode === 'redact') for (const r of mark.rects || []) page.drawRectangle({ x: r.x, y: r.y, width: r.w, height: r.h, color: rgb(0, 0, 0) });
+      return;
     case 'edit': {
       // Cover the old words with the page's own background, then write the new line on the same baseline.
       page.drawRectangle({ x: box.x, y: box.y, width: box.w, height: box.h, color: color(mark.bg || '#ffffff') });
@@ -318,7 +358,6 @@ export async function drawTextLayer(ctx, page, words) {
 
 /** One file per group of positions (from parseRanges, or one group per page). */
 export async function splitPdf(sources, pages, groups, name, options = {}) {
-  const { textLayers } = options;
   const base = baseName(name);
   const docs = await loadSources(sources, pages, options);
   const files = [];
@@ -328,7 +367,9 @@ export async function splitPdf(sources, pages, groups, name, options = {}) {
     const first = group[0] + 1;
     const last = group[group.length - 1] + 1;
     const label = first === last ? `p${first}` : `p${first}-${last}`;
-    files.push({ name: `${base} ${label}.pdf`, bytes: await assemble(docs, picked, null, textLayers) });
+    const report = {};
+    files.push({ name: `${base} ${label}.pdf`, bytes: await assemble(docs, picked, { ...options, replace: null, report }) });
+    if (options.report && report.fallback?.length) (options.report.fallback ||= []).push(...report.fallback.map((n) => group[n - 1] + 1));
   }
   return files;
 }
@@ -349,7 +390,7 @@ export async function replacePages(bytes, images) {
   const pages = pagesFor('out', doc.getPageCount());
   const replace = new Map();
   for (const [i, img] of images) if (pages[i]) replace.set(pages[i].key, img);
-  return assemble(new Map([['out', doc]]), pages, replace);
+  return assemble(new Map([['out', doc]]), pages, { replace });
 }
 
 /** How many form fields a PDF has (0 when it has no form or the form can't be read). */

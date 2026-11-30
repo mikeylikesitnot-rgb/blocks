@@ -346,6 +346,20 @@ v0.64.1: on a highlight, underline or strike made from a selection, a drag or do
 (a plain click still picks the mark; move those marks with the arrow keys); image placements inside annotation
 appearances are placed correctly and tagged `annot`.
 
+**v0.65.0 Real delete and redact (Project Hub PH-226).** The Select tool's popup now has Redact and Delete for the
+PDF's own words, a picked image and a box; ⌫ runs Delete. Each is a `remove` mark (`{ mode: 'delete'|'redact', scope:
+'text'|'box'|'image', rects }`), shown white or black over the page and undoable until download. Writing the file
+(`buildPdf`, `splitPdf`, Extract, Export → page images) takes the content out of the page's content stream
+(`src/pdf/content.js`): glyphs are cut from Tj/TJ with kerning so the rest stays put, images and shapes inside are
+removed, partly covered images get those pixels painted, shapes crossing a box are clipped, OCR words under it are not
+written, notes/links over it are dropped, and objects nothing points at are left out of the file. Pages it can't cut
+safely (Type3 or unknown fonts, form fields in the area, unusual image formats, damaged streams) become 200 dpi images
+with the area painted, and the workbench names them after the download. New `buildPdf` options: `renderPage(page,
+rects)` (how such a page is drawn; without it they are an error), `codec` (JPEG pixels), `report` (gets `fallback`, the
+output page numbers that became images). Apps that test the workbench: a box drag always picks its area (Copy, Redact,
+Delete), and the box's Delete is now "Delete" (content and my marks inside) instead of "Delete N marks"; the Download
+dialog opens when deletions or redactions are waiting.
+
 ## Work on the kit
 
 ```bash

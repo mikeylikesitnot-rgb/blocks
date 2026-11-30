@@ -12,6 +12,8 @@ vi.mock('../src/pdf/render.js', () => ({
   openPdf: vi.fn(async (bytes) => ({ numPages: (await PDFDocument.load(bytes)).getPageCount(), destroy: vi.fn() })),
   drawPage: vi.fn(async () => ({ promise: Promise.resolve(), cancel: vi.fn() })),
   isScanned: vi.fn(async () => false),
+  pageWithout: vi.fn(),
+  jpegCodec: {},
   pageAsJpeg: vi.fn(),
   saveFile: vi.fn((name, bytes, type) => saved.push({ name, bytes, type })),
   shownAngle: (p, r) => (p.rotate + r) % 360,
@@ -143,14 +145,47 @@ describe('PH-225 Select tool', () => {
     expect([box.selectionStart, box.selectionEnd]).toEqual([6, 12]);
   });
 
-  it('clicking an image outlines it; PDF content gets no Delete or Redact yet (PH-226)', async () => {
+  it('clicking an image outlines it and offers Redact and Delete (PH-226); Delete is an undoable deletion', async () => {
     const layer = await open();
     press(layer, px(350, 450));
     fireEvent.pointerUp(layer, px(350, 450));
     expect(document.querySelector('.mk-pdf-objsel')).toBeTruthy();
-    drag(layer, at(LINES[0], 0), at(LINES[0], 3));
-    expect(popup()).toBeTruthy();
-    expect(within(popup()).queryByRole('button', { name: /^(Delete|Redact)/ })).toBeNull();
+    const bar = screen.getByRole('toolbar', { name: 'Selected image' });
+    expect([...bar.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Redact', 'Delete']);
+    act1('Delete', bar);
+    const mark = await screen.findByRole('button', { name: 'Deletion' });
+    expect(mark.querySelector('.mk-pdf-remove-bar')).toBeTruthy();
+    expect(await screen.findByText(/1 mark/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Deletion' })).toBeNull());
+  });
+
+  it('Redact on words: a black box, the words leave the text layer, and Download says it is permanent', async () => {
+    const layer = await open();
+    drag(layer, at(LINES[0], 4), at(LINES[0], 11)); // "WBANW13"
+    act1('Redact');
+    const mark = await screen.findByRole('button', { name: 'Redaction: WBANW13' });
+    expect(mark.className).toMatch(/mk-pdf-remove-redact/);
+    // The redacted letters can't be selected or copied any more.
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    const p = at(LINES[0], 1);
+    t += 1000;
+    fireEvent.pointerDown(layer, { ...p, timeStamp: t }); fireEvent.pointerUp(layer, p);
+    fireEvent.pointerDown(layer, { ...p, timeStamp: t + 100 }); fireEvent.pointerUp(layer, p);
+    fireEvent.pointerDown(layer, { ...p, timeStamp: t + 200 });
+    act1('Copy');
+    await waitFor(() => expect(copied.at(-1)).toBe('VIN 5'));
+    fireEvent.keyDown(layer, { key: 'Escape' });
+    // Delete key on a selection deletes it.
+    drag(layer, at(LINES[1], 6), at(LINES[1], 12));
+    fireEvent.keyDown(layer, { key: 'Delete' });
+    expect(await screen.findByRole('button', { name: 'Deletion: Jordan' })).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Download' })[0]);
+    const dlg = await screen.findByRole('dialog');
+    expect(within(dlg).getByText(/1 redaction and 1 deletion will be permanent/)).toBeTruthy();
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Download' }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(await ops(saved[0].bytes)).toMatch(/0 0 0 rg/); // the redaction's black box
   });
 
   it('a box on empty space picks the marks inside; ⌫ deletes them in one step; Esc clears', async () => {
@@ -163,14 +198,19 @@ describe('PH-225 Select tool', () => {
     drag(layer, px(20, 760), px(250, 600));
     expect(document.querySelector('.mk-pdf-boxsel')).toBeTruthy();
     expect(screen.getByRole('toolbar', { name: 'Selected area' })).toBeTruthy();
-    expect(within(screen.getByRole('toolbar', { name: 'Selected area' })).getByRole('button', { name: 'Delete 2 marks' })).toBeTruthy();
+    const area = screen.getByRole('toolbar', { name: 'Selected area' });
+    expect([...area.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Copy', 'Redact', 'Delete']);
     fireEvent.keyDown(layer, { key: 'Escape' });
     expect(document.querySelector('.mk-pdf-boxsel')).toBeNull();
+    // ⌫ on a box: the PDF content inside is marked for deletion and my marks inside go, in one step.
     drag(layer, px(20, 760), px(250, 600));
     fireEvent.keyDown(layer, { key: 'Backspace' });
-    await waitFor(() => expect(screen.queryByText(/\d marks?\b/)).toBeNull());
+    expect(await screen.findByRole('button', { name: /^Deletion/ })).toBeTruthy();
+    await waitFor(() => expect(document.querySelectorAll('.mk-pdf-mark-markup')).toHaveLength(0));
+    expect(screen.getByText(/1 mark\b/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByText(/2 marks/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Deletion/ })).toBeNull());
   });
 
   it('a drag across only a line break selects nothing; Shift-click extends from a plain click', async () => {
@@ -204,7 +244,7 @@ describe('PH-225 Select tool', () => {
     drag(layer, at(LINES[0], 0), at(LINES[0], 3));
     const bar = popup();
     const btns = bar.querySelectorAll('button');
-    expect([...btns].map((b) => b.textContent)).toEqual(['Copy', 'Highlight', 'Underline', 'Strike', 'Edit']);
+    expect([...btns].map((b) => b.textContent)).toEqual(['Copy', 'Highlight', 'Underline', 'Strike', 'Edit', 'Redact', 'Delete']);
     // The popup comes first inside the layer, so Tab from the page reaches it; arrows move along it.
     expect(layer.querySelector('button')).toBe(btns[0]);
     btns[0].focus();

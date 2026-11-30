@@ -11,11 +11,13 @@ import {
   MARKUP_STYLES, boxContents, charAt, charsOf, hitText, markupMark, ordered, selRects, selSegments, selText, textOffsets, wordAt,
 } from './select.js';
 import { imageAt } from './pageObjects.js';
+import { isRemoval, removalMark } from './redact.js';
 
 const RESIZABLE = new Set(['hl', 'image', 'stamp']);
 const KEEP_RATIO = new Set(['image', 'stamp']);
 const NAMES = { hl: 'Highlight', ink: 'Drawing', text: 'Text', stamp: 'Stamp', note: 'Note', image: 'Signature', edit: 'Edited line', markup: 'Markup' };
-const markName = (m) => (m.type === 'markup' ? MARKUP_STYLES[m.style]?.label || 'Markup' : NAMES[m.type]);
+const markName = (m) => (m.type === 'markup' ? MARKUP_STYLES[m.style]?.label || 'Markup'
+  : m.type === 'remove' ? (m.mode === 'redact' ? 'Redaction' : 'Deletion') : NAMES[m.type]);
 const POPUP_GAP = 8;
 
 /** Width and height in points of typed text at `size` (Helvetica metrics, as the PDF writer uses). */
@@ -264,8 +266,8 @@ export function EditLayer({
       if (ev?.type === 'pointercancel') return;
       if (!moved) { setPick(img ? { kind: 'image', image: img } : null); return; }
       const box = boxOf({ left: Math.min(p[0], pp[0]), top: Math.min(p[1], pp[1]), width: Math.abs(pp[0] - p[0]), height: Math.abs(pp[1] - p[1]) });
-      const got = boxContents(box, { lines, images, marks });
-      setPick(got.text || got.markIds.length || got.imageIds.length ? { kind: 'box', box, ...got } : null);
+      // A box always picks its area (it may hold shapes only); my pending deletions inside aren't picked.
+      setPick({ kind: 'box', box, ...boxContents(box, { lines, images, marks: marks.filter((m) => !isRemoval(m)) }) });
     });
   }
 
@@ -305,7 +307,7 @@ export function EditLayer({
     }
     setPick(null);
     onSelect(m.id);
-    if (m.type === 'edit') return; // an edited line stays where the old words are
+    if (m.type === 'edit' || isRemoval(m)) return; // an edited line or a deletion stays where the old content is
     if (editing?.id === m.id) return;
     layer.current?.focus({ preventScroll: true });
     finishEditing();
@@ -349,14 +351,16 @@ export function EditLayer({
     }
     if (mod && e.key.toLowerCase() === 'c' && picked.text) { e.preventDefault(); copy(picked.text); return; }
     if (inPopup) return; // the popup's buttons take Enter and Space themselves
-    if ((e.key === 'Delete' || e.key === 'Backspace') && pick?.kind === 'box' && pick.markIds.length) {
-      e.preventDefault(); e.stopPropagation(); deleteBoxMarks(); return;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && (textPick || pick?.kind === 'box' || pick?.kind === 'image')) {
+      e.preventDefault(); e.stopPropagation();
+      if (textPick) removeText('delete'); else if (pick.kind === 'box') removeBox('delete'); else removeImage('delete');
+      return;
     }
     const m = marks.find((x) => x.id === selected);
     if (!m) return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); edit.remove(m.id); onSelect(null); return; }
     if (e.key === 'Enter' && (m.type === 'text' || m.type === 'note')) { e.preventDefault(); if (m.type === 'text') { edit.begin(); setEditing({ id: m.id, isNew: false }); } else onNote(m, false); return; }
-    if (m.type === 'edit') return;
+    if (m.type === 'edit' || isRemoval(m)) return;
     const step = e.shiftKey ? 10 : 1;
     const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
     if (!d) return;
@@ -423,15 +427,26 @@ export function EditLayer({
     setPick(null);
     onTool?.('edittext');
   }
-  function deleteBoxMarks() {
-    edit.removeMany(pick.markIds);
-    setPick(pick.text || pick.imageIds.length ? { ...pick, markIds: [] } : null);
+  /* Delete and Redact (PH-226): a removal mark over what is picked. The content leaves the file when
+     it is downloaded; until then Undo (or the mark's own button) brings it back. */
+  function addRemoval(mode, scope, rects, words, dropIds = []) {
+    const m = removalMark(mode, scope, rects, words);
+    if (!m) return;
+    if (dropIds.length) edit.replaceMany(dropIds, m); else edit.add(m);
+    setPick(null);
+    onSelect(null);
     layer.current?.focus({ preventScroll: true });
+    toast(`${mode === 'redact' ? 'Redacted' : 'Deleted'} · removed from the file when you download · Undo brings it back`);
   }
+  const removeText = (mode) => addRemoval(mode, 'text', selRects(lines, textPick.a, textPick.b), picked.text);
+  // Box Delete also takes my marks inside; Redact draws over them.
+  const removeBox = (mode) => addRemoval(mode, 'box', [pick.box], pick.text, mode === 'delete' ? pick.markIds : []);
+  // Image Delete takes only the image; Redact blacks out its whole area.
+  const removeImage = (mode) => addRemoval(mode, mode === 'delete' ? 'image' : 'box', [pick.image.box], '');
 
-  /* The popup over what is picked: text gets Copy, Highlight, Underline, Strike and Edit; a box
-     gets Copy (its words) and Delete (my marks inside); a mark gets Delete. Deleting or redacting
-     the PDF's own text and images comes with PH-226, so those choices are not offered yet. */
+  /* The popup over what is picked: text gets Copy, Highlight, Underline, Strike, Edit, Redact and
+     Delete; a box gets Copy (its words), Redact and Delete; an image Redact and Delete; a mark
+     gets Delete (a pending deletion or redaction gets Undo instead). */
   const sel = marks.find((m) => m.id === selected);
   const selRect = sel && rectOf(sel.type === 'ink' ? inkBox(sel.points, sel.width) : sel.box);
   let popup = null;
@@ -449,17 +464,29 @@ export function EditLayer({
         { k: 'ul', label: 'Underline', run: () => addMarkup('ul') },
         { k: 'st', label: 'Strike', run: () => addMarkup('st') },
         { k: 'edit', label: 'Edit', title: 'Change these words (Edit text)', run: editWords, gap: true },
+        { k: 'redact', label: 'Redact', title: 'Black out and remove these words from the file', run: () => removeText('redact'), gap: true },
+        { k: 'del', label: 'Delete', title: 'Remove these words from the file (⌫)', danger: true, run: () => removeText('delete') },
       ];
-    } else if (pick?.kind === 'box' && (pick.text || pick.markIds.length)) {
+    } else if (pick?.kind === 'box') {
       const v = rectOf(pick.box);
       area = { left: v.left, top: v.top, bottom: v.top + v.height };
       label = 'Selected area';
       if (pick.text) acts.push({ k: 'copy', label: 'Copy', title: 'Copy the words in the box (⌘C)', run: () => copy(pick.text) });
-      if (pick.markIds.length) acts.push({ k: 'del', label: pick.markIds.length === 1 ? 'Delete mark' : `Delete ${pick.markIds.length} marks`, title: 'Delete (⌫)', danger: true, run: deleteBoxMarks });
+      acts.push({ k: 'redact', label: 'Redact', title: 'Black out and remove everything in the box from the file', run: () => removeBox('redact'), gap: !!pick.text });
+      acts.push({ k: 'del', label: 'Delete', title: `Remove everything in the box from the file${pick.markIds.length ? ', and my marks in it' : ''} (⌫)`, danger: true, run: () => removeBox('delete') });
+    } else if (pick?.kind === 'image') {
+      const v = rectOf(pick.image.box);
+      area = { left: v.left, top: v.top, bottom: v.top + v.height };
+      label = 'Selected image';
+      acts = [
+        { k: 'redact', label: 'Redact', title: 'Black out the image’s area and remove what is under it', run: () => removeImage('redact') },
+        { k: 'del', label: 'Delete', title: 'Remove the image from the file (⌫)', danger: true, run: () => removeImage('delete') },
+      ];
     } else if (sel && selRect) {
       area = { left: selRect.left, top: selRect.top, bottom: selRect.top + selRect.height };
       label = markName(sel);
-      acts = [{ k: 'del', label: 'Delete', title: 'Delete (⌫)', danger: true, run: () => { edit.remove(sel.id); onSelect(null); layer.current?.focus({ preventScroll: true }); } }];
+      const undoLabel = isRemoval(sel) ? `Undo ${sel.mode === 'redact' ? 'redaction' : 'deletion'}` : 'Delete';
+      acts = [{ k: 'del', label: undoLabel, title: `${undoLabel} (⌫)`, danger: !isRemoval(sel), run: () => { edit.remove(sel.id); onSelect(null); layer.current?.focus({ preventScroll: true }); } }];
     }
     if (area && acts.length) {
       // Above the selection when it fits there (its real height is measured once drawn), else below it.
@@ -581,7 +608,7 @@ export function EditLayer({
           <div key={m.id} data-mk-mark={m.id} role="button" tabIndex={tool === 'select' || (tool === 'edittext' && m.type === 'edit') ? 0 : -1}
             onKeyDown={(e) => { if (tool === 'edittext' && m.type === 'edit' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); openEdit(m); } }}
             aria-label={`${markName(m)}${m.text ? `: ${m.text}` : m.label ? `: ${m.label}` : ''}`} aria-pressed={selected === m.id}
-            className={cx('mk-pdf-mark', `mk-pdf-mark-${m.type}`, m.type === 'markup' && `mk-pdf-markup-${m.style}`)}
+            className={cx('mk-pdf-mark', `mk-pdf-mark-${m.type}`, m.type === 'markup' && `mk-pdf-markup-${m.style}`, m.type === 'remove' && `mk-pdf-remove-${m.mode}`)}
             style={{ left: r.left, top: r.top, width: r.width, height: r.height, ...(m.type === 'hl' ? { background: m.color } : null), ...(m.type === 'edit' && lineOpen?.line.id === m.lineId ? { visibility: 'hidden' } : null) }}
             onPointerDown={(e) => onMarkDown(e, m)}
             onFocus={() => { if (tool === 'select') { setPick(null); onSelect(m.id); } }}
@@ -590,7 +617,11 @@ export function EditLayer({
               const v = rectOf(q);
               return <span key={k} className="mk-pdf-markup-bar" style={{ left: v.left - r.left, top: v.top - r.top, width: v.width, height: Math.max(v.height, 1), background: m.color }} />;
             })}
-            {m.type !== 'hl' && m.type !== 'markup' && (
+            {m.type === 'remove' && (m.rects || []).map((q, k) => {
+              const v = rectOf(q);
+              return <span key={k} className="mk-pdf-remove-bar" style={{ left: v.left - r.left, top: v.top - r.top, width: v.width, height: v.height }} />;
+            })}
+            {m.type !== 'hl' && m.type !== 'markup' && m.type !== 'remove' && (
               <div className="mk-pdf-mark-in" style={inner}>
                 {m.type === 'text' && (isEditing
                   ? <textarea autoFocus aria-label="Text" className="mk-pdf-text-edit" value={m.text}

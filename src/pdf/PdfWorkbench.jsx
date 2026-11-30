@@ -9,7 +9,10 @@ import {
   baseName, insertPages, movePage, nextZoom, pagesFor, pushHistory, removePages, rotatePages, selectedInOrder, ZOOM_BASE,
 } from './model.js';
 import { buildPdf, formFieldCount, replacePages, splitPdf, zipFiles } from './ops.js';
-import { imageToPdfBytes, isScanned, openPdf, pageAsJpeg, pageAsPng, pageImages, pageTextLines, samplePage, saveFile } from './render.js';
+import {
+  imageToPdfBytes, isScanned, jpegCodec, openPdf, pageAsJpeg, pageAsPng, pageImages, pageTextLines, pageWithout, samplePage, saveFile,
+} from './render.js';
+import { cutLines, isRemoval, pageList, permanentNote, removalCounts } from './redact.js';
 import { readPage, stopOcr } from './ocr.js';
 import { toDocx, toText, toXlsx } from './export.js';
 import { OcrBanner } from './OcrBanner.jsx';
@@ -270,17 +273,34 @@ export function PdfWorkbench({
     anchor.current = to;
   };
 
-  /** Form values and Lock form go into every file this workbench writes. */
-  const output = () => ({
+  /** Form values, Lock form, read text and deletions/redactions go into every file this workbench writes. */
+  const output = (report = {}) => ({
     forms: new Map(Object.entries(formValues)),
     lockForms,
     textLayers: new Map([...ocrRef.current].map(([k, r]) => [k, r.words])),
+    // A page the removal engine can't clean safely is redrawn as an image with the areas painted over.
+    renderPage: (p, rects) => pageWithout(docs.current.get(p.src), p.index, rects),
+    codec: jpegCodec,
+    report,
   });
+  /** After a save: name the pages that had to become images so deleted content is really gone. */
+  const noteFallback = (report) => {
+    const fb = report.fallback || [];
+    if (!fb.length) return;
+    const one = fb.length === 1;
+    const list = pageList(fb);
+    const msg = `${list[0].toUpperCase()}${list.slice(1)} ${one ? 'was' : 'were'} saved as ${one ? 'an image' : 'images'} (200 dpi) so the removed content is really gone; ${one ? 'its' : 'their'} text can’t be selected.`;
+    toast.info(msg);
+    setAnnounce(msg);
+  };
+  const removals = removalCounts(pages);
+  const permanent = permanentNote(removals);
   const save = (bytesOut, fileName) => saveFile(fileName, bytesOut);
   const editedPages = pages.filter((p) => (p.marks || []).some((m) => m.type === 'edit')).length;
   /** Download; with removeOld, pages with edited lines become images so the old words are really gone. */
   const downloadAll = async (removeOld) => {
-    let out = await buildPdf(bytes.current, pages, output());
+    const report = {};
+    let out = await buildPdf(bytes.current, pages, output(report));
     if (removeOld) {
       const doc = await openPdf(out, workerSrc);
       try {
@@ -292,17 +312,22 @@ export function PdfWorkbench({
       } finally { doc.destroy(); }
     }
     save(out, name);
+    noteFallback(report);
   };
-  const download = () => { if (editedPages) setDialog('download'); else run(() => downloadAll(false)); };
+  const download = () => { if (editedPages || permanent) setDialog('download'); else run(() => downloadAll(false)); };
   const extract = () => run(async () => {
     const picked = selectedInOrder(pages, selected);
-    save(await buildPdf(bytes.current, picked, output()), `${baseName(name)} pages.pdf`);
+    const report = {};
+    save(await buildPdf(bytes.current, picked, output(report)), `${baseName(name)} pages.pdf`);
     toast(`Saved ${picked.length} page${picked.length === 1 ? '' : 's'} as a new PDF`);
+    noteFallback(report);
   });
   const split = async (groups) => {
-    const parts = await splitPdf(bytes.current, pages, groups, name, output());
+    const report = {};
+    const parts = await splitPdf(bytes.current, pages, groups, name, output(report));
     saveFile(`${baseName(name)} split.zip`, zipFiles(parts), 'application/zip');
     toast(`Split into ${parts.length} file${parts.length === 1 ? '' : 's'}`);
+    noteFallback(report);
   };
   const buildCompressed = async (mode) => {
     if (mode === 'light') return buildPdf(bytes.current, pages, output());
@@ -335,6 +360,8 @@ export function PdfWorkbench({
     patch: (id, p) => apply((ps) => updateMark(ps, curKey, id, p), false),
     remove: (id) => apply((ps) => removeMark(ps, curKey, id), true),
     removeMany: (ids) => apply((ps) => removeMarks(ps, curKey, ids), true),
+    // Box Delete: my marks inside go and the deletion is added, as one undo step.
+    replaceMany: (ids, mark) => apply((ps) => addMark(removeMarks(ps, curKey, ids), curKey, mark), true),
     discard: (id) => apply((ps) => removeMark(ps, curKey, id), false),
     // A new mark left empty: take it away together with the undo step that added it.
     cancelAdd: (id) => { setHistory((h) => h.slice(0, -1)); apply((ps) => removeMark(ps, curKey, id), false); },
@@ -347,9 +374,11 @@ export function PdfWorkbench({
     return cache.current.get(k);
   };
   // A page read by OCR uses the lines that were read; other pages use their own text.
+  // Words waiting to be deleted or redacted are left out, so Select, Search and Export see what the download holds.
   const getLines = useCallback((p) => {
     const read = ocrRef.current.get(`${p.src}:${p.index}`);
-    return read ? Promise.resolve({ lines: read.lines, view: read.view }) : cached(lineCache, p, pageTextLines);
+    const got = read ? Promise.resolve({ lines: read.lines, view: read.view }) : cached(lineCache, p, pageTextLines);
+    return (p.marks || []).some(isRemoval) ? got.then((t) => ({ ...t, lines: cutLines(t.lines, p.marks) })) : got;
   }, [docsVersion, ocrVersion]);
   const getImages = useCallback((p) => cached(imageCache, p, pageImages), [docsVersion]);
 
@@ -430,7 +459,7 @@ export function PdfWorkbench({
     for (const p of targets) {
       const read = ocrRef.current.get(`${p.src}:${p.index}`);
       // A read page exports what was read (turned pages included); other pages their own text.
-      const { lines } = read ? { lines: read.textLines || read.lines } : await getLines(p);
+      const { lines } = read ? { lines: cutLines(read.textLines || read.lines, p.marks) } : await getLines(p);
       const edits = new Map((p.marks || []).filter((m) => m.type === 'edit').map((m) => [m.lineId, m.text]));
       pagesLines.push({ lines: lines.map((l) => (edits.has(l.id) ? { ...l, text: edits.get(l.id) } : l)).filter((l) => l.text) });
     }
@@ -734,7 +763,8 @@ export function PdfWorkbench({
                 selected={markSel} onSelect={setMarkSel} edit={edit}
                 values={formValues[cur.src]} setValue={setFormValue(cur.src)}
                 onNote={(m, isNew) => setNoteEdit({ key: cur.key, id: m.id, text: m.text || '', isNew })}
-                getLines={getLines} sampleFor={sampleFor} onLines={setLineCount} linesVersion={ocrVersion}
+                getLines={getLines} sampleFor={sampleFor} onLines={setLineCount}
+                linesVersion={`${ocrVersion}:${(cur.marks || []).filter(isRemoval).map((m) => m.id).join(',')}`}
                 getImages={getImages} onTool={pickTool} />
             </div>
           </div>
@@ -749,7 +779,7 @@ export function PdfWorkbench({
         onJump={(i) => { setCurrent(i); setSelected([pages[i].key]); setView('read'); }}
         onReplaceAll={replaceAll}
         onRevert={(key, id) => apply((ps) => removeMark(ps, key, id), true)} />
-      <DownloadDialog open={dialog === 'download'} editedPages={editedPages} onClose={() => setDialog(null)}
+      <DownloadDialog open={dialog === 'download'} editedPages={editedPages} permanent={permanent} onClose={() => setDialog(null)}
         onDownload={(removeOld) => run(() => downloadAll(removeOld))} />
       <SignDialog open={!!signKind} kind={signKind || 'signature'} onClose={() => setSignKind(null)}
         onPick={(sig) => { setSignKind(null); setPlacing(sig); setMarkSel(null); }} />

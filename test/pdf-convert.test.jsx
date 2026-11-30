@@ -25,6 +25,8 @@ vi.mock('../src/pdf/render.js', () => ({
   drawPage: vi.fn(async () => ({ promise: Promise.resolve(), cancel: vi.fn() })),
   // Page 1 and 2 are scans; page 3 has text.
   isScanned: vi.fn(async (_doc, index) => index < 2),
+  pageWithout: vi.fn(),
+  jpegCodec: {},
   pageAsJpeg: vi.fn(),
   pageAsPng: vi.fn(async (_doc, i) => new Uint8Array([137, 80, 78, 71, i])),
   imageToPdfBytes: vi.fn(async () => { const d = await PDFDocument.create(); d.addPage([792, 612]); return d.save(); }),

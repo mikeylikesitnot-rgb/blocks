@@ -1,0 +1,890 @@
+/* Real delete and redact (PH-226): take content out of a page's content stream, so it is gone
+   from the file, not just covered.
+
+   The page's content streams are read (pdf-lib objects; Flate and the other stream filters via
+   pdf-lib, image pixels via fflate), split into operators, and replayed with the graphics and text
+   state (q/Q, cm, BT/ET, Tm, Td, TD, T*, Tf, Tc, Tw, Tz, TL, Ts, Tj, TJ, ', "). Each glyph's place
+   comes from its font's widths (simple fonts: Widths/FirstChar or the standard 14 metrics; Type0
+   with Identity-H 2-byte codes: W/DW). Then, for each region (PDF points, the page's own space):
+     - glyphs whose middle is inside are dropped from their Tj/TJ, and a kerning number of the same
+       width put in their place, so the glyphs after them stay exactly where they were;
+     - images (Do of an image XObject, inline images) wholly inside are dropped; one partly inside
+       gets the covered pixels painted white (delete) or black (redact) in a new copy of the image;
+     - vector paths wholly inside are dropped; for a box, paths partly inside are clipped around it;
+     - form XObjects are walked the same way (a changed one is copied, never edited in place);
+     - annotations over the region are dropped; marked-content tags around removed content lose
+       their ActualText/Alt (they become plain BMC).
+   Anything that can't be placed safely (Type3 or unknown fonts or encodings, vertical text, image
+   masks, unusual image formats, form fields over the region, a stream that doesn't parse) makes
+   removeFromPage return { ok: false, reason }, and the caller redraws that page as an image. */
+import {
+  PDFArray, PDFDict, PDFName, PDFNumber, PDFRawStream, PDFRef, PDFStream, StandardFontEmbedder, decodePDFRawStream,
+} from 'pdf-lib';
+import { unzlibSync, zlibSync } from 'fflate';
+
+/** Thrown inside the engine when a page has to fall back to an image. */
+class Unsafe extends Error {}
+const unsafe = (reason) => { throw new Unsafe(reason); };
+
+/* ---------- matrices and boxes ---------- */
+
+/** [a b c d e f] × [a b c d e f]: apply m first, then n. */
+const mul = (m, n) => [
+  m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3],
+  m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3],
+  m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5],
+];
+const apply = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+function invert(m) {
+  const det = m[0] * m[3] - m[1] * m[2];
+  if (!Number.isFinite(det) || Math.abs(det) < 1e-12) return null;
+  return [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det];
+}
+const ID = [1, 0, 0, 1, 0, 0];
+/** Box {x0, y0, x1, y1} around points. */
+function bounds(pts) {
+  let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
+  for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  return { x0, y0, x1, y1 };
+}
+const quadBox = (m, x0, y0, x1, y1) => bounds([apply(m, x0, y0), apply(m, x1, y0), apply(m, x1, y1), apply(m, x0, y1)]);
+const pointIn = (r, [x, y]) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
+const boxInside = (b, r, tol = 0) => b.x0 >= r.x0 - tol && b.x1 <= r.x1 + tol && b.y0 >= r.y0 - tol && b.y1 <= r.y1 + tol;
+const overlaps = (b, r) => b.x0 < r.x1 && b.x1 > r.x0 && b.y0 < r.y1 && b.y1 > r.y0;
+
+/* ---------- lexer ---------- */
+
+const WS = new Uint8Array(256);
+for (const c of [0, 9, 10, 12, 13, 32]) WS[c] = 1;
+const DL = new Uint8Array(256);
+for (const c of '()<>[]{}/%') DL[c.charCodeAt(0)] = 1;
+const latin1 = (b) => { let s = ''; for (let i = 0; i < b.length; i += 1) s += String.fromCharCode(b[i]); return s; };
+const hexv = (c) => (c >= 48 && c <= 57 ? c - 48 : c >= 65 && c <= 70 ? c - 55 : c >= 97 && c <= 102 ? c - 87 : -1);
+
+function literal(b, i) {
+  const out = [];
+  let depth = 1;
+  i += 1;
+  while (i < b.length) {
+    const c = b[i];
+    if (c === 92) { // backslash
+      const d = b[i + 1];
+      i += 2;
+      if (d === 110) out.push(10); else if (d === 114) out.push(13); else if (d === 116) out.push(9);
+      else if (d === 98) out.push(8); else if (d === 102) out.push(12);
+      else if (d === 13) { if (b[i] === 10) i += 1; } else if (d === 10) { /* line continuation */ }
+      else if (d >= 48 && d <= 55) {
+        let v = d - 48;
+        for (let k = 0; k < 2 && b[i] >= 48 && b[i] <= 55; k += 1) { v = v * 8 + (b[i] - 48); i += 1; }
+        out.push(v & 255);
+      } else if (d !== undefined) out.push(d);
+      continue;
+    }
+    if (c === 40) depth += 1;
+    if (c === 41 && (depth -= 1) === 0) return [Uint8Array.from(out), i + 1];
+    out.push(c);
+    i += 1;
+  }
+  unsafe('a text string never ends');
+  return null;
+}
+
+function hexString(b, i) {
+  const out = [];
+  let hi = -1;
+  i += 1;
+  while (i < b.length && b[i] !== 62) {
+    const v = hexv(b[i]);
+    i += 1;
+    if (v < 0) continue;
+    if (hi < 0) hi = v; else { out.push(hi * 16 + v); hi = -1; }
+  }
+  if (i >= b.length) unsafe('a hex string never ends');
+  if (hi >= 0) out.push(hi * 16);
+  return [Uint8Array.from(out), i + 1];
+}
+
+function nameAt(b, i) {
+  const s = i + 1;
+  let j = s;
+  while (j < b.length && !WS[b[j]] && !DL[b[j]]) j += 1;
+  const raw = latin1(b.subarray(s, j));
+  return [{ name: raw.replace(/#([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))) }, j];
+}
+
+/**
+ * A content stream as operators: [{ op, args, start, end }], start/end being byte offsets of the
+ * whole operation (operands and operator). Values: numbers, { name }, { str: Uint8Array },
+ * arrays, { dict: { key: value } }, booleans, null. Inline images are one { op: 'BI', dict }.
+ */
+export function lex(b) {
+  const ops = [];
+  let args = [];
+  let argStart = -1;
+  const nest = [];
+  const put = (v, at) => {
+    if (nest.length) { nest[nest.length - 1].items.push(v); return; }
+    if (!args.length) argStart = at;
+    args.push(v);
+  };
+  const dictOf = (items) => {
+    const d = {};
+    for (let k = 0; k + 1 < items.length; k += 2) if (items[k]?.name !== undefined) d[items[k].name] = items[k + 1];
+    return { dict: d };
+  };
+  let i = 0;
+  const n = b.length;
+  while (i < n) {
+    const c = b[i];
+    if (WS[c]) { i += 1; continue; }
+    if (c === 37) { while (i < n && b[i] !== 10 && b[i] !== 13) i += 1; continue; }
+    const at = i;
+    if (c === 47) { const [v, j] = nameAt(b, i); i = j; put(v, at); continue; }
+    if (c === 40) { const [str, j] = literal(b, i); i = j; put({ str }, at); continue; }
+    if (c === 60) {
+      if (b[i + 1] === 60) { nest.push({ kind: 'dict', items: [], at }); i += 2; continue; }
+      const [str, j] = hexString(b, i); i = j; put({ str, hex: true }, at); continue;
+    }
+    if (c === 62) {
+      if (b[i + 1] !== 62) unsafe('a stray > in the page content');
+      const top = nest.pop();
+      if (top?.kind !== 'dict') unsafe('a dictionary is not closed properly');
+      i += 2; put(dictOf(top.items), top.at); continue;
+    }
+    if (c === 91) { nest.push({ kind: 'arr', items: [], at }); i += 1; continue; }
+    if (c === 93) {
+      const top = nest.pop();
+      if (top?.kind !== 'arr') unsafe('an array is not closed properly');
+      i += 1; put(top.items, top.at); continue;
+    }
+    if (c === 123 || c === 125 || c === 41) { i += 1; continue; }
+    let j = i;
+    while (j < n && !WS[b[j]] && !DL[b[j]]) j += 1;
+    const tok = latin1(b.subarray(i, j));
+    i = j;
+    if (/^[+\-.\d]+$/.test(tok)) { const v = parseFloat(tok.replace(/^([+-])[+-]+/, '$1')); put(Number.isFinite(v) ? v : 0, at); continue; }
+    if (tok === 'true' || tok === 'false') { put(tok === 'true', at); continue; }
+    if (tok === 'null') { put(null, at); continue; }
+    if (nest.length) unsafe(`an operator (${tok}) inside an array`);
+    if (tok === 'BI') {
+      // Inline image: key/value pairs up to ID, one white-space byte, the data, then EI.
+      const start = at;
+      const items = [];
+      for (;;) {
+        while (i < n && WS[b[i]]) i += 1;
+        if (i >= n) unsafe('an inline image never ends');
+        if (b[i] === 73 && b[i + 1] === 68 && (WS[b[i + 2]] || i + 2 >= n)) { i += 3; break; }
+        const sub = lex1(b, i);
+        items.push(sub.v);
+        i = sub.j;
+      }
+      let k = i;
+      for (; k < n - 1; k += 1) {
+        if (b[k] === 69 && b[k + 1] === 73 && (k === 0 || WS[b[k - 1]]) && (k + 2 >= n || WS[b[k + 2]] || DL[b[k + 2]])) break;
+      }
+      if (k >= n - 1) unsafe('an inline image never ends');
+      ops.push({ op: 'BI', args: [], dict: dictOf(items).dict, start, end: k + 2 });
+      i = k + 2;
+      args = [];
+      continue;
+    }
+    ops.push({ op: tok, args, start: args.length ? argStart : at, end: i });
+    args = [];
+  }
+  return ops;
+}
+
+/** One value (for inline image dictionaries). */
+function lex1(b, i) {
+  const c = b[i];
+  if (c === 47) { const [v, j] = nameAt(b, i); return { v, j }; }
+  if (c === 40) { const [str, j] = literal(b, i); return { v: { str }, j }; }
+  if (c === 60 && b[i + 1] !== 60) { const [str, j] = hexString(b, i); return { v: { str }, j }; }
+  if (c === 91) {
+    const items = [];
+    let j = i + 1;
+    for (;;) {
+      while (j < b.length && WS[b[j]]) j += 1;
+      if (j >= b.length) unsafe('an inline image array never ends');
+      if (b[j] === 93) return { v: items, j: j + 1 };
+      const sub = lex1(b, j);
+      items.push(sub.v);
+      j = sub.j;
+    }
+  }
+  if (c === 60) unsafe('a dictionary inside an inline image');
+  let j = i;
+  while (j < b.length && !WS[b[j]] && !DL[b[j]]) j += 1;
+  if (j === i) unsafe('an inline image has a stray character');
+  const tok = latin1(b.subarray(i, j));
+  const num = parseFloat(tok);
+  return { v: /^[+\-.\d]+$/.test(tok) ? num : tok === 'true' ? true : tok === 'false' ? false : { name: tok }, j };
+}
+
+/* ---------- writing operands back ---------- */
+
+const num = (v) => {
+  if (!Number.isFinite(v)) return '0';
+  const r = Math.round(v * 10000) / 10000;
+  return Object.is(r, -0) ? '0' : String(r);
+};
+const hex = (bytes) => `<${Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('')}>`;
+const nameOut = (s) => `/${String(s).replace(/[^!-~]|[()<>[\]{}/%#]/g, (ch) => `#${ch.charCodeAt(0).toString(16).padStart(2, '0')}`)}`;
+function valueOut(v) {
+  if (typeof v === 'number') return num(v);
+  if (typeof v === 'boolean') return String(v);
+  if (v === null || v === undefined) return 'null';
+  if (Array.isArray(v)) return `[${v.map(valueOut).join(' ')}]`;
+  if (v.name !== undefined) return nameOut(v.name);
+  if (v.str) return hex(v.str);
+  if (v.dict) return `<<${Object.entries(v.dict).map(([k, x]) => `${nameOut(k)} ${valueOut(x)}`).join(' ')}>>`;
+  return 'null';
+}
+const enc = (s) => { const out = new Uint8Array(s.length); for (let i = 0; i < s.length; i += 1) out[i] = s.charCodeAt(i) & 255; return out; };
+
+/* ---------- pdf-lib helpers ---------- */
+
+const N = (s) => PDFName.of(s);
+const look = (dict, key) => { try { return dict?.lookup?.(N(key)); } catch { return undefined; } };
+const numOf = (o) => (o instanceof PDFNumber ? o.asNumber() : undefined);
+const nameOf = (o) => (o instanceof PDFName ? o.decodeText() : undefined);
+const arrOf = (o) => (o instanceof PDFArray ? o.asArray() : []);
+
+/** The decoded bytes of a stream object. */
+function streamBytes(stream) {
+  if (stream instanceof PDFRawStream) {
+    try { return decodePDFRawStream(stream).decode(); } catch { unsafe('a stream uses a filter that can’t be read here'); }
+  }
+  if (stream?.getUnencodedContents) return stream.getUnencodedContents();
+  if (stream instanceof PDFStream) return stream.getContents();
+  unsafe('a stream could not be read');
+  return null;
+}
+/** A new Flate stream holding `bytes`, with the other entries of `dict` (a plain object of pdf-lib values). */
+function flate(context, bytes, entries = {}) {
+  const dict = context.obj({});
+  for (const [k, v] of Object.entries(entries)) dict.set(N(k), v);
+  dict.set(N('Filter'), N('FlateDecode'));
+  return PDFRawStream.of(dict, zlibSync(bytes));
+}
+
+/* ---------- fonts ---------- */
+
+const STANDARD = new Set([
+  'Courier', 'Courier-Bold', 'Courier-Oblique', 'Courier-BoldOblique', 'Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique',
+  'Helvetica-BoldOblique', 'Times-Roman', 'Times-Bold', 'Times-Italic', 'Times-BoldItalic', 'Symbol', 'ZapfDingbats',
+]);
+const metricsCache = new Map();
+/** The standard 14 font's code -> glyph name map (its built-in encoding: WinAnsi, Symbol or ZapfDingbats) and widths. */
+function standardMetrics(name) {
+  if (!metricsCache.has(name)) {
+    const e = StandardFontEmbedder.for(name);
+    const codes = new Map();
+    for (const [code, glyph] of Object.values(e.encoding.unicodeMappings)) if (!codes.has(code)) codes.set(code, glyph);
+    metricsCache.set(name, { codes, width: (g) => { try { return e.font.getWidthOfGlyph(g); } catch { return undefined; } }, asc: e.font.Ascender, desc: e.font.Descender });
+  }
+  return metricsCache.get(name);
+}
+
+/**
+ * What the engine needs from a font: { twoByte, width(code) -> glyph-space units | undefined,
+ * asc, desc } (1000 units per em), or null when its glyphs can't be placed (Type3, unknown
+ * encodings, vertical writing, a simple font without widths that isn't one of the standard 14).
+ */
+function fontInfo(font) {
+  if (!(font instanceof PDFDict)) return null;
+  const subtype = nameOf(look(font, 'Subtype'));
+  const desc = look(font, 'FontDescriptor');
+  const asc0 = numOf(look(desc, 'Ascent'));
+  const desc0 = numOf(look(desc, 'Descent'));
+  const fix = (asc, des) => ({ asc: asc > 0 ? asc : 800, desc: des < 0 ? des : -200 });
+  if (subtype === 'Type0') {
+    const encName = nameOf(look(font, 'Encoding'));
+    if (encName !== 'Identity-H') return null;
+    const cid = arrOf(look(font, 'DescendantFonts')).map((r) => (r instanceof PDFRef ? font.context?.lookup(r) : r))[0]
+      || look(font, 'DescendantFonts')?.lookup?.(0);
+    if (!(cid instanceof PDFDict)) return null;
+    const dw = numOf(look(cid, 'DW')) ?? 1000;
+    const singles = new Map();
+    const ranges = [];
+    const w = arrOf(look(cid, 'W')).map((o) => (o instanceof PDFRef ? cid.context?.lookup(o) : o));
+    for (let k = 0; k < w.length;) {
+      const first = numOf(w[k]);
+      if (first === undefined) return null;
+      const next = w[k + 1] instanceof PDFRef ? cid.context?.lookup(w[k + 1]) : w[k + 1];
+      if (next instanceof PDFArray) {
+        next.asArray().forEach((x, j) => singles.set(first + j, numOf(x instanceof PDFRef ? cid.context?.lookup(x) : x) ?? dw));
+        k += 2;
+      } else {
+        const last = numOf(next);
+        const width = numOf(w[k + 2] instanceof PDFRef ? cid.context?.lookup(w[k + 2]) : w[k + 2]);
+        if (last === undefined || width === undefined) return null;
+        ranges.push([first, last, width]);
+        k += 3;
+      }
+    }
+    const cdesc = look(cid, 'FontDescriptor');
+    return {
+      twoByte: true,
+      width: (code) => singles.get(code) ?? ranges.find(([a, b]) => code >= a && code <= b)?.[2] ?? dw,
+      ...fix(numOf(look(cdesc, 'Ascent')) ?? asc0, numOf(look(cdesc, 'Descent')) ?? desc0),
+    };
+  }
+  if (subtype !== 'Type1' && subtype !== 'TrueType' && subtype !== 'MMType1') return null; // Type3 and anything odd
+  const widths = look(font, 'Widths');
+  if (widths instanceof PDFArray) {
+    const first = numOf(look(font, 'FirstChar')) ?? 0;
+    const list = widths.asArray().map((o) => numOf(o instanceof PDFRef ? widths.context?.lookup(o) : o));
+    const missing = numOf(look(desc, 'MissingWidth')) ?? 0;
+    return { twoByte: false, width: (code) => list[code - first] ?? missing, ...fix(asc0, desc0) };
+  }
+  // No widths: only the standard 14 can be measured (from their built-in metrics).
+  const base = String(nameOf(look(font, 'BaseFont')) || '').replace(/^[A-Z]{6}\+/, '');
+  if (!STANDARD.has(base)) return null;
+  const m = standardMetrics(base);
+  const symbolic = base === 'Symbol' || base === 'ZapfDingbats';
+  const enc = look(font, 'Encoding');
+  let baseEnc = symbolic ? 'builtin' : 'Standard';
+  const diffs = new Map();
+  if (enc instanceof PDFName) baseEnc = nameOf(enc);
+  else if (enc instanceof PDFDict) {
+    baseEnc = nameOf(look(enc, 'BaseEncoding')) || baseEnc;
+    let code = 0;
+    for (const o of arrOf(look(enc, 'Differences'))) {
+      if (o instanceof PDFNumber) code = o.asNumber();
+      else if (o instanceof PDFName) { diffs.set(code, o.decodeText()); code += 1; }
+    }
+  }
+  if (!symbolic && !['Standard', 'WinAnsiEncoding', 'MacRomanEncoding'].includes(baseEnc)) return null;
+  const glyph = (code) => {
+    if (diffs.has(code)) return diffs.get(code);
+    if (symbolic || baseEnc === 'WinAnsiEncoding') return m.codes.get(code);
+    // StandardEncoding and MacRoman agree with WinAnsi on printable ASCII, except the two quotes in Standard.
+    if (code < 32 || code > 126) return undefined;
+    if (baseEnc === 'Standard' && code === 39) return 'quoteright';
+    if (baseEnc === 'Standard' && code === 96) return 'quoteleft';
+    return m.codes.get(code);
+  };
+  return { twoByte: false, width: (code) => { const g = glyph(code); return g ? m.width(g) : undefined; }, ...fix(m.asc, m.desc) };
+}
+
+/* ---------- images ---------- */
+
+const COMPONENTS = { DeviceGray: 1, CalGray: 1, DeviceRGB: 3, CalRGB: 3, DeviceCMYK: 4 };
+function components(cs) {
+  const name = nameOf(cs);
+  if (name) return COMPONENTS[name] || 0;
+  if (cs instanceof PDFArray) {
+    const kind = nameOf(cs.lookup(0));
+    if (kind === 'ICCBased') return numOf(look(cs.lookup(1), 'N')) || 0;
+    if (kind === 'CalRGB') return 3;
+    if (kind === 'CalGray') return 1;
+  }
+  return 0; // Indexed, Separation, DeviceN, Lab, patterns: not painted here
+}
+
+/** Undo PNG predictors (DecodeParms Predictor 10-15) row by row. */
+function unpredict(data, colors, columns) {
+  const bpp = colors;
+  const row = colors * columns;
+  const rows = Math.floor(data.length / (row + 1));
+  const out = new Uint8Array(rows * row);
+  for (let y = 0; y < rows; y += 1) {
+    const type = data[y * (row + 1)];
+    const src = y * (row + 1) + 1;
+    const dst = y * row;
+    for (let x = 0; x < row; x += 1) {
+      const a = x >= bpp ? out[dst + x - bpp] : 0;
+      const b = y ? out[dst - row + x] : 0;
+      const c = x >= bpp && y ? out[dst - row + x - bpp] : 0;
+      let v = data[src + x];
+      if (type === 1) v += a;
+      else if (type === 2) v += b;
+      else if (type === 3) v += (a + b) >> 1;
+      else if (type === 4) { const p = a + b - c; const pa = Math.abs(p - a); const pb = Math.abs(p - b); const pc = Math.abs(p - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c; } else if (type !== 0) unsafe('an image uses an unknown predictor');
+      out[dst + x] = v & 255;
+    }
+  }
+  return out;
+}
+
+/**
+ * A copy of image XObject `img` (drawn under matrix `ctm`) with the pixels under `regions`
+ * painted white or black. Plain and Flate 8-bit images are done here; JPEGs need `codec`
+ * ({ decodeJpeg(bytes) -> { width, height, data RGBA }, encodeJpeg({ width, height, data }) -> bytes }),
+ * which the browser supplies. Anything else is Unsafe.
+ */
+async function paintImage(context, img, ctm, regions, codec) {
+  const d = img.dict;
+  if (look(d, 'ImageMask')?.asBoolean?.() || look(d, 'Mask') instanceof PDFArray) unsafe('an image mask is partly covered');
+  const W = numOf(look(d, 'Width'));
+  const H = numOf(look(d, 'Height'));
+  const bpc = numOf(look(d, 'BitsPerComponent'));
+  const n = components(look(d, 'ColorSpace'));
+  if (!W || !H || !n) unsafe('a partly covered image uses a colour space that can’t be edited here');
+  if (look(d, 'Decode')) unsafe('a partly covered image uses a Decode array');
+  const filterObj = look(d, 'Filter');
+  const filters = filterObj instanceof PDFArray ? filterObj.asArray().map(nameOf) : filterObj ? [nameOf(filterObj)] : [];
+  const inv = invert(ctm);
+  if (!inv) unsafe('an image is drawn flat');
+  // Pixel boxes to paint: each region taken into the image's pixel grid, widened by a pixel.
+  const boxes = regions.map((r) => {
+    const pts = [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]].map(([x, y]) => {
+      const [u, v] = apply(inv, x, y);
+      return [u * W, (1 - v) * H];
+    });
+    const b = bounds(pts);
+    return { x0: Math.max(0, Math.floor(b.x0) - 1), y0: Math.max(0, Math.floor(b.y0) - 1), x1: Math.min(W, Math.ceil(b.x1) + 1), y1: Math.min(H, Math.ceil(b.y1) + 1), fill: r.fill };
+  }).filter((b) => b.x1 > b.x0 && b.y1 > b.y0);
+  const keep = {};
+  for (const key of ['SMask', 'Interpolate', 'Intent', 'Metadata', 'Name']) { const v = d.get(N(key)); if (v !== undefined) keep[key] = v; }
+
+  if (filters.length === 1 && filters[0] === 'DCTDecode') {
+    if (!codec?.decodeJpeg || ![1, 3].includes(n)) unsafe('a partly covered JPEG can’t be edited here');
+    const pic = await codec.decodeJpeg(img.getContents());
+    if (!pic || pic.width !== W || pic.height !== H) unsafe('a partly covered JPEG decoded at the wrong size');
+    for (const b of boxes) {
+      const v = b.fill === 'black' ? 0 : 255;
+      for (let y = b.y0; y < b.y1; y += 1) for (let x = b.x0; x < b.x1; x += 1) { const k = (y * W + x) * 4; pic.data[k] = v; pic.data[k + 1] = v; pic.data[k + 2] = v; pic.data[k + 3] = 255; }
+    }
+    const jpeg = await codec.encodeJpeg(pic);
+    const dict = context.obj({ Type: 'XObject', Subtype: 'Image', Width: W, Height: H, BitsPerComponent: 8, ColorSpace: 'DeviceRGB', Filter: 'DCTDecode' });
+    for (const [k, v] of Object.entries(keep)) dict.set(N(k), v);
+    return PDFRawStream.of(dict, jpeg);
+  }
+  if (bpc !== 8) unsafe('a partly covered image isn’t 8 bits per colour');
+  let raw;
+  if (!filters.length) raw = img.getContents();
+  else if (filters.length === 1 && filters[0] === 'FlateDecode') {
+    try { raw = unzlibSync(img.getContents()); } catch { unsafe('a partly covered image could not be unpacked'); }
+    const parms = look(d, 'DecodeParms');
+    const pred = numOf(look(parms, 'Predictor')) || 1;
+    if (pred >= 10) raw = unpredict(raw, numOf(look(parms, 'Colors')) || n, numOf(look(parms, 'Columns')) || W);
+    else if (pred !== 1) unsafe('a partly covered image uses a TIFF predictor');
+  } else unsafe('a partly covered image uses a format that can’t be edited here');
+  if (raw.length < W * H * n) unsafe('a partly covered image is shorter than its size says');
+  const px = raw.slice(0, W * H * n);
+  for (const b of boxes) {
+    const black = b.fill === 'black';
+    const v = n === 4 ? [0, 0, 0, black ? 255 : 0] : Array(n).fill(black ? 0 : 255);
+    for (let y = b.y0; y < b.y1; y += 1) for (let x = b.x0; x < b.x1; x += 1) px.set(v, (y * W + x) * n);
+  }
+  const entries = { Type: N('XObject'), Subtype: N('Image'), Width: PDFNumber.of(W), Height: PDFNumber.of(H), BitsPerComponent: PDFNumber.of(8), ColorSpace: d.get(N('ColorSpace')), ...keep };
+  return flate(context, px, entries);
+}
+
+/* ---------- the interpreter ---------- */
+
+const PAINT = new Set(['S', 's', 'f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'n']);
+const STROKE = new Set(['S', 's', 'B', 'B*', 'b', 'b*']);
+const BUILD = new Set(['m', 'l', 'c', 'v', 'y', 'h', 're']);
+
+/**
+ * Resources that are copied the first time something is added, so objects shared with other
+ * pages are never changed.
+ */
+class Res {
+  constructor(context, dict) { this.context = context; this.dict = dict instanceof PDFDict ? dict : context.obj({}); this.cloned = false; this.n = 0; }
+  sub(key) { return look(this.dict, key); }
+  add(stream) {
+    if (!this.cloned) { this.dict = this.dict.clone(this.context); this.cloned = true; }
+    const old = look(this.dict, 'XObject');
+    const xo = old instanceof PDFDict ? old.clone(this.context) : this.context.obj({});
+    this.dict.set(N('XObject'), xo);
+    let name;
+    do { this.n += 1; name = `Rd${this.n}`; } while (xo.has(N(name)));
+    xo.set(N(name), this.context.register(stream));
+    return name;
+  }
+  /**
+   * Drop XObjects the (rewritten) content no longer draws, so a deleted image or form isn't
+   * still in the file through the resources. Images are only ever reached through Do.
+   */
+  keepOnly(bytes) {
+    const used = new Set(lex(bytes).filter((o) => o.op === 'Do').map((o) => o.args[0]?.name));
+    const xo = look(this.dict, 'XObject');
+    if (!(xo instanceof PDFDict)) return;
+    const unused = xo.keys().map((k) => k.decodeText()).filter((k) => !used.has(k));
+    if (!unused.length) return;
+    if (!this.cloned) { this.dict = this.dict.clone(this.context); this.cloned = true; }
+    const copy = xo.clone(this.context);
+    for (const k of unused) copy.delete(N(k));
+    this.dict.set(N('XObject'), copy);
+  }
+}
+
+/**
+ * Run one content stream. `regions` are device-space boxes { x0, y0, x1, y1, fill, text,
+ * paths ('inside'|'clip'|false), images ('inside'|'pixels') }. Returns { bytes, changed }.
+ */
+async function runStream(job, bytes, res, start) {
+  const ops = lex(bytes);
+  const out = new Map(); // op index -> replacement string ('' drops it)
+  const before = new Map();
+  const after = new Map();
+  let changed = false;
+  let gs = { ...start, ctm: start.ctm.slice() };
+  const stack = [];
+  let Tm = ID;
+  let Tlm = ID;
+  let lost = false; // text position unknown (an unmeasurable font was shown) until the next Td/Tm/T*
+  let path = null; // { first, pts, clip }
+  const marked = []; // open BDC/BMC: { index, bdc }
+  const strip = () => { for (const m of marked) if (m.bdc) m.strip = true; };
+  const fonts = res.sub('Font');
+  const textRegions = job.regions.filter((r) => r.text);
+
+  const setFont = (name, size) => {
+    gs.size = size;
+    const f = look(fonts instanceof PDFDict ? fonts : null, name);
+    if (!job.fontCache.has(f)) job.fontCache.set(f, fontInfo(f));
+    gs.font = job.fontCache.get(f) || null;
+  };
+
+  /** Show a string (Tj) or an array (TJ). Returns the new TJ array when glyphs go, else null. */
+  const show = (items) => {
+    const f = gs.font;
+    const th = gs.Th;
+    if (!f || lost) {
+      // Can't place these glyphs: only fine when no region could hold them.
+      if (textRegions.length) {
+        if (lost) unsafe('text is drawn with a font that can’t be measured');
+        const codes = items.reduce((n2, it) => n2 + (it?.str ? it.str.length : 0), 0);
+        const adj = items.reduce((n2, it) => n2 + (typeof it === 'number' ? Math.abs(it) : 0), 0);
+        const reach = ((codes + adj / 1000) * gs.size + codes * (Math.abs(gs.Tc) + Math.abs(gs.Tw))) * Math.abs(th) + gs.size;
+        const m = mul(Tm, gs.ctm);
+        const b = quadBox(m, -reach, -reach + gs.Ts, reach, reach + gs.Ts);
+        if (textRegions.some((r) => overlaps(b, r))) unsafe('text is drawn with a font that can’t be measured');
+      }
+      lost = true;
+      return null;
+    }
+    const scale = gs.size * th;
+    const out2 = [];
+    let run = [];
+    let removedAny = false;
+    const flush = () => { if (run.length) { out2.push({ str: Uint8Array.from(run) }); run = []; } };
+    const shift = (n2) => {
+      if (typeof out2[out2.length - 1] === 'number' && !run.length) out2[out2.length - 1] += n2;
+      else { flush(); out2.push(n2); }
+    };
+    const trmBase = [gs.size * th, 0, 0, gs.size, 0, gs.Ts];
+    for (const it of items) {
+      if (typeof it === 'number') {
+        Tm = mul([1, 0, 0, 1, (-it / 1000) * scale, 0], Tm);
+        shift(it);
+        continue;
+      }
+      if (!it?.str) continue;
+      const s = it.str;
+      const step = f.twoByte ? 2 : 1;
+      for (let k = 0; k + step - 1 < s.length; k += step) {
+        const code = f.twoByte ? (s[k] << 8) | s[k + 1] : s[k];
+        const w = f.width(code);
+        if (w === undefined || !Number.isFinite(w)) {
+          if (textRegions.length) unsafe('a glyph has no known width');
+          lost = true;
+          return null;
+        }
+        const w0 = w / 1000;
+        const trm = mul(trmBase, mul(Tm, gs.ctm));
+        const mid = apply(trm, w0 / 2, (f.asc + f.desc) / 2000);
+        const tx = (w0 * gs.size + gs.Tc + (!f.twoByte && code === 32 ? gs.Tw : 0)) * th;
+        const gone = textRegions.some((r) => pointIn(r, mid));
+        if (gone) {
+          if (!scale) unsafe('text is drawn at size 0');
+          removedAny = true;
+          shift((-tx * 1000) / scale);
+          job.stats.glyphs += 1;
+        } else {
+          for (let j = 0; j < step; j += 1) run.push(s[k + j]);
+        }
+        Tm = mul([1, 0, 0, 1, tx, 0], Tm);
+      }
+    }
+    flush();
+    return removedAny ? out2 : null;
+  };
+
+  const regionHits = (box, want) => job.regions.filter((r) => r[want] && overlaps(box, r));
+  /** A clip that keeps everything except the regions (each hole its own clip, so overlaps stay out). */
+  const clipAround = (regions, outer) => {
+    const inv = invert(gs.ctm);
+    if (!inv) unsafe('a shape is drawn flat');
+    const poly = (b) => {
+      const pts = [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].map(([x, y]) => apply(inv, x, y));
+      return `${num(pts[0][0])} ${num(pts[0][1])} m ${pts.slice(1).map((p) => `${num(p[0])} ${num(p[1])} l`).join(' ')} h`;
+    };
+    const big = { x0: outer.x0 - 2, y0: outer.y0 - 2, x1: outer.x1 + 2, y1: outer.y1 + 2 };
+    return regions.map((r) => `${poly(big)} ${poly(r)} W* n`).join('\n');
+  };
+
+  for (let i = 0; i < ops.length; i += 1) {
+    const { op, args } = ops[i];
+    const a = (k) => (typeof args[k] === 'number' ? args[k] : 0);
+    if (path && !BUILD.has(op) && !PAINT.has(op) && op !== 'W' && op !== 'W*') path = null; // a broken path: leave it
+    switch (op) {
+      case 'q': stack.push({ ...gs, ctm: gs.ctm.slice() }); break;
+      case 'Q': if (stack.length) gs = stack.pop(); break;
+      case 'cm': gs.ctm = mul(args.slice(0, 6).map((v) => (typeof v === 'number' ? v : 0)), gs.ctm); break;
+      case 'w': gs.lw = a(0); break;
+      case 'gs': {
+        const ext = look(res.sub('ExtGState'), args[0]?.name);
+        if (look(ext, 'Font')) { gs.font = null; }
+        const lw = numOf(look(ext, 'LW'));
+        if (lw !== undefined) gs.lw = lw;
+        break;
+      }
+      case 'BT': Tm = ID; Tlm = ID; lost = false; break;
+      case 'ET': break;
+      case 'Tc': gs.Tc = a(0); break;
+      case 'Tw': gs.Tw = a(0); break;
+      case 'Tz': gs.Th = a(0) / 100; break;
+      case 'TL': gs.TL = a(0); break;
+      case 'Ts': gs.Ts = a(0); break;
+      case 'Tf': setFont(args[0]?.name, a(1)); break;
+      case 'Td': Tlm = mul([1, 0, 0, 1, a(0), a(1)], Tlm); Tm = Tlm; lost = false; break;
+      case 'TD': gs.TL = -a(1); Tlm = mul([1, 0, 0, 1, a(0), a(1)], Tlm); Tm = Tlm; lost = false; break;
+      case 'Tm': Tlm = args.slice(0, 6).map((v) => (typeof v === 'number' ? v : 0)); Tm = Tlm; lost = false; break;
+      case 'T*': Tlm = mul([1, 0, 0, 1, 0, -gs.TL], Tlm); Tm = Tlm; lost = false; break;
+      case 'Tj': case 'TJ': case "'": case '"': {
+        let prefix = '';
+        let items;
+        if (op === '"') { gs.Tw = a(0); gs.Tc = a(1); prefix = `${num(a(0))} Tw ${num(a(1))} Tc T* `; }
+        if (op === "'") prefix = 'T* ';
+        if (op === "'" || op === '"') { Tlm = mul([1, 0, 0, 1, 0, -gs.TL], Tlm); Tm = Tlm; lost = false; }
+        if (op === 'TJ') items = Array.isArray(args[0]) ? args[0] : [];
+        else items = [args[op === '"' ? 2 : 0]];
+        const next = show(items);
+        if (next) {
+          out.set(i, `${prefix}${valueOut(next)} TJ`);
+          changed = true;
+          strip();
+        }
+        break;
+      }
+      case 'BMC': marked.push({ index: i, bdc: false }); break;
+      case 'BDC': marked.push({ index: i, bdc: true, tag: args[0]?.name || 'Span' }); break;
+      case 'EMC': {
+        const m = marked.pop();
+        if (m?.strip) { out.set(m.index, `${nameOut(m.tag)} BMC`); changed = true; }
+        break;
+      }
+      case 'm': case 'l': case 'c': case 'v': case 'y': case 'h': case 're': {
+        if (!path) path = { first: i, pts: [], clip: false };
+        const nums = args.filter((v) => typeof v === 'number');
+        if (op === 're') {
+          const [x, y, w, h] = [a(0), a(1), a(2), a(3)];
+          path.pts.push(apply(gs.ctm, x, y), apply(gs.ctm, x + w, y), apply(gs.ctm, x + w, y + h), apply(gs.ctm, x, y + h));
+        } else for (let k = 0; k + 1 < nums.length; k += 2) path.pts.push(apply(gs.ctm, nums[k], nums[k + 1]));
+        break;
+      }
+      case 'W': case 'W*': if (path) path.clip = true; break;
+      case 'S': case 's': case 'f': case 'F': case 'f*': case 'B': case 'B*': case 'b': case 'b*': case 'n': {
+        const p = path;
+        path = null;
+        if (!p || p.clip || op === 'n' || !p.pts.length) break; // clips change what later content shows: left alone
+        let box = bounds(p.pts);
+        if (STROKE.has(op)) {
+          const half = (Math.max(gs.lw ?? 1, 0.5) * Math.sqrt(Math.abs(gs.ctm[0] * gs.ctm[3] - gs.ctm[1] * gs.ctm[2]))) / 2;
+          box = { x0: box.x0 - half, y0: box.y0 - half, x1: box.x1 + half, y1: box.y1 + half };
+        }
+        const hits = regionHits(box, 'paths');
+        if (!hits.length) break;
+        if (hits.some((r) => boxInside(box, r, 0.5))) {
+          for (let k = p.first; k <= i; k += 1) out.set(k, '');
+          changed = true;
+          job.stats.paths += 1;
+          strip();
+          break;
+        }
+        const clip = hits.filter((r) => r.paths === 'clip');
+        if (!clip.length) break;
+        before.set(p.first, `q\n${clipAround(clip, box)}\n`);
+        after.set(i, '\nQ');
+        changed = true;
+        job.stats.clipped += 1;
+        break;
+      }
+      case 'sh': {
+        const clip = job.regions.filter((r) => r.paths === 'clip');
+        if (!clip.length) break;
+        before.set(i, `q\n${clipAround(clip, { x0: -1e4, y0: -1e4, x1: 1e4, y1: 1e4 })}\n`);
+        after.set(i, '\nQ');
+        changed = true;
+        break;
+      }
+      case 'BI': {
+        const box = quadBox(gs.ctm, 0, 0, 1, 1);
+        const hits = regionHits(box, 'images');
+        if (!hits.length) break;
+        if (hits.some((r) => boxInside(box, r, 1))) { out.set(i, ''); changed = true; job.stats.images += 1; strip(); break; }
+        if (hits.some((r) => r.images === 'pixels')) unsafe('an inline image is partly covered');
+        break;
+      }
+      case 'Do': {
+        const name = args[0]?.name;
+        const xobj = look(res.sub('XObject'), name);
+        if (!(xobj instanceof PDFStream)) break;
+        const kind = nameOf(look(xobj.dict, 'Subtype'));
+        if (kind === 'Image') {
+          const box = quadBox(gs.ctm, 0, 0, 1, 1);
+          const hits = regionHits(box, 'images');
+          if (!hits.length) break;
+          if (hits.some((r) => boxInside(box, r, 1))) { out.set(i, ''); changed = true; job.stats.images += 1; strip(); break; }
+          const partial = hits.filter((r) => r.images === 'pixels');
+          if (!partial.length) break;
+          const copy = await paintImage(job.context, xobj, gs.ctm, partial, job.codec);
+          out.set(i, `${nameOut(res.add(copy))} Do`);
+          changed = true;
+          job.stats.pixels += 1;
+          strip();
+          break;
+        }
+        if (kind !== 'Form') break;
+        if (job.depth >= 12) unsafe('forms nest too deep');
+        const fm = arrOf(look(xobj.dict, 'Matrix')).map(numOf);
+        const ctm = mul(fm.length === 6 && fm.every(Number.isFinite) ? fm : ID, gs.ctm);
+        const bb = arrOf(look(xobj.dict, 'BBox')).map(numOf);
+        const box = bb.length === 4 && bb.every(Number.isFinite) ? quadBox(ctm, bb[0], bb[1], bb[2], bb[3]) : { x0: -1e4, y0: -1e4, x1: 1e4, y1: 1e4 };
+        const hits = job.regions.filter((r) => overlaps(box, r));
+        if (!hits.length) break;
+        if (hits.some((r) => r.text && r.paths && boxInside(box, r, 1))) { out.set(i, ''); changed = true; job.stats.forms += 1; strip(); break; }
+        const own = look(xobj.dict, 'Resources');
+        const sub = new Res(job.context, own instanceof PDFDict ? own : res.dict);
+        job.depth += 1;
+        let done;
+        try { done = await runStream(job, streamBytes(xobj), sub, { ...gs, ctm }); } finally { job.depth -= 1; }
+        if (!done.changed) break;
+        sub.keepOnly(done.bytes);
+        const entries = {};
+        for (const [k, v] of xobj.dict.entries()) {
+          const key = k.decodeText();
+          if (!['Length', 'Filter', 'DecodeParms', 'Resources'].includes(key)) entries[key] = v;
+        }
+        entries.Resources = sub.dict;
+        out.set(i, `${nameOut(res.add(flate(job.context, done.bytes, entries)))} Do`);
+        changed = true;
+        strip();
+        break;
+      }
+      default:
+    }
+  }
+  if (!changed) return { bytes, changed: false };
+  const parts = [];
+  for (let i = 0; i < ops.length; i += 1) {
+    if (before.has(i)) parts.push(enc(before.get(i)));
+    if (out.has(i)) { const s = out.get(i); if (s) parts.push(enc(s)); } else parts.push(bytes.subarray(ops[i].start, ops[i].end));
+    if (after.has(i)) parts.push(enc(after.get(i)));
+    parts.push(enc('\n'));
+  }
+  const total = parts.reduce((s, p) => s + p.length, 0);
+  const joined = new Uint8Array(total);
+  let at = 0;
+  for (const p of parts) { joined.set(p, at); at += p.length; }
+  return { bytes: joined, changed: true };
+}
+
+/** The engine's regions from removal rects ({ x, y, w, h, fill, scope }) — see redact.js for scopes. */
+function toRegions(rects) {
+  return rects.map((r) => {
+    const box = { x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.h, fill: r.fill === 'black' ? 'black' : 'white' };
+    if (r.scope === 'image') return { ...box, text: false, paths: false, images: 'inside' };
+    if (r.scope === 'box') return { ...box, text: true, paths: 'clip', images: 'pixels' };
+    return { ...box, text: true, paths: 'inside', images: 'pixels' }; // selected words
+  });
+}
+
+/**
+ * Take what lies under `rects` out of `page` (a pdf-lib PDFPage of `doc`). Rects are
+ * { x, y, w, h, fill: 'white'|'black', scope: 'text'|'box'|'image' } in the page's own space.
+ * Returns { ok: true, stats } or { ok: false, reason } (nothing is changed then).
+ * `codec` lets partly covered JPEGs be painted (the browser passes one).
+ */
+export async function removeFromPage(doc, page, rects, { codec } = {}) {
+  const context = doc.context;
+  const regions = toRegions(rects);
+  const job = { context, regions, codec, depth: 0, fontCache: new Map(), stats: { glyphs: 0, images: 0, pixels: 0, paths: 0, clipped: 0, forms: 0, annots: 0 } };
+  try {
+    // Annotations: a form field over the area can't be cut (its value lives in the form), so the
+    // page falls back; any other annotation over it (notes, links, stamps) is dropped.
+    const annots = page.node.Annots();
+    const dropAnnots = new Set();
+    if (annots instanceof PDFArray) {
+      for (let k = 0; k < annots.size(); k += 1) {
+        const ad = context.lookup(annots.get(k));
+        if (!(ad instanceof PDFDict)) continue;
+        const rect = arrOf(look(ad, 'Rect')).map(numOf);
+        if (rect.length !== 4 || !rect.every(Number.isFinite)) continue;
+        const box = { x0: Math.min(rect[0], rect[2]), y0: Math.min(rect[1], rect[3]), x1: Math.max(rect[0], rect[2]), y1: Math.max(rect[1], rect[3]) };
+        const hit = regions.some((r) => (r.images === 'inside' && !r.text ? boxInside(box, r, 1) : overlaps(box, r)));
+        if (!hit) continue;
+        if (nameOf(look(ad, 'Subtype')) === 'Widget') unsafe('a form field is in the area');
+        dropAnnots.add(k);
+      }
+    }
+    const contents = page.node.Contents();
+    const streams = contents instanceof PDFArray ? contents.asArray().map((r) => context.lookup(r)) : contents ? [contents] : [];
+    const chunks = streams.map((s) => { if (!(s instanceof PDFStream)) unsafe('the page content is damaged'); return streamBytes(s); });
+    const size = chunks.reduce((s, c) => s + c.length + 1, 0);
+    const all = new Uint8Array(size);
+    let at = 0;
+    for (const c of chunks) { all.set(c, at); at += c.length; all[at] = 10; at += 1; }
+    const res = new Res(context, page.node.Resources());
+    const start = { ctm: ID, font: null, size: 0, Tc: 0, Tw: 0, Th: 1, TL: 0, Ts: 0, lw: 1 };
+    const done = await runStream(job, all, res, start);
+    if (done.changed) {
+      res.keepOnly(done.bytes);
+      page.node.set(N('Contents'), context.obj([context.register(flate(context, done.bytes))]));
+      if (res.cloned) page.node.set(N('Resources'), res.dict);
+    }
+    if (dropAnnots.size) {
+      const dropped = new Set([...dropAnnots].map((k) => annots.get(k)));
+      // A note's popup goes with it.
+      const keep = annots.asArray().filter((ref) => {
+        if (dropped.has(ref)) return false;
+        const parent = context.lookup(ref)?.get?.(N('Parent'));
+        return !(parent && dropped.has(parent));
+      });
+      page.node.set(N('Annots'), context.obj(keep));
+      job.stats.annots = dropAnnots.size;
+    }
+    return { ok: true, stats: job.stats };
+  } catch (err) {
+    if (err instanceof Unsafe) return { ok: false, reason: err.message };
+    return { ok: false, reason: `the page content could not be read (${err?.message || 'unknown error'})` };
+  }
+}
+
+/**
+ * Delete every object nothing points at any more (the old content streams, images and form
+ * fields that removal replaced), so they aren't written into the file. Call after doc.flush().
+ */
+export function dropUnreachable(doc) {
+  const context = doc.context;
+  const seen = new Set();
+  const todo = [];
+  const visit = (o) => {
+    if (o instanceof PDFRef) {
+      const key = o.toString();
+      if (seen.has(key)) return;
+      seen.add(key);
+      todo.push(context.lookup(o));
+    } else if (o instanceof PDFDict) {
+      for (const [, v] of o.entries()) visit(v);
+    } else if (o instanceof PDFArray) {
+      for (const v of o.asArray()) visit(v);
+    } else if (o instanceof PDFStream) {
+      visit(o.dict);
+    }
+  };
+  const t = context.trailerInfo;
+  for (const root of [t.Root, t.Info, t.Encrypt]) if (root) visit(root);
+  while (todo.length) visit(todo.pop());
+  let dropped = 0;
+  for (const [ref] of context.enumerateIndirectObjects()) {
+    if (!seen.has(ref.toString())) { context.delete(ref); dropped += 1; }
+  }
+  return dropped;
+}

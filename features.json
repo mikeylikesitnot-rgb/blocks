@@ -832,6 +832,18 @@
       "spec": null,
       "mockup": "https://claude.ai/artifact/84KQLdkXLrEAYZvEZf8gb2",
       "fromRequest": null
+    },
+    {
+      "id": "BLK-070",
+      "name": "PdfWorkbench: real delete and redact",
+      "area": "PDF",
+      "status": "live",
+      "since": "2026-11-30",
+      "description": "Redact and Delete for the PDF's own words, images and boxes (Select tool popup, ⌫). Pending removals are undoable marks shown white or black; on download the content leaves the file: glyphs cut from the content stream with kerning so the rest stays put (simple fonts, standard 14, Type0 Identity-H), images and shapes inside removed, partly covered images painted, crossing shapes clipped, OCR words dropped, unreferenced objects left out. Pages that can't be cut safely become 200 dpi images and are named. src/pdf/content.js, src/pdf/redact.js. For Project Hub PH-226.",
+      "branch": "ph-226-pdf-redact",
+      "spec": null,
+      "mockup": "https://claude.ai/artifact/84KQLdkXLrEAYZvEZf8gb2",
+      "fromRequest": null
     }
   ]
 }

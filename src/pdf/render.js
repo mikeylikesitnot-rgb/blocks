@@ -340,3 +340,66 @@ export async function imageToPdfBytes(file) {
   doc.addPage([pw, ph]).drawImage(img, { x: (pw - w) / 2, y: (ph - h) / 2, width: w, height: h });
   return doc.save();
 }
+
+/**
+ * A page the removal engine couldn't clean (PH-226): the source page drawn unturned at `dpi`
+ * with each rect painted white (delete) or black (redact), as { jpeg, view } for buildPdf's
+ * renderPage. Annotations are drawn in; form fields show their saved values.
+ */
+export async function pageWithout(doc, index, rects, { dpi = 200, quality = 0.85 } = {}) {
+  const page = await doc.getPage(index + 1);
+  const base = page.getViewport({ scale: 1, rotation: 0 });
+  // 200 dpi, but under ~16 MP: iOS Safari draws nothing on a larger canvas.
+  const scale = Math.min(dpi / 72, Math.sqrt(16e6 / (base.width * base.height)));
+  const viewport = page.getViewport({ scale, rotation: 0 });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.floor(viewport.width);
+  canvas.height = Math.floor(viewport.height);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvas, viewport }).promise;
+  for (const r of rects) {
+    const [ax, ay] = viewport.convertToViewportPoint(r.x, r.y);
+    const [bx, by] = viewport.convertToViewportPoint(r.x + r.w, r.y + r.h);
+    ctx.fillStyle = r.fill === 'black' ? '#000' : '#fff';
+    // A pixel more on each side, so anti-aliased edges of the removed content don't show.
+    ctx.fillRect(Math.floor(Math.min(ax, bx)) - 1, Math.floor(Math.min(ay, by)) - 1, Math.ceil(Math.abs(bx - ax)) + 3, Math.ceil(Math.abs(by - ay)) + 3);
+  }
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+  canvas.width = 0;
+  page.cleanup?.();
+  if (!blob) throw new Error('The browser could not redraw a page.');
+  return { jpeg: new Uint8Array(await blob.arrayBuffer()), view: page.view };
+}
+
+/**
+ * JPEG pixels for the removal engine (a partly covered photo or scan gets the covered pixels
+ * painted). Decoded without the browser turning it by EXIF or converting colour spaces, so the
+ * pixel grid matches the PDF image's.
+ */
+export const jpegCodec = {
+  async decodeJpeg(bytes) {
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }), { imageOrientation: 'none', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close?.();
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const out = { width: canvas.width, height: canvas.height, data };
+    canvas.width = 0;
+    return out;
+  },
+  async encodeJpeg({ width, height, data }) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data.buffer, data.byteOffset, data.length), width, height), 0, 0);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+    canvas.width = 0;
+    if (!blob) throw new Error('The browser could not save an image.');
+    return new Uint8Array(await blob.arrayBuffer());
+  },
+};
