@@ -9,11 +9,13 @@ import { cx } from '../cx.js';
 import {
   baseName, insertPages, movePage, pagesFor, pushHistory, removePages, rotatePages, selectedInOrder,
 } from './model.js';
-import { buildPdf, formFieldCount, splitPdf, zipFiles } from './ops.js';
-import { isScanned, openPdf, pageAsJpeg, saveFile } from './render.js';
-import { addMark, markCount, removeMark, updateMark } from './marks.js';
+import { buildPdf, formFieldCount, replacePages, splitPdf, zipFiles } from './ops.js';
+import { isScanned, openPdf, pageAsJpeg, pageSampler, pageTextLines, saveFile } from './render.js';
+import { addMark, editMark, markCount, removeMark, updateMark } from './marks.js';
+import { lineBox } from './TextLines.jsx';
+import { FindReplace } from './FindReplace.jsx';
 import { PageCanvas } from './PageCanvas.jsx';
-import { CompressDialog, SplitDialog } from './Dialogs.jsx';
+import { CompressDialog, DownloadDialog, SplitDialog } from './Dialogs.jsx';
 import { EditLayer } from './EditLayer.jsx';
 import { MarkTools } from './MarkTools.jsx';
 import { SignDialog } from './SignDialog.jsx';
@@ -59,6 +61,11 @@ export function PdfWorkbench({
   const [noteEdit, setNoteEdit] = useState(null); // { key, id, text, isNew }
   const [formValues, setFormValues] = useState({}); // src -> { fieldName: value }
   const [lockForms, setLockForms] = useState(false);
+  // Story 3: edit text. Lines and colour samplers are read once per source page.
+  const [lineCount, setLineCount] = useState(null);
+  const [findOpen, setFindOpen] = useState(false);
+  const lineCache = useRef(new Map()); // `${src}:${index}` -> Promise<{ lines, view }>
+  const samplerCache = useRef(new Map()); // `${src}:${index}` -> Promise<(box) => { color, bg }>
 
   // Close every pdf.js document when the workbench goes away.
   useEffect(() => () => { for (const d of docs.current.values()) d.destroy(); }, []);
@@ -125,6 +132,8 @@ export function PdfWorkbench({
     docs.current = newDocs;
     bytes.current = newBytes;
     scanCache.current = new Map();
+    lineCache.current = new Map();
+    samplerCache.current = new Map();
     setDocsVersion((v) => v + 1);
     anchor.current = null;
     setFiles(newFiles);
@@ -202,7 +211,23 @@ export function PdfWorkbench({
   /** Form values and Lock form go into every file this workbench writes. */
   const output = () => ({ forms: new Map(Object.entries(formValues)), lockForms });
   const save = (bytesOut, fileName) => saveFile(fileName, bytesOut);
-  const download = () => run(async () => save(await buildPdf(bytes.current, pages, output()), name));
+  const editedPages = pages.filter((p) => (p.marks || []).some((m) => m.type === 'edit')).length;
+  /** Download; with removeOld, pages with edited lines become images so the old words are really gone. */
+  const downloadAll = async (removeOld) => {
+    let out = await buildPdf(bytes.current, pages, output());
+    if (removeOld) {
+      const doc = await openPdf(out, workerSrc);
+      try {
+        const images = new Map();
+        for (let i = 0; i < pages.length; i += 1) {
+          if ((pages[i].marks || []).some((m) => m.type === 'edit')) images.set(i, await pageAsJpeg(doc, i, 0, { dpi: 200, quality: 0.85 }));
+        }
+        out = await replacePages(out, images);
+      } finally { doc.destroy(); }
+    }
+    save(out, name);
+  };
+  const download = () => { if (editedPages) setDialog('download'); else run(() => downloadAll(false)); };
   const extract = () => run(async () => {
     const picked = selectedInOrder(pages, selected);
     save(await buildPdf(bytes.current, picked, output()), `${baseName(name)} pages.pdf`);
@@ -247,7 +272,40 @@ export function PdfWorkbench({
     // A new mark left empty: take it away together with the undo step that added it.
     cancelAdd: (id) => { setHistory((h) => h.slice(0, -1)); apply((ps) => removeMark(ps, curKey, id), false); },
   };
-  useEffect(() => { setMarkSel(null); }, [curKey]);
+  useEffect(() => { setMarkSel(null); setLineCount(null); }, [curKey]);
+
+  const cached = (cache, p, load) => {
+    const k = `${p.src}:${p.index}`;
+    if (!cache.current.has(k)) cache.current.set(k, load(docs.current.get(p.src), p.index).catch((err) => { cache.current.delete(k); throw err; }));
+    return cache.current.get(k);
+  };
+  const getLines = useCallback((p) => cached(lineCache, p, pageTextLines), [docsVersion]);
+  const sampleFor = useCallback((p) => cached(samplerCache, p, pageSampler), [docsVersion]);
+
+  /** Replace all: every changed line becomes (or updates) an edit, as one undo step. */
+  const replaceAll = async (changes) => {
+    const colors = new Map();
+    for (const c of changes) {
+      const has = (c.page.marks || []).some((m) => m.type === 'edit' && m.lineId === c.line.id);
+      if (has) continue;
+      try { colors.set(`${c.page.key}:${c.line.id}`, (await sampleFor(c.page))(lineBox(c.line))); } catch { /* black on white */ }
+    }
+    const views = new Map();
+    for (const c of changes) views.set(c.page.key, (await getLines(c.page)).view);
+    apply((ps) => {
+      let next = ps;
+      for (const c of changes) {
+        const page = next.find((p) => p.key === c.page.key);
+        if (!page) continue;
+        const existing = (page.marks || []).find((m) => m.type === 'edit' && m.lineId === c.line.id);
+        next = existing
+          ? updateMark(next, page.key, existing.id, { text: c.text })
+          : addMark(next, page.key, editMark(c.line, c.text, { ...(colors.get(`${page.key}:${c.line.id}`) || {}), view: views.get(page.key) }));
+      }
+      return next;
+    }, true);
+    toast(`Replaced ${changes.length} line${changes.length === 1 ? '' : 's'} · Undo takes them all back`);
+  };
   const setFormValue = (src) => (field, value) => setFormValues((fv) => ({ ...fv, [src]: { ...fv[src], [field]: value } }));
   const saveNote = () => {
     const n = noteEdit;
@@ -385,7 +443,8 @@ export function PdfWorkbench({
         <MarkTools tool={tool} setTool={(t) => { setTool(t); setMarkSel(null); setPlacing(null); }} opts={opts} setOpts={setOpts}
           onSign={(k) => setSignKind(k)} selected={markSel} onDeleteMark={() => { edit.remove(markSel); setMarkSel(null); }}
           placing={placing} onCancelPlace={() => setPlacing(null)}
-          hasForm={formFields > 0} lockForms={lockForms} setLockForms={setLockForms} />
+          hasForm={formFields > 0} lockForms={lockForms} setLockForms={setLockForms}
+          lineCount={lineCount} onFind={() => setFindOpen(true)} />
       )}
       <div className={cx('mk-pdf-work', view === 'pages' && 'mk-pdf-work-grid')}>
         <div className={view === 'read' ? 'mk-pdf-rail' : 'mk-pdf-grid'} role="listbox" aria-label="Pages" aria-multiselectable="true">
@@ -419,12 +478,19 @@ export function PdfWorkbench({
                 placing={placing} onPlaced={() => { setPlacing(null); setTool('select'); }}
                 selected={markSel} onSelect={setMarkSel} edit={edit}
                 values={formValues[cur.src]} setValue={setFormValue(cur.src)}
-                onNote={(m, isNew) => setNoteEdit({ key: cur.key, id: m.id, text: m.text || '', isNew })} />
+                onNote={(m, isNew) => setNoteEdit({ key: cur.key, id: m.id, text: m.text || '', isNew })}
+                getLines={getLines} sampleFor={sampleFor} onLines={setLineCount} />
             </div>
           </div>
         )}
       </div>
       <p className="mk-pdf-hint">Files stay in this browser. Pick several pages with ⌘/Ctrl-click, Shift-click, Shift+arrows, Space or ⌘A; move with drag or Alt+←/→; Delete; ⌘Z to undo.</p>
+      <FindReplace open={findOpen} onClose={() => setFindOpen(false)} pages={pages} getLines={getLines}
+        onJump={(i) => { setCurrent(i); setSelected([pages[i].key]); setView('read'); }}
+        onReplaceAll={replaceAll}
+        onRevert={(key, id) => apply((ps) => removeMark(ps, key, id), true)} />
+      <DownloadDialog open={dialog === 'download'} editedPages={editedPages} onClose={() => setDialog(null)}
+        onDownload={(removeOld) => run(() => downloadAll(removeOld))} />
       <SignDialog open={!!signKind} kind={signKind || 'signature'} onClose={() => setSignKind(null)}
         onPick={(sig) => { setSignKind(null); setPlacing(sig); setMarkSel(null); }} />
       <Modal open={!!noteEdit} onClose={saveNote} title="Note"

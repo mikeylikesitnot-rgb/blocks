@@ -98,3 +98,76 @@ export const removeMark = (pages, key, id) => onPage(pages, key, (ms) => ms.filt
 
 /** How many marks the pages hold, for the header line. */
 export const markCount = (pages) => pages.reduce((n, p) => n + (p.marks?.length || 0), 0);
+
+/* Story 3: edited lines. An `edit` mark covers an existing line of text with its
+   background colour and writes new text on its baseline:
+   { type: 'edit', lineId, orig, text, box, base: [x, y], size, maxW, family, bold, italic, color, bg, rot: 0 }
+   family is 'sans' | 'serif' | 'mono' (drawn as Helvetica, Times or Courier). rot is 0
+   because the line sits in the page's own space and turns with the page. */
+
+/** An edit mark for `line` (from pageTextLines) with new `text`; `view` is the page box [x0, y0, x1, y1]. */
+export function editMark(line, text, { color = '#000000', bg = '#ffffff', view = [0, 0, 612, 792], family, bold, italic } = {}) {
+  return {
+    id: newMarkId(),
+    type: 'edit',
+    lineId: line.id,
+    orig: line.text,
+    text,
+    box: { x: line.x - 1, y: line.y + line.descent * line.size - 1, w: line.w + 2, h: (line.ascent - line.descent) * line.size + 2 },
+    base: [line.x, line.y],
+    size: line.size,
+    maxW: Math.max(line.w, view[2] - line.x - 18),
+    family: family || line.family,
+    bold: bold ?? line.bold,
+    italic: italic ?? line.italic,
+    color,
+    bg,
+    rot: 0,
+  };
+}
+
+/**
+ * Font size that fits text `width1` wide at size 1 into maxW: the line's size,
+ * or smaller down to 70% of it. `over` is true when even 70% runs past maxW.
+ */
+export function fitSize(width1, size, maxW) {
+  const w = width1 * size;
+  if (w <= maxW || !width1) return { size, over: false };
+  const scaled = size * Math.max(0.7, maxW / w);
+  return { size: scaled, over: width1 * scaled > maxW + 0.5 };
+}
+
+/** A RegExp for Find & replace, or null for an empty search. */
+export function findRegex(find, { matchCase = false, wholeWord = false } = {}) {
+  if (!find) return null;
+  const esc = find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(wholeWord ? `(?<![\\p{L}\\p{N}_])${esc}(?![\\p{L}\\p{N}_])` : esc, `gu${matchCase ? '' : 'i'}`);
+}
+
+/** Split text into [{ text, hit }] parts around a regex's matches (for highlighting without HTML). */
+export function splitHits(text, re) {
+  if (!re) return [{ text, hit: false }];
+  const out = [];
+  let last = 0;
+  for (const m of String(text).matchAll(re)) {
+    if (!m[0]) continue;
+    if (m.index > last) out.push({ text: text.slice(last, m.index), hit: false });
+    out.push({ text: m[0], hit: true });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last), hit: false });
+  return out;
+}
+
+/** Standard PDF font for a family and style, as pdf-lib's StandardFonts name. */
+export function standardFontName(family, bold, italic) {
+  if (family === 'serif') return bold ? (italic ? 'Times-BoldItalic' : 'Times-Bold') : (italic ? 'Times-Italic' : 'Times-Roman');
+  if (family === 'mono') return bold ? (italic ? 'Courier-BoldOblique' : 'Courier-Bold') : (italic ? 'Courier-Oblique' : 'Courier');
+  return bold ? (italic ? 'Helvetica-BoldOblique' : 'Helvetica-Bold') : (italic ? 'Helvetica-Oblique' : 'Helvetica');
+}
+
+/** CSS font for showing an edit the way the PDF will draw it. */
+export function cssFont(family, bold, italic, px) {
+  const face = family === 'serif' ? '"Times New Roman", Times, serif' : family === 'mono' ? '"Courier New", Courier, monospace' : 'Helvetica, Arial, sans-serif';
+  return `${italic ? 'italic ' : ''}${bold ? '700 ' : ''}${px}px ${face}`;
+}

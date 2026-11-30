@@ -1,0 +1,138 @@
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react';
+import { PDFDocument, PDFArray, PDFName, PDFRawStream, StandardFonts, decodePDFRawStream } from 'pdf-lib';
+import fs from 'node:fs';
+import path from 'node:path';
+
+// Story 3 in the workbench: pdf.js reading and drawing are stubbed; pdf-lib writes for real.
+const JPEG = new Uint8Array(fs.readFileSync(path.resolve('test/fixtures/px.jpg')));
+const saved = [];
+const lineFor = (id, text, x, y, w) => ({ id, text, x, y, w, size: 12, family: 'serif', bold: false, italic: false, ascent: 0.9, descent: -0.22 });
+const LINES = [
+  [lineFor('a', 'Jordan Reyez', 60, 700, 70), lineFor('b', '2019 Ford F150 XLT', 60, 660, 110)],
+  [lineFor('c', 'Buyers Guide · Ford F150', 60, 700, 140)],
+  [],
+];
+vi.mock('../src/pdf/render.js', () => ({
+  openPdf: vi.fn(async (bytes) => ({ numPages: (await PDFDocument.load(bytes)).getPageCount(), destroy: vi.fn() })),
+  drawPage: vi.fn(async () => ({ promise: Promise.resolve(), cancel: vi.fn() })),
+  isScanned: vi.fn(async () => false),
+  pageAsJpeg: vi.fn(async () => ({ jpeg: JPEG, width: 612, height: 792 })),
+  saveFile: vi.fn((name, bytes, type) => saved.push({ name, bytes, type })),
+  shownAngle: (p, r) => (p.rotate + r) % 360,
+  pageFields: vi.fn(async () => []),
+  pageViewport: vi.fn(async (_doc, _i, rotate, width) => {
+    const s = width / 612;
+    return { angle: rotate, width, height: 792 * s, scale: s, toView: ([x, y]) => [x * s, (792 - y) * s], toPdf: ([x, y]) => [x / s, 792 - y / s] };
+  }),
+  pageTextLines: vi.fn(async (_doc, index) => ({ lines: LINES[index] || [], view: [0, 0, 612, 792] })),
+  pageSampler: vi.fn(async () => () => ({ color: '#1d1d1f', bg: '#ffffff' })),
+}));
+if (!window.PointerEvent) {
+  window.PointerEvent = class PointerEvent extends MouseEvent {
+    constructor(type, init = {}) { super(type, init); this.pointerId = init.pointerId ?? 1; this.pointerType = init.pointerType ?? 'mouse'; }
+  };
+}
+if (!File.prototype.arrayBuffer) {
+  File.prototype.arrayBuffer = function arrayBuffer() {
+    return new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsArrayBuffer(this); });
+  };
+}
+
+const { OverlayProvider } = await import('../src/index.js');
+const { PdfWorkbench } = await import('../src/pdf/index.js');
+afterEach(() => { cleanup(); saved.length = 0; });
+
+async function threePages() {
+  const doc = await PDFDocument.create();
+  const f = await doc.embedFont(StandardFonts.TimesRoman);
+  doc.addPage([612, 792]).drawText('Jordan Reyez', { x: 60, y: 700, size: 12, font: f });
+  doc.addPage([612, 792]).drawText('Buyers Guide', { x: 60, y: 700, size: 12, font: f });
+  doc.addPage([612, 792]);
+  return doc.save();
+}
+const hex = (t) => Buffer.from(t, 'latin1').toString('hex').toUpperCase();
+async function ops(bytes, i = 0) {
+  const doc = await PDFDocument.load(bytes);
+  const c = doc.getPage(i).node.Contents();
+  if (!c) return '';
+  const refs = c instanceof PDFArray ? c.asArray() : [doc.getPage(i).node.get(PDFName.of('Contents'))];
+  return refs.map((r) => { const st = doc.context.lookup(r); return Buffer.from(st instanceof PDFRawStream ? decodePDFRawStream(st).decode() : st.getContents()).toString('latin1'); }).join('');
+}
+async function open() {
+  render(<OverlayProvider><PdfWorkbench workerSrc="/w.js" /></OverlayProvider>);
+  const file = new File([await threePages()], 'Deal.pdf', { type: 'application/pdf' });
+  await act(async () => { fireEvent.change(document.querySelector('input[type=file]'), { target: { files: [file] } }); });
+  await screen.findByText(/Deal\.pdf · 3 pages/);
+  await waitFor(() => { if (!document.querySelector('.mk-pdf-layer')) throw new Error('no layer'); });
+  fireEvent.click(screen.getByRole('button', { name: 'Edit text' }));
+}
+const editLine = async (name, value, key = 'Enter') => {
+  fireEvent.click(await screen.findByRole('button', { name: `Edit line: ${name}` }));
+  const box = await screen.findByRole('textbox', { name: 'Edit line' });
+  expect(box.value).toBe(name);
+  fireEvent.change(box, { target: { value } });
+  fireEvent.keyDown(box, { key });
+};
+const download = async (choice) => {
+  fireEvent.click(screen.getAllByRole('button', { name: 'Download' })[0]);
+  if (choice) {
+    fireEvent.click(await screen.findByLabelText(new RegExp(choice)));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Download' }).at(-1));
+  }
+  await waitFor(() => expect(saved).toHaveLength(1));
+  return saved[0].bytes;
+};
+
+describe('PdfWorkbench edit text', () => {
+  it('edits a line in place and writes the new words over a cover', async () => {
+    await open();
+    await editLine('Jordan Reyez', 'Jordan Reyes');
+    expect(await screen.findByText(/1 mark/)).toBeTruthy();
+    const out = await ops(await download('Keep pages'));
+    expect(out).toContain(hex('Jordan Reyes'));
+    expect(out).toMatch(/1 1 1 rg/); // white cover
+  });
+
+  it('Esc cancels, and Undo change puts the original back', async () => {
+    await open();
+    await editLine('Jordan Reyez', 'Nobody', 'Escape');
+    expect(screen.queryByText(/mark/)).toBeNull();
+    await editLine('Jordan Reyez', 'Jordan Reyes');
+    await screen.findByText(/1 mark/);
+    fireEvent.keyDown(screen.getByRole('button', { name: /Edited line: Jordan Reyes/ }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo change' }));
+    await waitFor(() => expect(screen.queryByText(/· 1 mark/)).toBeNull());
+  });
+
+  it('a scanned page says so', async () => {
+    await open();
+    fireEvent.keyDown(screen.getAllByRole('option')[0], { key: 'ArrowDown' });
+    fireEvent.keyDown(screen.getAllByRole('option')[1], { key: 'ArrowDown' });
+    expect(await screen.findByText(/No text on this page: it’s a scan/)).toBeTruthy();
+  });
+
+  it('find & replace changes every page in one undo step', async () => {
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Find & replace' }));
+    fireEvent.change(await screen.findByLabelText('Find'), { target: { value: 'F150' } });
+    fireEvent.change(screen.getByLabelText('Replace with'), { target: { value: 'F-150' } });
+    expect(await screen.findByText('2 matches on 2 pages')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Replace all' }));
+    expect(await screen.findByText(/2 marks/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(screen.queryByText(/marks?$/)).toBeNull());
+  });
+
+  it('Remove the old words for good turns edited pages into images', async () => {
+    await open();
+    await editLine('Jordan Reyez', 'Jordan Reyes');
+    await screen.findByText(/1 mark/);
+    const bytes = await download('Remove the old words');
+    const page0 = await ops(bytes, 0);
+    expect(page0).not.toContain(hex('Reyez'));
+    expect(page0).toMatch(/ Do\b/);
+    expect(await ops(bytes, 1)).toContain(hex('Buyers Guide'));
+  });
+});

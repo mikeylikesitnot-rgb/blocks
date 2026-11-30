@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFBool, StandardFonts, decodePDFRawStream, PDFRawStream } from 'pdf-lib';
-import { buildPdf, splitPdf } from '../src/pdf/ops.js';
+import { buildPdf, splitPdf, replacePages } from '../src/pdf/ops.js';
+import fs from 'node:fs';
+import path from 'node:path';
 import { pagesFor, movePage, rotatePages, removePages } from '../src/pdf/model.js';
 import {
   addMark, updateMark, removeMark, shiftMark, anchorFor, uprightSize, boxFrom, inkBox, hexToRgb, unsupportedChars, markCount,
+  editMark, fitSize, findRegex, splitHits, standardFontName,
 } from '../src/pdf/marks.js';
 
 // A real 1x1 PNG, for signature images.
@@ -206,5 +209,58 @@ describe('writing marks and forms', () => {
     const cm = out.indexOf('2 0 0 2 0 0 cm');
     expect(out.slice(0, cm).trim().startsWith('q')).toBe(true);
     expect(out.indexOf('Q', cm)).toBeLessThan(out.indexOf(hex('Mark')));
+  });
+
+  it('an edited line covers the old words in the page colour and writes the new ones', async () => {
+    const doc = await PDFDocument.create();
+    const f = await doc.embedFont(StandardFonts.TimesRoman);
+    doc.addPage([612, 792]).drawText('Jordan Reyez', { x: 60, y: 700, size: 12, font: f });
+    const sources = new Map([['a', await doc.save()]]);
+    let pages = pagesFor('a', 1);
+    const line = { id: 'l1', text: 'Jordan Reyez', x: 60, y: 700, w: 70, size: 12, family: 'serif', bold: true, italic: false, ascent: 0.9, descent: -0.22 };
+    pages = addMark(pages, pages[0].key, editMark(line, 'Jordan Reyes', { color: '#112233', bg: '#eeeeee' }));
+    const out = await PDFDocument.load(await buildPdf(sources, pages));
+    const opsText = await pageOps(await out.save());
+    expect(opsText).toContain(hex('Jordan Reyes'));
+    expect(opsText).toMatch(/0\.93\d* 0\.93\d* 0\.93\d* rg/); // cover in the sampled background
+    const fonts = out.getPage(0).node.Resources().lookup(PDFName.of('Font'), PDFDict);
+    const names = fonts.keys().map((k) => out.context.lookup(fonts.get(k)).get(PDFName.of('BaseFont')).toString());
+    expect(names).toContain('/Times-Bold');
+  });
+
+  it('Remove for good swaps chosen pages for images and leaves the rest', async () => {
+    const doc = await PDFDocument.create();
+    const f = await doc.embedFont(StandardFonts.Helvetica);
+    doc.addPage([612, 792]).drawText('Old words', { x: 60, y: 700, size: 12, font: f });
+    doc.addPage([612, 792]).drawText('Keep me', { x: 60, y: 700, size: 12, font: f });
+    const jpeg = new Uint8Array(fs.readFileSync(path.resolve('test/fixtures/px.jpg')));
+    const out = await replacePages(await doc.save(), new Map([[0, { jpeg, width: 612, height: 792 }]]));
+    expect(await pageOps(out, 0)).not.toContain(hex('Old words'));
+    expect(await pageOps(out, 0)).toMatch(/ Do\b/);
+    expect(await pageOps(out, 1)).toContain(hex('Keep me'));
+  });
+});
+
+describe('edit text helpers', () => {
+  it('fits a long line by shrinking to 70% and says when it still runs over', () => {
+    expect(fitSize(0.5, 12, 100)).toEqual({ size: 12, over: false });
+    expect(fitSize(10, 12, 100)).toEqual({ size: 10, over: false }); // 120 wide -> shrinks to fit 100
+    const f = fitSize(20, 12, 100); // 240 wide: 70% floor is 8.4, still 168 wide
+    expect(f.size).toBeCloseTo(8.4);
+    expect(f.over).toBe(true);
+  });
+
+  it('find: whole word, case and literal characters', () => {
+    expect('Ford F150 and F1500'.match(findRegex('F150', { wholeWord: true }))).toEqual(['F150']);
+    expect('f150 F150'.match(findRegex('F150', { matchCase: true }))).toEqual(['F150']);
+    expect('$27,450.00'.match(findRegex('$27,450.00'))).toEqual(['$27,450.00']);
+    expect(findRegex('')).toBeNull();
+    expect(splitHits('a F150 b', findRegex('f150'))).toEqual([{ text: 'a ', hit: false }, { text: 'F150', hit: true }, { text: ' b', hit: false }]);
+  });
+
+  it('picks the standard font for family and style', () => {
+    expect(standardFontName('serif', true, true)).toBe('Times-BoldItalic');
+    expect(standardFontName('mono', false, true)).toBe('Courier-Oblique');
+    expect(standardFontName('sans', false, false)).toBe('Helvetica');
   });
 });

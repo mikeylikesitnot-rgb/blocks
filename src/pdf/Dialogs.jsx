@@ -87,3 +87,26 @@ export function CompressDialog({ open, nowSize, scanCount, onClose, onBuild, onS
     </Modal>
   );
 }
+
+/* Download when lines were edited: keep pages as they are, or make the edited pages images so the old words are gone. */
+export function DownloadDialog({ open, editedPages, onClose, onDownload }) {
+  const [remove, setRemove] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (open) { setRemove(false); setBusy(false); } }, [open]);
+  const go = async () => {
+    setBusy(true);
+    try { await onDownload(remove); onClose(); } finally { setBusy(false); }
+  };
+  return (
+    <Modal open={open} onClose={onClose} title="Download"
+      subtitle={`Lines were changed on ${editedPages} page${editedPages === 1 ? '' : 's'}.`}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={go} loading={busy}>Download</Button></>}>
+      <div className="mk-pdf-opts" role="radiogroup" aria-label="Old words">
+        <label className="mk-pdf-opt"><input type="radio" name="mk-pdf-dl" checked={!remove} onChange={() => setRemove(false)} />
+          <span><b>Keep pages as they are</b><small>Text stays selectable. The old words are covered, but copy and search can still find them.</small></span></label>
+        <label className="mk-pdf-opt"><input type="radio" name="mk-pdf-dl" checked={remove} onChange={() => setRemove(true)} />
+          <span><b>Remove the old words for good</b><small>Edited pages become images at 200 dpi. Their text can’t be selected or searched.</small></span></label>
+      </div>
+    </Modal>
+  );
+}

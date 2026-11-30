@@ -14,7 +14,10 @@ export async function openPdf(bytes, workerSrc) {
   }
   const task = pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false });
   try {
-    return await task.promise;
+    const doc = await task.promise;
+    // pdf.js 6 closes a document through its loading task; keep doc.destroy() working for callers.
+    if (typeof doc.destroy !== 'function') doc.destroy = () => task.destroy();
+    return doc;
   } catch (err) {
     if (err?.name === 'PasswordException') throw new Error('This PDF is password-protected. Remove the password and open it again.');
     throw new Error('This file could not be read as a PDF.');
@@ -131,4 +134,120 @@ export async function pageFields(doc, index) {
     });
   }
   return out;
+}
+
+/** Family and style of a pdf.js font, from its flags and name ("ABCDEF+Times-Bold"). */
+function fontStyle(font, generic) {
+  const name = String(font?.name || font?.loadedName || '');
+  const family = font?.isMonospace || /courier|mono|consol/i.test(name) || generic === 'monospace' ? 'mono'
+    : font?.isSerifFont || /times|serif|garamond|georgia|cambria|minion|roman|book/i.test(name.replace(/sans/i, '')) || generic === 'serif' ? 'serif'
+      : 'sans';
+  return {
+    family,
+    bold: !!(font?.bold || font?.black) || /bold|black|heavy|semibold|demi/i.test(name),
+    italic: !!font?.italic || /italic|oblique/i.test(name),
+  };
+}
+
+/**
+ * The page's text as editable lines: runs of upright text on one baseline, split
+ * where a wide gap separates columns ("Buyer      Jordan Reyes" gives two).
+ * Returns { lines: [{ id, x, y (baseline), w, size, text, family, bold, italic, ascent, descent }], view }.
+ */
+export async function pageTextLines(doc, index) {
+  const page = await doc.getPage(index + 1);
+  await page.getOperatorList(); // loads the fonts, so their names and styles are known
+  const content = await page.getTextContent();
+  const items = [];
+  for (const it of content.items) {
+    if (typeof it.str !== 'string' || !it.transform) continue;
+    const [a, b, c, d, e, f] = it.transform;
+    if (Math.abs(b) > 0.01 || Math.abs(c) > 0.01 || a <= 0) continue; // only upright, left-to-right text
+    if (!it.str.trim()) continue; // pdf.js fills gaps with space items; the gap check below decides spaces and splits
+    items.push({ str: it.str, x: e, y: f, w: it.width, size: Math.abs(d) || a, fontName: it.fontName });
+  }
+  items.sort((p, q) => (Math.abs(q.y - p.y) > Math.min(p.size, q.size) * 0.35 ? q.y - p.y : p.x - q.x));
+  const runs = [];
+  for (const it of items) {
+    const last = runs[runs.length - 1];
+    const sameLine = last && Math.abs(it.y - last.y) < Math.min(it.size, last.size) * 0.35
+      && it.size / last.size > 0.8 && it.size / last.size < 1.25;
+    const gap = last ? it.x - (last.x + last.w) : 0;
+    if (sameLine && gap > -last.size * 0.5 && gap < last.size * 1.5) {
+      const space = gap > last.size * 0.2 && !/\s$/.test(last.text) && !/^\s/.test(it.str) ? ' ' : '';
+      last.text += space + it.str;
+      last.w = Math.max(last.w, it.x + it.w - last.x);
+    } else {
+      runs.push({ x: it.x, y: it.y, w: it.w, size: it.size, text: it.str, fontName: it.fontName });
+    }
+  }
+  const lines = [];
+  runs.forEach((r, i) => {
+    const text = r.text.trim();
+    if (!text) return;
+    const st = content.styles?.[r.fontName] || {};
+    let font = null;
+    try { if (page.commonObjs.has(r.fontName)) font = page.commonObjs.get(r.fontName); } catch { font = null; }
+    lines.push({
+      id: `l${i}-${Math.round(r.x)}-${Math.round(r.y)}`,
+      x: r.x, y: r.y, w: r.w, size: r.size, text,
+      ...fontStyle(font, st.fontFamily),
+      ascent: Number.isFinite(st.ascent) && st.ascent > 0 ? st.ascent : 0.8,
+      descent: Number.isFinite(st.descent) && st.descent < 0 ? st.descent : -0.22,
+    });
+  });
+  return { lines, view: page.view };
+}
+
+const hex2 = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+const toHex = ([r, g, b]) => `#${hex2(r)}${hex2(g)}${hex2(b)}`;
+
+/**
+ * Colours under a page's lines, read from a drawing of the page: the background
+ * just outside a box (so the cover matches) and the ink inside it (so new text matches).
+ */
+export async function pageSampler(doc, index) {
+  const page = await doc.getPage(index + 1);
+  const viewport = page.getViewport({ scale: 2 });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvas, viewport }).promise;
+  const W = canvas.width;
+  const H = canvas.height;
+  const data = ctx.getImageData(0, 0, W, H).data;
+  canvas.width = 0;
+  const px = (x, y) => {
+    const i = (Math.max(0, Math.min(H - 1, y)) * W + Math.max(0, Math.min(W - 1, x))) * 4;
+    return [data[i], data[i + 1], data[i + 2]];
+  };
+  const rect = (box) => {
+    const [ax, ay] = viewport.convertToViewportPoint(box.x, box.y);
+    const [bx, by] = viewport.convertToViewportPoint(box.x + box.w, box.y + box.h);
+    return { l: Math.floor(Math.min(ax, bx)), t: Math.floor(Math.min(ay, by)), r: Math.ceil(Math.max(ax, bx)), b: Math.ceil(Math.max(ay, by)) };
+  };
+  const median = (list) => {
+    const pick = (k) => list.map((c) => c[k]).sort((p, q) => p - q)[Math.floor(list.length / 2)];
+    return [pick(0), pick(1), pick(2)];
+  };
+  return (box) => {
+    const r = rect(box);
+    const ring = [];
+    for (let x = r.l - 3; x <= r.r + 3; x += 2) { ring.push(px(x, r.t - 3), px(x, r.b + 3)); }
+    for (let y = r.t - 3; y <= r.b + 3; y += 2) { ring.push(px(r.l - 3, y), px(r.r + 3, y)); }
+    const bg = ring.length ? median(ring) : [255, 255, 255];
+    let ink = [0, 0, 0];
+    let far = -1;
+    for (let y = r.t; y <= r.b; y += 1) {
+      for (let x = r.l; x <= r.r; x += 1) {
+        const c = px(x, y);
+        const d = (c[0] - bg[0]) ** 2 + (c[1] - bg[1]) ** 2 + (c[2] - bg[2]) ** 2;
+        if (d > far) { far = d; ink = c; }
+      }
+    }
+    return { bg: toHex(bg), color: far > 900 ? toHex(ink) : '#000000' };
+  };
 }

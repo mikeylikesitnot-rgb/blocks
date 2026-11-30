@@ -784,6 +784,18 @@
       "spec": null,
       "mockup": "https://claude.ai/artifact/6b94CxqMGqXnuB51iTiv3H",
       "fromRequest": null
+    },
+    {
+      "id": "BLK-066",
+      "name": "PdfWorkbench: edit text",
+      "area": "PDF",
+      "status": "live",
+      "since": "2026-11-29",
+      "description": "Edit text tool: click a line to retype it in the matched standard font, size and colour, over a cover in the page's own colour; Find & replace across pages as one undo step; Download can turn edited pages into 200 dpi images so the old words are gone. Also fixes closing documents with pdf.js 6 (Open… a second file). For Project Hub PH-218.",
+      "branch": "pdf-edit",
+      "spec": null,
+      "mockup": "https://claude.ai/artifact/RsjDKv1E3ZgH9n4MgSypLd",
+      "fromRequest": null
     }
   ]
 }

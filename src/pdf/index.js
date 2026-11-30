@@ -2,5 +2,5 @@
    so apps that never touch PDFs never load pdf.js. Needs pdfjs-dist, pdf-lib and
    fflate installed by the app (optional peer dependencies). */
 export { PdfWorkbench } from './PdfWorkbench.jsx';
-export { buildPdf, splitPdf, zipFiles, pageCount, formFieldCount } from './ops.js';
+export { buildPdf, splitPdf, zipFiles, pageCount, formFieldCount, replacePages } from './ops.js';
 export { pagesFor, rotatePages, removePages, movePage, insertPages, selectedInOrder, parseRanges, baseName, pushHistory } from './model.js';

@@ -6,8 +6,8 @@ import {
   PDFObjectCopier, PDFOptionList, PDFRadioGroup, PDFRef, PDFString, PDFTextField, StandardFonts, degrees, rgb,
 } from 'pdf-lib';
 import { zipSync } from 'fflate';
-import { baseName } from './model.js';
-import { anchorFor, hexToRgb, unsupportedChars, uprightSize } from './marks.js';
+import { baseName, pagesFor } from './model.js';
+import { anchorFor, fitSize, hexToRgb, standardFontName, unsupportedChars, uprightSize } from './marks.js';
 
 /**
  * Load each source once per build; pdf-lib documents are not reused across builds.
@@ -252,6 +252,16 @@ export async function drawMark(ctx, page, mark) {
       page.drawImage(img, { x: anchor.x, y: anchor.y, width: size.w, height: size.h, rotate: degrees(rot) });
       return;
     }
+    case 'edit': {
+      // Cover the old words with the page's own background, then write the new line on the same baseline.
+      page.drawRectangle({ x: box.x, y: box.y, width: box.w, height: box.h, color: color(mark.bg || '#ffffff') });
+      const text = safeText(mark.text);
+      if (!text) return;
+      const f = await font(ctx, standardFontName(mark.family, mark.bold, mark.italic));
+      const { size: fitted } = fitSize(f.widthOfTextAtSize(text, 1), mark.size, mark.maxW || Infinity);
+      page.drawText(text, { x: mark.base[0], y: mark.base[1], size: fitted, font: f, color: color(mark.color) });
+      return;
+    }
     case 'note': {
       const c = ctx.out.context;
       const annot = c.obj({
@@ -289,6 +299,18 @@ export function zipFiles(files) {
   const entries = {};
   for (const f of files) entries[f.name] = [f.bytes, { level: 0 }];
   return zipSync(entries);
+}
+
+/**
+ * Swap some pages of a finished PDF for images (Remove the old words for good):
+ * `images` maps a 0-based page index to { jpeg, width, height }. Other pages are copied as they are.
+ */
+export async function replacePages(bytes, images) {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const pages = pagesFor('out', doc.getPageCount());
+  const replace = new Map();
+  for (const [i, img] of images) if (pages[i]) replace.set(pages[i].key, img);
+  return assemble(new Map([['out', doc]]), pages, replace);
 }
 
 /** How many form fields a PDF has (0 when it has no form or the form can't be read). */

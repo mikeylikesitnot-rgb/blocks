@@ -14,6 +14,8 @@ vi.mock('../src/pdf/render.js', () => ({
   saveFile: vi.fn((name, bytes, type) => saved.push({ name, bytes, type })),
   shownAngle: (p, r) => (p.rotate + r) % 360,
   pageFields: vi.fn(async (_doc, index) => (index === 0 ? fields : [])),
+  pageTextLines: vi.fn(async () => ({ lines: [], view: [0, 0, 612, 792] })),
+  pageSampler: vi.fn(async () => () => ({ color: '#000000', bg: '#ffffff' })),
   pageViewport: vi.fn(async (_doc, _i, rotate, width) => {
     const s = width / 612;
     return { angle: rotate, width, height: 792 * s, scale: s, toView: ([x, y]) => [x * s, (792 - y) * s], toPdf: ([x, y]) => [x / s, 792 - y / s] };

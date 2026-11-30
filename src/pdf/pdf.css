@@ -106,3 +106,30 @@ textarea.mk-pdf-field { resize: none; padding-top: 2px; }
 @media (max-width: 640px) {
   .mk-pdf-lock { margin-left: 0; }
 }
+
+/* Story 3: edit text, find & replace. */
+.mk-pdf-layer-edit .mk-pdf-field, .mk-pdf-layer-edit .mk-pdf-mark:not(.mk-pdf-mark-edit), .mk-pdf-layer-edit .mk-pdf-ink g { pointer-events: none; }
+.mk-pdf-layer-edit .mk-pdf-mark-edit { cursor: text; }
+.mk-pdf-line { position: absolute; padding: 0; margin: 0; border: 0; border-radius: 2px; background: transparent; cursor: text; }
+.mk-pdf-line:hover, .mk-pdf-line:focus-visible { outline: 1px dashed var(--mk-focus); background: color-mix(in srgb, var(--mk-focus) 6%, transparent); }
+.mk-pdf-line:focus-visible { outline-style: solid; }
+.mk-pdf-mark-edit:hover { outline: 1px dashed var(--mk-focus); }
+.mk-pdf-edited { position: absolute; inset: 0; display: block; }
+.mk-pdf-edited-text { position: absolute; white-space: pre; }
+.mk-pdf-line-input { position: absolute; z-index: 2; box-sizing: border-box; margin: 0; padding: 0 2px; border: 0; outline: 1.5px solid var(--mk-focus); border-radius: 2px; background: #fff; color: #1d1d1f; transform-origin: center; color-scheme: light; }
+.mk-pdf-line-chip { position: absolute; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: var(--mk-space-2); max-width: min(520px, 92vw); padding: var(--mk-space-1) var(--mk-space-2); background: var(--mk-surface); color: var(--mk-text); border: 1px solid var(--mk-border); border-radius: var(--mk-radius); box-shadow: var(--mk-shadow-lg); }
+.mk-pdf-line-chip .mk-select, .mk-pdf-line-chip select { width: auto; min-width: 150px; }
+.mk-pdf-line-meta { font-size: var(--mk-text-xs); color: var(--mk-muted); font-variant-numeric: tabular-nums; }
+.mk-pdf-warn-inline { font-size: var(--mk-text-xs); padding: 2px 6px; border-radius: var(--mk-radius-sm); background: var(--mk-tint-warning-bg); color: var(--mk-tint-warning-fg); }
+.mk-pdf-note-chip { font-size: var(--mk-text-xs); padding: 3px 8px; border-radius: var(--mk-radius-sm); background: var(--mk-tint-warning-bg); color: var(--mk-tint-warning-fg); }
+.mk-pdf-find { display: flex; flex-direction: column; gap: var(--mk-space-3); }
+.mk-pdf-find-opts { display: flex; flex-wrap: wrap; gap: var(--mk-space-4); font-size: var(--mk-text-sm); color: var(--mk-muted); }
+.mk-pdf-find-opts label { display: inline-flex; align-items: center; gap: var(--mk-space-2); }
+.mk-pdf-hits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.mk-pdf-hit { width: 100%; justify-content: space-between; text-align: left; height: auto; min-height: 32px; white-space: normal; }
+.mk-pdf-hit-text { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 400; }
+.mk-pdf-hit-text mark { background: var(--mk-mark); color: inherit; border-radius: 2px; }
+.mk-pdf-hit-page { color: var(--mk-muted); font-size: var(--mk-text-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mk-pdf-edits { border-top: 1px solid var(--mk-border); padding-top: var(--mk-space-3); display: flex; flex-direction: column; gap: var(--mk-space-2); }
+.mk-pdf-edit-row { display: flex; align-items: center; gap: var(--mk-space-2); font-size: var(--mk-text-sm); padding: 2px 0; }
+.mk-pdf-edit-row s { color: var(--mk-muted); }

@@ -5,6 +5,7 @@ import { MARK_COLORS, STAMPS, TEXT_SIZES } from './marks.js';
 
 const TOOLS = [
   { value: 'select', label: 'Select', hint: 'Click a mark to pick it; drag to move. Delete removes it. Blue boxes are form fields: click and type.' },
+  { value: 'edittext', label: 'Edit text', hint: 'Click any line of the page to change it. Enter saves, Esc cancels.' },
   { value: 'hl', label: 'Highlight', hint: 'Drag across the text to highlight it.' },
   { value: 'ink', label: 'Draw', hint: 'Draw with a mouse, trackpad, finger or pen.' },
   { value: 'text', label: 'Text', hint: 'Click where the text goes, then type. ⌘Enter or Esc finishes.' },
@@ -26,7 +27,7 @@ function Swatches({ value, onChange, label }) {
 }
 
 /* The markup tools above the page: tool buttons, Sign, and the active tool's options. */
-export function MarkTools({ tool, setTool, opts, setOpts, onSign, selected, onDeleteMark, placing, onCancelPlace, hasForm, lockForms, setLockForms }) {
+export function MarkTools({ tool, setTool, opts, setOpts, onSign, selected, onDeleteMark, placing, onCancelPlace, hasForm, lockForms, setLockForms, lineCount, onFind }) {
   const active = TOOLS.find((t) => t.value === tool) || TOOLS[0];
   const set = (k) => (v) => setOpts((o) => ({ ...o, [k]: v }));
   return (
@@ -65,7 +66,13 @@ export function MarkTools({ tool, setTool, opts, setOpts, onSign, selected, onDe
                 {STAMPS.map((s) => <option key={s} value={s}>{s}</option>)}
               </Select>
             )}
-            <span className="mk-pdf-hint">{active.hint}</span>
+            {tool === 'edittext' && <Button size="xs" variant="secondary" onClick={onFind}>Find &amp; replace</Button>}
+            <span className="mk-pdf-hint">{tool === 'edittext' && lineCount === 0
+              ? 'No text on this page: it’s a scan. Reading scans (OCR) comes in a later update.'
+              : active.hint}</span>
+            {tool === 'edittext' && lineCount !== 0 && (
+              <span className="mk-pdf-note-chip">Changed lines cover the old words. Copy and search can still find them unless you remove them on Download.</span>
+            )}
             {selected && tool === 'select' && <Button size="xs" variant="soft-danger" onClick={onDeleteMark}>Delete mark</Button>}
           </>
         )}

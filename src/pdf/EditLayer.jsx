@@ -2,12 +2,13 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { cx } from '../cx.js';
 import { pageFields, pageViewport } from './render.js';
 import {
-  boxFrom, inkBox, newMarkId, shiftMark, shortDate, stampDate, unsupportedChars, uprightSize,
+  boxFrom, editMark, inkBox, newMarkId, shiftMark, shortDate, stampDate, unsupportedChars, uprightSize,
 } from './marks.js';
+import { EditedLine, TextLines, lineBox } from './TextLines.jsx';
 
 const RESIZABLE = new Set(['hl', 'image', 'stamp']);
 const KEEP_RATIO = new Set(['image', 'stamp']);
-const NAMES = { hl: 'Highlight', ink: 'Drawing', text: 'Text', stamp: 'Stamp', note: 'Note', image: 'Signature' };
+const NAMES = { hl: 'Highlight', ink: 'Drawing', text: 'Text', stamp: 'Stamp', note: 'Note', image: 'Signature', edit: 'Edited line' };
 
 /** Width and height in points of typed text at `size` (Helvetica metrics, as the PDF writer uses). */
 function measureText(text, size) {
@@ -28,6 +29,7 @@ function measureText(text, size) {
    pixels with pdf.js, so they stay put through zoom and rotation. */
 export function EditLayer({
   doc, page, width, tool, opts, placing, onPlaced, selected, onSelect, edit, values, setValue, onNote,
+  getLines, sampleFor, onLines,
 }) {
   const layer = useRef(null);
   const uid = useId();
@@ -37,6 +39,20 @@ export function EditLayer({
   const [editing, setEditingState] = useState(null); // { id, isNew } while a text mark is being typed
   const editingRef = useRef(null); // the same, readable by blur and pointer handlers of one render
   const setEditing = (v) => { editingRef.current = v; setEditingState(v); };
+  // Edit text: the page's lines, and the line open in the editor.
+  const [text, setText] = useState(null); // { lines, view }
+  const [lineOpen, setLineOpenState] = useState(null);
+  const lineRef = useRef(null);
+  const setLineOpen = (v) => { lineRef.current = v; setLineOpenState(v); };
+
+  useEffect(() => {
+    let gone = false;
+    if (tool !== 'edittext' || !doc || !getLines) return undefined;
+    getLines(page).then((t) => { if (!gone) { setText(t); onLines?.(t.lines.length); } }).catch(() => { if (!gone) { setText({ lines: [], view: [0, 0, 612, 792] }); onLines?.(0); } });
+    return () => { gone = true; };
+  }, [tool, doc, page.src, page.index]);
+
+  useEffect(() => { lineRef.current = null; setLineOpenState(null); }, [page.key, tool]);
 
   useEffect(() => {
     let gone = false;
@@ -102,6 +118,7 @@ export function EditLayer({
     // Take focus from the thumbnails (so Delete acts on marks, not pages) and finish any open text box.
     layer.current?.focus({ preventScroll: true });
     finishEditing();
+    if (tool === 'edittext' && !placing) { saveLine(); return; }
     const p = pt(e);
     const rot = vp.angle;
     if (placing) {
@@ -153,10 +170,20 @@ export function EditLayer({
     }
   };
 
+  /** Reopen an edited line in the editor (Edit text tool). */
+  const openEdit = (m) => {
+    const line = text?.lines.find((l) => l.id === m.lineId)
+      || { id: m.lineId, text: m.orig, x: m.base[0], y: m.base[1], w: m.box.w - 2, size: m.size, family: m.family, bold: m.bold, italic: m.italic, ascent: (m.box.y + m.box.h - 1 - m.base[1]) / m.size, descent: (m.box.y + 1 - m.base[1]) / m.size };
+    saveLine();
+    setLineOpen({ line, mark: m, text: m.text, family: m.family, bold: m.bold, italic: m.italic });
+  };
+
   const onMarkDown = (e, m) => {
+    if (m.type === 'edit' && tool === 'edittext' && !placing) { e.stopPropagation(); openEdit(m); return; }
     if (tool !== 'select' || placing) return;
     e.stopPropagation();
     onSelect(m.id);
+    if (m.type === 'edit') return; // an edited line stays where the old words are
     if (editing?.id === m.id) return;
     layer.current?.focus({ preventScroll: true });
     finishEditing();
@@ -195,6 +222,7 @@ export function EditLayer({
     if (!m) return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); edit.remove(m.id); onSelect(null); return; }
     if (e.key === 'Enter' && (m.type === 'text' || m.type === 'note')) { e.preventDefault(); if (m.type === 'text') { edit.begin(); setEditing({ id: m.id, isNew: false }); } else onNote(m, false); return; }
+    if (m.type === 'edit') return;
     const step = e.shiftKey ? 10 : 1;
     const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
     if (!d) return;
@@ -215,6 +243,24 @@ export function EditLayer({
     if (m && !m.text.trim()) { if (open.isNew) edit.cancelAdd(m.id); else edit.discard(m.id); }
   }
 
+  /** Save the open line: a new edit, a change to an edit, or back to the original. */
+  async function saveLine() {
+    const o = lineRef.current;
+    if (!o) return;
+    setLineOpen(null);
+    const { line, mark } = o;
+    const same = o.text === line.text && o.family === line.family;
+    if (mark) {
+      if (same) edit.remove(mark.id);
+      else if (o.text !== mark.text || o.family !== mark.family) { edit.begin(); edit.patch(mark.id, { text: o.text, family: o.family }); }
+      return;
+    }
+    if (same) return;
+    let colors = { color: '#000000', bg: '#ffffff' };
+    try { colors = (await sampleFor(page))(lineBox(line)); } catch { /* keep black on white */ }
+    edit.add(editMark(line, o.text, { ...colors, view: text?.view, family: o.family, bold: o.bold, italic: o.italic }));
+  }
+
   const fieldValue = (f) => (values?.[f.name] !== undefined ? values[f.name] : f.initial);
   const sel = marks.find((m) => m.id === selected);
   const selRect = sel && rectOf(sel.type === 'ink' ? inkBox(sel.points, sel.width) : sel.box);
@@ -223,9 +269,9 @@ export function EditLayer({
     // The layer is the drawing surface; marks inside are reachable by keyboard.
     // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
     <div ref={layer} tabIndex={0} role="application" aria-label="Page markup" aria-roledescription="markup layer"
-      className={cx('mk-pdf-layer', tool !== 'select' && 'mk-pdf-layer-draw', placing && 'mk-pdf-layer-place')}
+      className={cx('mk-pdf-layer', tool === 'edittext' ? 'mk-pdf-layer-edit' : tool !== 'select' && 'mk-pdf-layer-draw', placing && 'mk-pdf-layer-place')}
       style={{ width: vp.width, height: vp.height }} onPointerDown={onDown} onKeyDown={onKeyDown}
-      onMouseDown={(e) => { if ((tool !== 'select' || placing) && e.target.tagName !== 'TEXTAREA') e.preventDefault(); }}>
+      onMouseDown={(e) => { if ((tool !== 'select' || placing) && !e.target.closest?.('textarea,input,select,[data-mk-chip]')) e.preventDefault(); }}>
       {fields.filter((f) => !(f.readOnly && f.kind === 'text')).map((f) => {
         const r = rectOf(boxFrom([f.rect[0], f.rect[1]], [f.rect[2], f.rect[3]]));
         // On a turned page the field turns with it: size it upright, then rotate it into its box.
@@ -277,10 +323,11 @@ export function EditLayer({
         const isEditing = editing?.id === m.id;
         const bad = m.type === 'text' ? unsupportedChars(m.text) : '';
         return (
-          <div key={m.id} data-mk-mark={m.id} role="button" tabIndex={tool === 'select' ? 0 : -1}
+          <div key={m.id} data-mk-mark={m.id} role="button" tabIndex={tool === 'select' || (tool === 'edittext' && m.type === 'edit') ? 0 : -1}
+            onKeyDown={(e) => { if (tool === 'edittext' && m.type === 'edit' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); openEdit(m); } }}
             aria-label={`${NAMES[m.type]}${m.text ? `: ${m.text}` : m.label ? `: ${m.label}` : ''}`} aria-pressed={selected === m.id}
             className={cx('mk-pdf-mark', `mk-pdf-mark-${m.type}`)}
-            style={{ left: r.left, top: r.top, width: r.width, height: r.height, ...(m.type === 'hl' ? { background: m.color } : null) }}
+            style={{ left: r.left, top: r.top, width: r.width, height: r.height, ...(m.type === 'hl' ? { background: m.color } : null), ...(m.type === 'edit' && lineOpen?.line.id === m.lineId ? { visibility: 'hidden' } : null) }}
             onPointerDown={(e) => onMarkDown(e, m)}
             onFocus={() => { if (tool === 'select') onSelect(m.id); }}
             onDoubleClick={() => { if (m.type === 'text') { edit.begin(); setEditing({ id: m.id, isNew: false }); } if (m.type === 'note') onNote(m, false); }}>
@@ -298,12 +345,19 @@ export function EditLayer({
                 )}
                 {m.type === 'image' && <img src={m.src} alt="" draggable={false} />}
                 {m.type === 'note' && <span className="mk-pdf-note" title={m.text}>!</span>}
+                {m.type === 'edit' && <EditedLine m={m} scale={vp.scale} />}
               </div>
             )}
             {isEditing && bad && <span className="mk-pdf-warn" role="status">PDF text can’t show {bad}; it becomes ?</span>}
           </div>
         );
       })}
+
+      {tool === 'edittext' && text && (
+        <TextLines lines={text.lines} marks={marks} vp={vp} rectOf={rectOf} open={lineOpen}
+          setOpen={setLineOpen} onStart={(v) => { saveLine(); setLineOpen(v); }}
+          onSave={saveLine} onRevert={(m) => { setLineOpen(null); edit.remove(m.id); }} />
+      )}
 
       {draft?.type === 'hl' && (
         <div className="mk-pdf-draft" style={{
