@@ -13,11 +13,44 @@ import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
    Home → Combine (or Combine files… on the empty screen) merges several PDFs and photos in an order you set; Pages tab →
    Blank page, Duplicate, Replace, Crop (drag a box) and Resize (Letter/A4); right-click a thumbnail, or its ⋯ button,
    for the same tools (PH-232). Convert tab → Protect sets a password to open and no printing / copying / editing on
-   download (AES-256); opening a protected PDF asks for its password; Remove protection takes it off (PH-233). */
+   download (AES-256); opening a protected PDF asks for its password; Remove protection takes it off (PH-233).
+   Smart Tools tab (PH-234): the app passes `ai`; this demo's is a stand-in that never leaves the page (it counts
+   words, answers with the first matching line, finds a VIN with a regex and pretends to match and update a car). */
+const wait = () => new Promise((r) => setTimeout(r, 400));
+const demoCar = { id: 7, title: '2009 BMW 328i (demo)', url: null, values: { vin: '', year: 2009, make: 'BMW', model: '328i', mileage: 120000 } };
+const demoAi = {
+  label: 'the demo AI', target: 'AutoDealer',
+  async summarise(text, meta) {
+    await wait();
+    const words = text.split(/\s+/).filter(Boolean).length;
+    return `${meta.file}: ${meta.textPages} of ${meta.pages} pages have text, ${words} words.\nFirst line: ${text.split('\n')[1] || ''}`;
+  },
+  async ask(text, question) {
+    await wait();
+    const key = question.toLowerCase().split(/\W+/).find((w) => w.length > 3) || '';
+    return text.split('\n').find((l) => key && l.toLowerCase().includes(key)) || 'The demo AI could not find that in the text.';
+  },
+  async extract(text) {
+    await wait();
+    const vin = /\b[A-HJ-NPR-Z0-9]{17}\b/.exec(text)?.[0] || null;
+    const miles = /(\d{1,3}(?:,\d{3})+|\d{4,6})\s*(?:mi|miles)/i.exec(text)?.[1] || null;
+    return { vin, mileage: miles ? Number(miles.replace(/,/g, '')) : null };
+  },
+  async match(values) {
+    await wait();
+    return { car: { ...demoCar, values: { ...demoCar.values, vin: values.vin } }, writable: ['mileage'], note: 'demo match' };
+  },
+  async send({ fields }) {
+    await wait();
+    const changed = Object.entries(fields).map(([key, to]) => ({ key, label: key === 'mileage' ? 'Mileage' : key, from: demoCar.values[key], to }));
+    for (const c of changed) demoCar.values[c.key] = c.to;
+    return { changed };
+  },
+};
 export function PdfDemo() {
   return (
     <div style={{ height: 'min(86vh, 980px)' }}>
-      <PdfWorkbench workerSrc={workerSrc} title="Deal paperwork" storageKey="demo" fill />
+      <PdfWorkbench workerSrc={workerSrc} title="Deal paperwork" storageKey="demo" fill ai={demoAi} />
     </div>
   );
 }

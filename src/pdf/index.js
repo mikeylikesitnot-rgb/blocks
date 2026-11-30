@@ -12,3 +12,4 @@ export { outlineItems } from './outline.js';
 export { pdfStore, memoryPdfStore } from './keep.js';
 export { toDocx, toXlsx, toText } from './export.js';
 export { encryptPdf, decryptPdf, newProtection, readProtection, permissionBits, restrictionsOf } from './crypt.js';
+export { docText, pageTextFor, sendsLabel, VEHICLE_FIELDS } from './smart.js';

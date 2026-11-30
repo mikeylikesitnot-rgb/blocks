@@ -8,6 +8,7 @@ import {
   ScanIcon, SignIcon, SplitIcon, StampIcon, TextFileIcon, TypeIcon, WordIcon, AddIcon, PrintIcon, RectIcon, OvalIcon, LineIcon,
   ArrowIcon, CalloutIcon, TextFieldIcon, CheckboxIcon, DateFieldIcon, SignFieldIcon, DetectIcon, PageNumberIcon, HeaderFooterIcon,
   WatermarkIcon, BatesIcon, BlankPageIcon, CombineIcon, CropIcon, DuplicateIcon, ReplaceIcon, ResizeIcon, LockIcon, UnlockIcon,
+  SummaryIcon, ChatIcon, CarIcon,
 } from './icons.jsx';
 
 export const RIBBON_TABS = [
@@ -17,6 +18,8 @@ export const RIBBON_TABS = [
   { value: 'sign', label: 'Sign' },
   { value: 'convert', label: 'Convert' },
 ];
+/** PH-234: shown only when the app passes `ai`. */
+export const SMART_TAB = { value: 'smart', label: 'Smart Tools' };
 
 /** One ribbon tool: icon over label. `pressed` is set only for tools that stay on (modes). */
 function Tool({ icon, label, ariaLabel, onClick, pressed, disabled, title, accent }) {
@@ -189,13 +192,30 @@ export function Ribbon({ a }) {
         </Group>
       </>
     ),
+    smart: (
+      <>
+        <Group name="AI">
+          <Tool icon={SummaryIcon} label="Summarise" onClick={() => a.smart('summary')} disabled={a.busy}
+            title="Summarise this document (sends its text only, after you click)" />
+          <Tool icon={ChatIcon} label="Ask the document" onClick={() => a.smart('ask')} disabled={a.busy}
+            title="Ask questions about this document (sends its text only, after you click)" />
+        </Group>
+        <Group name="Vehicle">
+          <Tool icon={CarIcon} label="Pull vehicle fields" onClick={() => a.smart('vehicle')} disabled={a.busy}
+            title="Find VIN, year, make, model, mileage and history in the text, then check and send them" />
+        </Group>
+        <Group name="Scans">{readScans}</Group>
+      </>
+    ),
   };
+  const tabs = a.ai ? [...RIBBON_TABS, SMART_TAB] : RIBBON_TABS;
+  const shown = tabs.some((t) => t.value === tab) ? tab : 'home';
 
   return (
     <div className="mk-pdf-ribbonwrap">
-      <Tabs className="mk-pdf-tabs" label="Ribbon" items={RIBBON_TABS} value={tab} onChange={setTab} />
-      <div className="mk-pdf-ribbon" role="toolbar" aria-label={`${RIBBON_TABS.find((t) => t.value === tab).label} tools`}>
-        {groups[tab]}
+      <Tabs className="mk-pdf-tabs" label="Ribbon" items={tabs} value={shown} onChange={setTab} />
+      <div className="mk-pdf-ribbon" role="toolbar" aria-label={`${tabs.find((t) => t.value === shown).label} tools`}>
+        {groups[shown]}
       </div>
     </div>
   );

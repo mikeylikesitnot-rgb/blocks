@@ -928,6 +928,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-078",
+      "name": "PdfWorkbench: Smart Tools (AI)",
+      "area": "PDF",
+      "status": "live",
+      "since": "2026-11-30",
+      "description": "Optional `ai` prop: a Smart Tools ribbon tab with Summarise, Ask the document (chat drawer) and Pull vehicle fields (editable review form for VIN, year, make, model, trim, mileage, owners, accidents, service records and title brand; by-VIN match; Send writes only ticked fields the app marks writable, on click). Only the document's text is passed (pending deletions and redactions left out, edits in), never the file; each button says what it sends; the first send per browser session confirms; no text offers Read scans first. AI-agnostic: the app supplies the calls. For Project Hub PH-234.",
+      "branch": "ph-234-pdf-smart",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

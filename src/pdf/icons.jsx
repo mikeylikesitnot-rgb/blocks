@@ -72,3 +72,7 @@ export const ResizeIcon = make(<><rect x="4" y="4" width="16" height="16" rx="1.
 export const MoreIcon = make(<><circle cx="5.5" cy="12" r="1.2" fill="currentColor" /><circle cx="12" cy="12" r="1.2" fill="currentColor" /><circle cx="18.5" cy="12" r="1.2" fill="currentColor" /></>);
 export const LockIcon = make(<><rect x="5" y="11" width="14" height="10" rx="1.5" /><path d="M8 11V7.5a4 4 0 0 1 8 0V11" /></>);
 export const UnlockIcon = make(<><rect x="5" y="11" width="14" height="10" rx="1.5" /><path d="M8 11V7.5a4 4 0 0 1 7.7-1.5" /></>);
+// PH-234 Smart Tools.
+export const SummaryIcon = make(<><path d="M5 6h14M5 10h14M5 14h9M5 18h6" /><path d="m18 15 .7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" /></>);
+export const ChatIcon = make(<><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /><path d="M8 10h8M8 13h5" /></>);
+export const CarIcon = make(<><path d="M5 16V12l2-5h10l2 5v4" /><path d="M3 16h18v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-1H7v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" /><path d="M5 12h14" /><circle cx="7.5" cy="14.5" r=".8" fill="currentColor" /><circle cx="16.5" cy="14.5" r=".8" fill="currentColor" /></>);

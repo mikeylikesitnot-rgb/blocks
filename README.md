@@ -458,6 +458,18 @@ v0.72.1 (review fixes): V4 key length read from the crypt filter; two crypt filt
 differ; `decryptPdf(bytes, password, settings)` takes readProtection's result so a wrong password costs no parse;
 password prompts can't be left waiting; Cancel on a kept copy's prompt cancels the open; adding a protected file to a
 plain document says its download isn't protected.
+
+**v0.73.0 Smart Tools (Project Hub PH-234).** New optional PdfWorkbench prop `ai`; without it nothing changes. With it,
+a Smart Tools ribbon tab offers Summarise, Ask the document (a chat drawer) and Pull vehicle fields. Blocks stays
+AI-agnostic: the app supplies `ai = { label, target, summarise(text, meta), ask(text, question, history, meta),
+extract(text, fields, meta), match?(values), send?({ id, vin, fields }) }` (each async; throw an Error with a plain message to
+show it). Only the document's text is passed, never the file: pdf.js text and OCR lines, letters under pending
+deletions and redactions left out, edited lines as edited (`docText` in `src/pdf/smart.js`); meta is
+`{ pages, textPages, chars, file }`. Each button says what it sends; the first send in a browser session confirms
+(useConfirm); no text offers Read scans first. Pull fills an editable form (VIN, year, make, model, trim, mileage,
+owners, accidents, service records, title brand), `match` compares with the app's car by VIN, and `send` gets only the
+ticked fields of those `match` lists as `writable`, on an explicit click. New exports: `docText`, `pageTextFor`,
+`sendsLabel`, `VEHICLE_FIELDS`.
 v0.68.1 (review fixes): shapes stack on screen in mark order like the download; callout wrapping uses pdf-lib's
 Helvetica widths on screen too; kept marks that can't be drawn (a shape without a box or line ends) are skipped on
 restore (`drawableMark` in `src/pdf/shapes.js`); no empty Undo step when a text box is reopened and closed unchanged.

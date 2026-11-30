@@ -43,6 +43,8 @@ import { StatusBar } from './StatusBar.jsx';
 import { BookmarksPanel, SearchPanel } from './SidePanels.jsx';
 import { CommentsPanel } from './CommentsPanel.jsx';
 import { StampDialog } from './StampDialog.jsx';
+import { SmartTools } from './SmartTools.jsx';
+import { docText } from './smart.js';
 import { StampLayer } from './StampLayer.jsx';
 import { cleanStamp, stampIdsPast, stampPlan, newStampId } from './stamps.js';
 import { withCreated } from './comments.js';
@@ -87,7 +89,7 @@ function keptProtect(p, lockMap) {
    keeps nothing, so a reload clears the page as before. */
 export function PdfWorkbench({
   workerSrc, ocr, maxSize = 200e6, maxPages = 500, warnSize = 100e6, title, fill = false, className = '',
-  store, storageKey,
+  store, storageKey, ai,
 }) {
   const toast = useToast();
   const confirm = useConfirm();
@@ -144,6 +146,7 @@ export function PdfWorkbench({
   const [announce, setAnnounce] = useState(''); // one live region for screen readers
   const [scanKeys, setScanKeys] = useState(null); // Set of `${src}:${index}` pages with no text
   const [exportKind, setExportKind] = useState(null);
+  const [smartMode, setSmartMode] = useState(null); // PH-234: the Smart Tools drawer is open on this tool
   const [findOpen, setFindOpen] = useState(false);
   const lineCache = useRef(new Map()); // `${src}:${index}` -> Promise<{ lines, view }>
   const imageCache = useRef(new Map()); // `${src}:${index}` -> Promise<image placements> (Select tool)
@@ -1225,6 +1228,21 @@ export function PdfWorkbench({
   };
   const unreadScans = (list) => list.filter((p) => scanKeys?.has(`${p.src}:${p.index}`) && !ocrRef.current.has(`${p.src}:${p.index}`));
 
+  /** PH-234: the document's text for Smart Tools, as the download would hold it (removals out, edits in). */
+  const collectText = async () => {
+    const list = latest.current;
+    const entries = [];
+    for (const p of list) {
+      const read = ocrRef.current.get(`${p.src}:${p.index}`);
+      let lines = [];
+      try {
+        lines = read ? (read.textLines || read.lines) : (await cached(lineCache, p, pageTextLines)).lines;
+      } catch { /* a page that can't be read adds no text */ }
+      entries.push({ lines, marks: p.marks });
+    }
+    return { ...docText(entries), unread: unreadScans(list).length };
+  };
+
   /** Export: lines (with edits applied) to text, Word or Excel; or page images with every mark. */
   const runExport = async ({ kind, scope, readFirst }) => {
     const targets = scope === 'selected' ? selectedInOrder(pages, selected) : pages;
@@ -1682,6 +1700,8 @@ export function PdfWorkbench({
     crop: () => { setView('read'); pickTool(view === 'read' && tool === 'crop' ? 'select' : 'crop'); },
     // PH-233.
     protect: () => setDialog('protect'), unprotect: () => setDialog('unprotect'), isProtected: !!protect,
+    // PH-234: Smart Tools, only when the app passes `ai`.
+    ai: !!ai, smart: (m) => setSmartMode(m),
   };
   // What the pages show: the applied stamps, with the one being set up in the dialog in place of the one it edits.
   const shownStamps = stampKind && stampDraft ? [...stamps.filter((x) => x.id !== stampDraft.id), stampDraft] : stamps;
@@ -1981,6 +2001,10 @@ export function PdfWorkbench({
       <UnprotectDialog open={dialog === 'unprotect'} needsPassword={!!fileLock} ownerOnly={!!fileLock && !fileLock.openPassword}
         onClose={() => setDialog(null)} check={checkRemove} onRemoved={removeProtect} />
       <PasswordPrompt ask={pwAsk} />
+      {ai && (
+        <SmartTools open={!!smartMode} mode={smartMode || 'summary'} onMode={setSmartMode} onClose={() => setSmartMode(null)} ai={ai}
+          collect={collectText} file={name} canRead={!!ocr} busy={busy} onReadScans={() => readPages(unreadScans(latest.current))} />
+      )}
     </div>
   );
 }

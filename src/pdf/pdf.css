@@ -406,3 +406,34 @@ textarea.mk-pdf-field { resize: none; padding-top: 2px; }
   .mk-pdf-lock, .mk-pdf-check { min-height: 44px; }
   .mk-btn.mk-pdf-pw-eye { min-width: 44px; min-height: 44px; }
 }
+
+/* PH-234 Smart Tools drawer. */
+.mk-pdf-smart { display: flex; flex-direction: column; gap: var(--mk-space-3); min-width: 0; }
+.mk-pdf-smart .mk-segmented { align-self: flex-start; max-width: 100%; }
+.mk-pdf-smart-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mk-space-2) var(--mk-space-3); }
+.mk-pdf-smart-go .mk-pdf-hint { flex: 1 1 200px; }
+.mk-pdf-smart-empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--mk-space-2); }
+.mk-pdf-smart-empty p { margin: 0; }
+.mk-pdf-smart-out { display: flex; flex-direction: column; gap: var(--mk-space-2); padding: var(--mk-space-3);
+  border: 1px solid var(--mk-border); border-radius: var(--mk-radius); background: var(--mk-surface); min-width: 0; }
+.mk-pdf-smart-outhead { display: flex; align-items: center; justify-content: space-between; gap: var(--mk-space-2); font-size: var(--mk-text-sm); }
+.mk-pdf-smart-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--mk-text-sm); line-height: 1.55; color: var(--mk-text); }
+.mk-pdf-smart-chat { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--mk-space-2); }
+.mk-pdf-smart-q, .mk-pdf-smart-a { padding: var(--mk-space-2) var(--mk-space-3); border-radius: var(--mk-radius); font-size: var(--mk-text-sm);
+  line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 92%; }
+.mk-pdf-smart-q { align-self: flex-end; background: var(--mk-tint-info-bg); color: var(--mk-tint-info-fg); }
+.mk-pdf-smart-a { align-self: flex-start; background: var(--mk-tint-neutral-bg); color: var(--mk-text); }
+.mk-pdf-smart-ask { display: flex; flex-direction: column; gap: var(--mk-space-2); }
+.mk-pdf-smart-fields { width: 100%; border-collapse: collapse; font-size: var(--mk-text-sm); table-layout: fixed; }
+.mk-pdf-smart-fields th, .mk-pdf-smart-fields td { padding: var(--mk-space-1) var(--mk-space-1); text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
+.mk-pdf-smart-fields thead th { color: var(--mk-muted); font-size: var(--mk-text-xs); font-weight: var(--mk-weight-label); }
+.mk-pdf-smart-fields tbody th { font-weight: var(--mk-weight-label); }
+.mk-pdf-smart-c-name { width: 24%; }
+.mk-pdf-smart-c-tick { width: 64px; }
+.mk-pdf-smart-fields .mk-input { width: 100%; min-width: 0; }
+.mk-pdf-smart-fields input[type=checkbox] { width: 20px; height: 20px; }
+.mk-pdf-smart-diff { color: var(--mk-tint-warning-fg); font-weight: var(--mk-weight-label); }
+.mk-pdf-smart-tick { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; cursor: pointer; }
+@media (max-width: 640px) {
+  .mk-pdf-smart .mk-btn, .mk-pdf-smart .mk-seg-btn, .mk-pdf-smart .mk-input, .mk-pdf-smart-tick { min-height: 44px; min-width: 44px; }
+}
