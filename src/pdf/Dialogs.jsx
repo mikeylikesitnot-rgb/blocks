@@ -105,7 +105,7 @@ export function DownloadDialog({ open, editedPages, onClose, onDownload }) {
         <label className="mk-pdf-opt"><input type="radio" name="mk-pdf-dl" checked={!remove} onChange={() => setRemove(false)} />
           <span><b>Keep pages as they are</b><small>Text stays selectable. The old words are covered, but copy and search can still find them.</small></span></label>
         <label className="mk-pdf-opt"><input type="radio" name="mk-pdf-dl" checked={remove} onChange={() => setRemove(true)} />
-          <span><b>Remove the old words for good</b><small>Edited pages become images at 200 dpi. Their text can’t be selected or searched.</small></span></label>
+          <span><b>Remove the old words for good</b><small>Edited pages become images at 200 dpi. Their text can’t be selected or searched, their form fields are printed in as they are, and notes or links on them are dropped.</small></span></label>
       </div>
     </Modal>
   );

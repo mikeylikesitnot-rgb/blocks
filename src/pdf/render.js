@@ -166,9 +166,17 @@ export async function pageTextLines(doc, index) {
     if (!it.str.trim()) continue; // pdf.js fills gaps with space items; the gap check below decides spaces and splits
     items.push({ str: it.str, x: e, y: f, w: it.width, size: Math.abs(d) || a, fontName: it.fontName });
   }
-  items.sort((p, q) => (Math.abs(q.y - p.y) > Math.min(p.size, q.size) * 0.35 ? q.y - p.y : p.x - q.x));
-  const runs = [];
+  // Group by baseline first (top to bottom), then order each line left to right.
+  items.sort((p, q) => q.y - p.y);
+  const rows = [];
   for (const it of items) {
+    const row = rows[rows.length - 1];
+    if (row && Math.abs(it.y - row.y) < Math.min(it.size, row.size) * 0.35) row.items.push(it);
+    else rows.push({ y: it.y, size: it.size, items: [it] });
+  }
+  const ordered = rows.flatMap((r) => r.items.sort((p, q) => p.x - q.x));
+  const runs = [];
+  for (const it of ordered) {
     const last = runs[runs.length - 1];
     const sameLine = last && Math.abs(it.y - last.y) < Math.min(it.size, last.size) * 0.35
       && it.size / last.size > 0.8 && it.size / last.size < 1.25;
@@ -203,10 +211,11 @@ const hex2 = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padSt
 const toHex = ([r, g, b]) => `#${hex2(r)}${hex2(g)}${hex2(b)}`;
 
 /**
- * Colours under a page's lines, read from a drawing of the page: the background
- * just outside a box (so the cover matches) and the ink inside it (so new text matches).
+ * Colours under some of a page's lines, read from one drawing of the page: the background
+ * just outside each box (so the cover matches) and the ink inside it (so new text matches).
+ * Returns [{ color, bg }] in the order of `boxes`; the drawing is dropped afterwards.
  */
-export async function pageSampler(doc, index) {
+export async function samplePage(doc, index, boxes) {
   const page = await doc.getPage(index + 1);
   const viewport = page.getViewport({ scale: 2 });
   const canvas = document.createElement('canvas');
@@ -220,6 +229,7 @@ export async function pageSampler(doc, index) {
   const H = canvas.height;
   const data = ctx.getImageData(0, 0, W, H).data;
   canvas.width = 0;
+  page.cleanup?.();
   const px = (x, y) => {
     const i = (Math.max(0, Math.min(H - 1, y)) * W + Math.max(0, Math.min(W - 1, x))) * 4;
     return [data[i], data[i + 1], data[i + 2]];
@@ -233,7 +243,7 @@ export async function pageSampler(doc, index) {
     const pick = (k) => list.map((c) => c[k]).sort((p, q) => p - q)[Math.floor(list.length / 2)];
     return [pick(0), pick(1), pick(2)];
   };
-  return (box) => {
+  return boxes.map((box) => {
     const r = rect(box);
     const ring = [];
     for (let x = r.l - 3; x <= r.r + 3; x += 2) { ring.push(px(x, r.t - 3), px(x, r.b + 3)); }
@@ -249,5 +259,5 @@ export async function pageSampler(doc, index) {
       }
     }
     return { bg: toHex(bg), color: far > 900 ? toHex(ink) : '#000000' };
-  };
+  });
 }

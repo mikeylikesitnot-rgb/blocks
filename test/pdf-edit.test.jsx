@@ -26,7 +26,7 @@ vi.mock('../src/pdf/render.js', () => ({
     return { angle: rotate, width, height: 792 * s, scale: s, toView: ([x, y]) => [x * s, (792 - y) * s], toPdf: ([x, y]) => [x / s, 792 - y / s] };
   }),
   pageTextLines: vi.fn(async (_doc, index) => ({ lines: LINES[index] || [], view: [0, 0, 612, 792] })),
-  pageSampler: vi.fn(async () => () => ({ color: '#1d1d1f', bg: '#ffffff' })),
+  samplePage: vi.fn(async (_d, _i, boxes) => boxes.map(() => ({ color: '#1d1d1f', bg: '#ffffff' }))),
 }));
 if (!window.PointerEvent) {
   window.PointerEvent = class PointerEvent extends MouseEvent {
@@ -134,5 +134,34 @@ describe('PdfWorkbench edit text', () => {
     expect(page0).not.toContain(hex('Reyez'));
     expect(page0).toMatch(/ Do\b/);
     expect(await ops(bytes, 1)).toContain(hex('Buyers Guide'));
+  });
+
+  it('clicks inside the editor keep it open, so Undo change works with a mouse', async () => {
+    await open();
+    await editLine('Jordan Reyez', 'Jordan Reyes');
+    await screen.findByText(/1 mark/);
+    fireEvent.keyDown(screen.getByRole('button', { name: /Edited line: Jordan Reyes/ }), { key: 'Enter' });
+    const box = await screen.findByRole('textbox', { name: 'Edit line' });
+    fireEvent.pointerDown(box);
+    fireEvent.pointerDown(screen.getByRole('combobox', { name: 'Font' }));
+    const undo = screen.getByRole('button', { name: 'Undo change' });
+    fireEvent.pointerDown(undo);
+    fireEvent.click(undo);
+    await waitFor(() => expect(screen.queryByText(/· 1 mark/)).toBeNull());
+  });
+
+  it('switching tools saves the line being typed instead of dropping it', async () => {
+    await open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit line: Jordan Reyez' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Edit line' }), { target: { value: 'Jordan Reyes' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Highlight' }));
+    expect(await screen.findByText(/1 mark/)).toBeTruthy();
+  });
+
+  it('warns before saving when a new line is too long for the page', async () => {
+    await open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit line: Jordan Reyez' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Edit line' }), { target: { value: 'x'.repeat(400) } });
+    expect(await screen.findByText(/Too long for the page/)).toBeTruthy();
   });
 });

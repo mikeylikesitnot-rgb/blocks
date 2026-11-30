@@ -10,7 +10,7 @@ import {
   baseName, insertPages, movePage, pagesFor, pushHistory, removePages, rotatePages, selectedInOrder,
 } from './model.js';
 import { buildPdf, formFieldCount, replacePages, splitPdf, zipFiles } from './ops.js';
-import { isScanned, openPdf, pageAsJpeg, pageSampler, pageTextLines, saveFile } from './render.js';
+import { isScanned, openPdf, pageAsJpeg, pageTextLines, samplePage, saveFile } from './render.js';
 import { addMark, editMark, markCount, removeMark, updateMark } from './marks.js';
 import { lineBox } from './TextLines.jsx';
 import { FindReplace } from './FindReplace.jsx';
@@ -65,7 +65,6 @@ export function PdfWorkbench({
   const [lineCount, setLineCount] = useState(null);
   const [findOpen, setFindOpen] = useState(false);
   const lineCache = useRef(new Map()); // `${src}:${index}` -> Promise<{ lines, view }>
-  const samplerCache = useRef(new Map()); // `${src}:${index}` -> Promise<(box) => { color, bg }>
 
   // Close every pdf.js document when the workbench goes away.
   useEffect(() => () => { for (const d of docs.current.values()) d.destroy(); }, []);
@@ -133,7 +132,6 @@ export function PdfWorkbench({
     bytes.current = newBytes;
     scanCache.current = new Map();
     lineCache.current = new Map();
-    samplerCache.current = new Map();
     setDocsVersion((v) => v + 1);
     anchor.current = null;
     setFiles(newFiles);
@@ -280,15 +278,23 @@ export function PdfWorkbench({
     return cache.current.get(k);
   };
   const getLines = useCallback((p) => cached(lineCache, p, pageTextLines), [docsVersion]);
-  const sampleFor = useCallback((p) => cached(samplerCache, p, pageSampler), [docsVersion]);
+  // Colours are read when needed and not kept: a page's drawing is several MB.
+  const sampleFor = useCallback((p, boxes) => samplePage(docs.current.get(p.src), p.index, boxes), [docsVersion]);
 
   /** Replace all: every changed line becomes (or updates) an edit, as one undo step. */
   const replaceAll = async (changes) => {
     const colors = new Map();
+    const byPage = new Map(); // page key -> changes needing colours (one drawing per page)
     for (const c of changes) {
-      const has = (c.page.marks || []).some((m) => m.type === 'edit' && m.lineId === c.line.id);
-      if (has) continue;
-      try { colors.set(`${c.page.key}:${c.line.id}`, (await sampleFor(c.page))(lineBox(c.line))); } catch { /* black on white */ }
+      if ((c.page.marks || []).some((m) => m.type === 'edit' && m.lineId === c.line.id)) continue;
+      if (!byPage.has(c.page.key)) byPage.set(c.page.key, []);
+      byPage.get(c.page.key).push(c);
+    }
+    for (const list of byPage.values()) {
+      try {
+        const found = await sampleFor(list[0].page, list.map((c) => lineBox(c.line)));
+        list.forEach((c, i) => colors.set(`${c.page.key}:${c.line.id}`, found[i]));
+      } catch { /* black on white */ }
     }
     const views = new Map();
     for (const c of changes) views.set(c.page.key, (await getLines(c.page)).view);

@@ -52,7 +52,8 @@ export function EditLayer({
     return () => { gone = true; };
   }, [tool, doc, page.src, page.index]);
 
-  useEffect(() => { lineRef.current = null; setLineOpenState(null); }, [page.key, tool]);
+  // Leaving the page or the tool keeps what was typed: the open line is saved, not dropped.
+  useEffect(() => () => { saveLine(); }, [page.key, tool]);
 
   useEffect(() => {
     let gone = false;
@@ -114,7 +115,7 @@ export function EditLayer({
 
   const onDown = (e) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
-    if (e.target.closest?.('[data-mk-field],[data-mk-mark],textarea')) return;
+    if (e.target.closest?.('[data-mk-field],[data-mk-mark],textarea,.mk-pdf-line-input,[data-mk-chip]')) return;
     // Take focus from the thumbnails (so Delete acts on marks, not pages) and finish any open text box.
     layer.current?.focus({ preventScroll: true });
     finishEditing();
@@ -257,7 +258,7 @@ export function EditLayer({
     }
     if (same) return;
     let colors = { color: '#000000', bg: '#ffffff' };
-    try { colors = (await sampleFor(page))(lineBox(line)); } catch { /* keep black on white */ }
+    try { [colors] = await sampleFor(page, [lineBox(line)]); } catch { /* keep black on white */ }
     edit.add(editMark(line, o.text, { ...colors, view: text?.view, family: o.family, bold: o.bold, italic: o.italic }));
   }
 
@@ -354,7 +355,7 @@ export function EditLayer({
       })}
 
       {tool === 'edittext' && text && (
-        <TextLines lines={text.lines} marks={marks} vp={vp} rectOf={rectOf} open={lineOpen}
+        <TextLines lines={text.lines} view={text.view} marks={marks} vp={vp} rectOf={rectOf} open={lineOpen}
           setOpen={setLineOpen} onStart={(v) => { saveLine(); setLineOpen(v); }}
           onSave={saveLine} onRevert={(m) => { setLineOpen(null); edit.remove(m.id); }} />
       )}

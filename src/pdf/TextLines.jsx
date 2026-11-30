@@ -47,7 +47,7 @@ export function EditedLine({ m, scale }) {
  * onStart opens a line (saving any open one first), setOpen updates the open one.
  * The outlines are invisible click targets over the page's own words, not styled actions.
  */
-export function TextLines({ lines, marks, vp, rectOf, open, setOpen, onStart, onSave, onRevert }) {
+export function TextLines({ lines, view, marks, vp, rectOf, open, setOpen, onStart, onSave, onRevert }) {
   const edited = new Map(marks.filter((m) => m.type === 'edit').map((m) => [m.lineId, m]));
   const start = (line) => {
     const mark = edited.get(line.id);
@@ -60,7 +60,8 @@ export function TextLines({ lines, marks, vp, rectOf, open, setOpen, onStart, on
     const r = rectOf(lineBox(l));
     const uw = (l.w + 2) * vp.scale;
     const uh = (l.ascent - l.descent) * l.size * vp.scale + 2;
-    const fit = fitSize(textWidth1(open.text, open.family, open.bold, open.italic), l.size, open.mark?.maxW ?? Infinity);
+    const maxW = open.mark?.maxW ?? Math.max(l.w, (view?.[2] ?? 612) - l.x - 18); // as editMark sets it
+    const fit = fitSize(textWidth1(open.text, open.family, open.bold, open.italic), l.size, maxW);
     const bad = unsupportedChars(open.text);
     const style = {
       left: r.left + (r.width - uw) / 2,

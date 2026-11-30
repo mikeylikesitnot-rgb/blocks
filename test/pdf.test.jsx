@@ -19,7 +19,7 @@ vi.mock('../src/pdf/render.js', () => ({
   pageFields: vi.fn(async () => []),
   // A 612x792 page at the view's width, not rotated: PDF y grows upward, pixels downward.
   pageTextLines: vi.fn(async () => ({ lines: [], view: [0, 0, 612, 792] })),
-  pageSampler: vi.fn(async () => () => ({ color: '#000000', bg: '#ffffff' })),
+  samplePage: vi.fn(async (_d, _i, boxes) => boxes.map(() => ({ color: '#1d1d1f', bg: '#ffffff' }))),
   pageViewport: vi.fn(async (_doc, _i, rotate, width) => {
     const s = width / 612;
     return { angle: rotate, width, height: 792 * s, scale: s, toView: ([x, y]) => [x * s, (792 - y) * s], toPdf: ([x, y]) => [x / s, 792 - y / s] };
