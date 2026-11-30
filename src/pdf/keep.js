@@ -2,7 +2,7 @@
    Everything stays in this browser. A store is any object with these async methods:
      list()                    -> [{ id, name, pages, size, files, opened }] newest first
      load(id)                  -> { state, bytes: Map(src -> Uint8Array) } or null
-     save(id, recent, state)   writes the Recent row and the work state (pages, marks, form values, OCR, view)
+     save(id, recent, state)   writes the Recent row and the work state (pages, marks, form values, OCR, stamps, view)
      saveView(id, view)        writes the small view record (page, tool, view, zoom, panel, options)
      saveBytes(id, src, bytes) writes one source file's original bytes (once, when it is opened or added)
      remove(id), clear()       forget one document / all of them (Recent rows, state and bytes)
@@ -130,13 +130,13 @@ export function highestId(ids, prefix) {
 }
 
 /** The work state written for a document: what a reload needs to put it back exactly. Undo history is left out. */
-export function workState({ files, pages, formValues, lockForms, ocr, current, tool, view, zoom, panel, opts }) {
-  return { v: 1, files, pages, formValues, lockForms, ocr: [...ocr], current, tool, view, zoom, panel, opts };
+export function workState({ files, pages, formValues, lockForms, ocr, stamps = [], current, tool, view, zoom, panel, opts }) {
+  return { v: 1, files, pages, formValues, lockForms, ocr: [...ocr], stamps, current, tool, view, zoom, panel, opts };
 }
 
 /** The document part (written when pages, marks, form values or read text change) and the small view part
    (written when the page, tool, view, zoom or panel changes), so turning a page doesn't rewrite every mark. */
-export const docState = ({ files, pages, formValues, lockForms, ocr }) => ({ v: 1, files, pages, formValues, lockForms, ocr: [...ocr] });
+export const docState = ({ files, pages, formValues, lockForms, ocr, stamps = [] }) => ({ v: 1, files, pages, formValues, lockForms, ocr: [...ocr], stamps });
 export const viewState = ({ current, tool, view, zoom, panel, opts }) => ({ current, tool, view, zoom, panel, opts });
 
 /** The Recent row for a document. */

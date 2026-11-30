@@ -4,8 +4,8 @@
 import {
   BlendMode, LineCapStyle, PDFArray, PDFBool, PDFCheckBox, PDFDict, PDFDocument, PDFDropdown, PDFHexString, PDFName,
   PDFObjectCopier, PDFOptionList, PDFRadioGroup, PDFRef, PDFString, PDFTextField, StandardFonts, TextRenderingMode,
-  beginText, degrees, endText, popGraphicsState, pushGraphicsState, rgb, setFontAndSize, setTextMatrix,
-  setTextRenderingMode, showText,
+  beginText, degrees, endText, popGraphicsState, pushGraphicsState, rgb, setFillingRgbColor, setFontAndSize, setGraphicsState,
+  setTextMatrix, setTextRenderingMode, showText,
 } from 'pdf-lib';
 import { zipSync } from 'fflate';
 import { baseName, pagesFor } from './model.js';
@@ -14,6 +14,7 @@ import { dropUnreachable, pruneResources, removeFromPage } from './content.js';
 import { cutWords, removalRects } from './redact.js';
 import { CALLOUT_PAD, LINE_HEIGHT, arrowHead, calloutAnchor, calloutLines } from './shapes.js';
 import { DATE_FORMATS, cleanName, uniqueName } from './fields.js';
+import { stampPlan } from './stamps.js';
 
 /**
  * Load each source once per build; pdf-lib documents are not reused across builds.
@@ -101,10 +102,13 @@ export function fillForm(doc, values, lock) {
  * (the source page, unturned, with the rects painted over) and becomes that image; without
  * `renderPage` such a page is an error. `codec` lets partly covered JPEGs be painted.
  * `report` (an object) gets `fallback`: the 1-based output pages that became images.
+ * `stamps` (PH-231) is { list, total, file, date, numbers: Map(page key -> 1-based number) }: page numbers, headers and
+ * footers, watermarks and Bates numbers drawn into each page. A page counts as its number in the open document
+ * (`numbers`), so a printed or extracted part keeps the document's numbering; without `numbers`, its place here.
  */
-export async function buildPdf(sources, pages, { replace, forms, lockForms, fieldValues, textLayers, renderPage, codec, report } = {}) {
+export async function buildPdf(sources, pages, { replace, forms, lockForms, fieldValues, textLayers, renderPage, codec, report, stamps } = {}) {
   if (!pages.length) throw new Error('There are no pages to save.');
-  return assemble(await loadSources(sources, pages, { forms, lockForms }), pages, { replace, textLayers, renderPage, codec, report, fieldValues, lockForms });
+  return assemble(await loadSources(sources, pages, { forms, lockForms }), pages, { replace, textLayers, renderPage, codec, report, fieldValues, lockForms, stamps });
 }
 
 /** A page whose content couldn't be cut safely: replace all it draws with the rendered image. */
@@ -119,9 +123,12 @@ async function flattenPage(ctx, page, img) {
 }
 
 /** Write `pages` from already-loaded pdf-lib documents (so Split parses each source once). */
-async function assemble(docs, pages, { replace, textLayers, renderPage, codec, report, fieldValues, lockForms } = {}) {
+async function assemble(docs, pages, { replace, textLayers, renderPage, codec, report, fieldValues, lockForms, stamps } = {}) {
   const out = await PDFDocument.create();
   const ctx = { out, fonts: {}, images: new Map() };
+  const stampTotal = stamps?.total || pages.length;
+  const itemsFor = stamps?.list?.length ? stampPlan(stamps.list, stampTotal, { file: stamps.file, date: stamps.date }) : null;
+  const numberOf = (p, pos) => stamps?.numbers?.get(p.key) ?? pos + 1;
   // Copy each source's pages in one call, so a field with widgets on several pages is copied once.
   const copies = new Map(); // `${src}:${index}` -> copied pages not used yet
   const bySrc = new Map();
@@ -147,6 +154,7 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
       const jpg = await out.embedJpg(image.jpeg);
       const page = out.addPage([image.width, image.height]);
       page.drawImage(jpg, { x: 0, y: 0, width: image.width, height: image.height });
+      if (itemsFor) await drawStamps(ctx, page, itemsFor, numberOf(p, pos));
       continue;
     }
     const copy = copies.get(`${p.src}:${p.index}`).shift();
@@ -175,6 +183,7 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
     for (const mark of p.marks || []) {
       if (mark.type === 'field') { if (!(mark.kind === 'signature' && signed.has(mark.id))) placed.push({ page, mark }); } else await drawMark(ctx, page, mark);
     }
+    if (itemsFor) await drawStamps(ctx, page, itemsFor, numberOf(p, pos));
   }
   keepFormFields(out, docs);
   if (placed.length) await writeFields(ctx, placed, { values: fieldValues, lock: lockForms });
@@ -472,6 +481,46 @@ async function drawShape(ctx, page, mark) {
     }
     default:
   }
+}
+
+/**
+ * Stamps (PH-231) on one output page, page number `n`: laid out in the page's upright view (its crop box as shown,
+ * after its /Rotate), then turned onto the page, so they read upright on a turned page. A watermark "behind" goes in
+ * a content stream put before the page's own, so the page's content paints over it (on a scan, the picture hides it).
+ */
+export async function drawStamps(ctx, page, itemsFor, n) {
+  const crop = page.getCropBox();
+  const rot = ((((page.getRotation().angle || 0) % 360) + 360) % 360);
+  const box = { x: crop.x, y: crop.y, w: crop.width, h: crop.height };
+  const view = uprightSize(box, rot);
+  const items = itemsFor(n, view.w, view.h);
+  if (!items.length) return;
+  const f = await font(ctx, StandardFonts.Helvetica);
+  const fontKey = page.node.newFontDictionary(f.name, f.ref);
+  const anchor = anchorFor(box, rot);
+  const behind = [];
+  const over = [];
+  for (const it of items) {
+    const text = safeText(it.text);
+    const at = place(anchor, rot, it.x, it.y);
+    const t = ((rot + it.angle) * Math.PI) / 180;
+    const ops = [pushGraphicsState()];
+    if (it.opacity < 1) ops.push(setGraphicsState(page.node.newExtGState('GS', ctx.out.context.obj({ Type: 'ExtGState', ca: it.opacity, CA: it.opacity }))));
+    ops.push(setFillingRgbColor(...hexToRgb(it.color)), beginText(), setFontAndSize(fontKey, it.size),
+      setTextMatrix(Math.cos(t), Math.sin(t), -Math.sin(t), Math.cos(t), at.x, at.y), showText(f.encodeText(text)), endText(), popGraphicsState());
+    (it.behind ? behind : over).push(...ops);
+  }
+  const c = ctx.out.context;
+  const stream = (ops) => c.register(c.contentStream(ops));
+  page.node.normalize();
+  let contents = page.node.Contents();
+  if (!(contents instanceof PDFArray)) { contents = c.obj([]); page.node.set(PDFName.of('Contents'), contents); }
+  // Wrap what the page draws so far in save/restore (it may leave a transform or colour in effect), then add mine
+  // after it, in streams of their own.
+  contents.insert(0, stream([pushGraphicsState()]));
+  contents.push(stream([popGraphicsState()]));
+  if (over.length) contents.push(stream(over));
+  if (behind.length) contents.insert(0, stream(behind));
 }
 
 /**

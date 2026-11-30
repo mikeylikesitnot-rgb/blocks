@@ -26,7 +26,7 @@ export const TOOLS = [
   { value: 'field-signature', label: 'Signature field', hint: 'Drag a box where the signature goes. Other apps offer to sign there; here, click Sign here to sign it.' },
 ];
 
-function Swatches({ value, onChange, label, colors = MARK_COLORS, none }) {
+export function Swatches({ value, onChange, label, colors = MARK_COLORS, none }) {
   return (
     <div className="mk-pdf-swatches" role="radiogroup" aria-label={label}>
       {none && (

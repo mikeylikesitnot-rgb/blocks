@@ -6,7 +6,8 @@ import {
   CompressIcon, CursorIcon, DateIcon, DeleteIcon, DrawIcon, EditIcon, ExcelIcon, ExtractIcon, FindIcon, GridIcon,
   HighlightIcon, ImageIcon, InitialsIcon, LeftIcon, NoteIcon, PagesIcon, RightIcon, RotateLeftIcon, RotateRightIcon,
   ScanIcon, SignIcon, SplitIcon, StampIcon, TextFileIcon, TypeIcon, WordIcon, AddIcon, PrintIcon, RectIcon, OvalIcon, LineIcon,
-  ArrowIcon, CalloutIcon, TextFieldIcon, CheckboxIcon, DateFieldIcon, SignFieldIcon, DetectIcon,
+  ArrowIcon, CalloutIcon, TextFieldIcon, CheckboxIcon, DateFieldIcon, SignFieldIcon, DetectIcon, PageNumberIcon, HeaderFooterIcon,
+  WatermarkIcon, BatesIcon,
 } from './icons.jsx';
 
 export const RIBBON_TABS = [
@@ -124,6 +125,12 @@ export function Ribbon({ a }) {
           <Tool icon={DeleteIcon} label="Delete" onClick={a.remove} disabled={none} />
           <Tool icon={ExtractIcon} label="Extract" onClick={a.extract} disabled={none} />
           <Tool icon={SplitIcon} label="Split" onClick={a.split} disabled={a.busy || a.pageCount < 2} title={a.pageCount < 2 ? 'Split needs at least two pages' : undefined} />
+        </Group>
+        <Group name="Stamp">
+          <Tool icon={PageNumberIcon} label="Page numbers" onClick={() => a.stamp('pages')} disabled={a.busy} />
+          <Tool icon={HeaderFooterIcon} label="Header & footer" onClick={() => a.stamp('hf')} disabled={a.busy} />
+          <Tool icon={WatermarkIcon} label="Watermark" onClick={() => a.stamp('watermark')} disabled={a.busy} />
+          <Tool icon={BatesIcon} label="Bates numbers" onClick={() => a.stamp('bates')} disabled={a.busy} />
         </Group>
         <Group name="Size"><Tool icon={CompressIcon} label="Compress" onClick={a.compress} disabled={a.busy} /></Group>
         <Group name="View">

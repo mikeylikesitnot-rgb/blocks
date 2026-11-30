@@ -303,3 +303,24 @@ textarea.mk-pdf-field { resize: none; padding-top: 2px; }
   .mk-pdf-suggest-bar .mk-btn, .mk-pdf-suggest-strip .mk-btn { min-height: 44px; min-width: 44px; }
   .mk-pdf-fieldprops .mk-input, .mk-pdf-fieldprops select, .mk-pdf-fieldprops-check { min-height: 44px; }
 }
+
+/* PH-231: stamps on the page (preview of what the download writes) and the Stamp dialog. */
+.mk-pdf-stamps { position: absolute; left: 0; top: 0; pointer-events: none; font-family: Helvetica, Arial, sans-serif; white-space: pre; }
+.mk-pdf-stamp-behind { mix-blend-mode: multiply; }
+.mk-pdf-stampdlg { display: flex; flex-direction: column; gap: var(--mk-space-3); }
+.mk-pdf-stampdlg .mk-tabs { margin-bottom: 0; }
+.mk-pdf-stampgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--mk-space-3); }
+.mk-pdf-stampgrid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mk-pdf-stampdlg .mk-field + .mk-field { margin-top: 0; } /* the dialog's gap spaces them */
+.mk-pdf-stamprow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mk-space-2); }
+.mk-pdf-stamplist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--mk-space-1); }
+.mk-pdf-stamplist li { display: flex; align-items: center; gap: var(--mk-space-2); padding: var(--mk-space-2); border: 1px solid var(--mk-border); border-radius: var(--mk-radius); }
+.mk-pdf-stamplist li.mk-pdf-stamp-editing { border-color: var(--mk-primary); }
+.mk-pdf-stamplist .mk-pdf-stampinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--mk-text-sm); }
+.mk-pdf-stamplist .mk-pdf-stampinfo small { color: var(--mk-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {
+  .mk-pdf-stampgrid-3 { grid-template-columns: 1fr; }
+  .mk-pdf-stampmodal .mk-btn, .mk-pdf-stampmodal .mk-tab, .mk-pdf-stampmodal .mk-seg-btn,
+  .mk-pdf-stampmodal .mk-input, .mk-pdf-stampmodal .mk-select { min-height: 44px; min-width: 44px; }
+  .mk-pdf-stampmodal .mk-pdf-swatch { width: 44px; height: 44px; }
+}

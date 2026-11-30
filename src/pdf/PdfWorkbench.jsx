@@ -19,7 +19,7 @@ import { readPage, stopOcr } from './ocr.js';
 import { clearPrint, openPrinted, printPdf } from './print.js';
 import { toDocx, toText, toXlsx } from './export.js';
 import { OcrBanner } from './OcrBanner.jsx';
-import { addMark, boxFrom, editMark, markCount, markIdsPast, newMarkId, removeMark, removeMarks, updateMark, uprightSize } from './marks.js';
+import { addMark, boxFrom, editMark, markCount, markIdsPast, newMarkId, removeMark, removeMarks, shortDate, updateMark, uprightSize } from './marks.js';
 import { FIELD_VALUES, detectFields, fieldCount, fieldMark, fieldNames, sameSpot, suggestName } from './fields.js';
 import { docState, highestId, newWorkId, pdfStore, recentRow, viewState } from './keep.js';
 import { RecentFiles } from './RecentFiles.jsx';
@@ -34,6 +34,9 @@ import { Ribbon } from './Ribbon.jsx';
 import { StatusBar } from './StatusBar.jsx';
 import { BookmarksPanel, SearchPanel } from './SidePanels.jsx';
 import { CommentsPanel } from './CommentsPanel.jsx';
+import { StampDialog } from './StampDialog.jsx';
+import { StampLayer } from './StampLayer.jsx';
+import { cleanStamp, stampIdsPast, stampPlan, newStampId } from './stamps.js';
 import { withCreated } from './comments.js';
 import { drawableMark, lineBounds } from './shapes.js';
 import {
@@ -74,6 +77,13 @@ export function PdfWorkbench({
   const [pages, setPages] = useState([]);
   const [history, setHistory] = useState([]);
   const [future, setFuture] = useState([]); // Redo (PH-228): page lists Undo stepped back from
+  // PH-231: stamps are document-level settings (numbers are worked out when the PDF is written). Undo and Redo steps
+  // are { pages, stamps } snapshots, so applying, editing or removing a stamp is one step like any page change.
+  const [stamps, setStamps] = useState([]);
+  const stampsRef = useRef(stamps);
+  stampsRef.current = stamps;
+  const [stampKind, setStampKind] = useState(null); // the Stamp dialog is open on this kind
+  const [stampDraft, setStampDraft] = useState(null); // the stamp being set up, previewed on the pages
   const [selected, setSelected] = useState([]);
   const [current, setCurrent] = useState(0);
   const [view, setView] = useState('read');
@@ -234,7 +244,10 @@ export function PdfWorkbench({
   const futureRef = useRef(future);
   futureRef.current = future;
   const clearedFuture = useRef([]); // what the last action emptied out of Redo (an empty new mark puts it back)
-  const record = (prev) => { setHistory((h) => pushHistory(h, prev)); clearedFuture.current = futureRef.current; setFuture([]); };
+  const record = (prev) => {
+    const snap = { pages: prev, stamps: stampsRef.current }; // taken now: the updater below runs later
+    setHistory((h) => pushHistory(h, snap)); clearedFuture.current = futureRef.current; setFuture([]);
+  };
   const change = (next) => {
     record(pages);
     setPages(next);
@@ -299,6 +312,7 @@ export function PdfWorkbench({
     setFiles(newFiles);
     setPages(newPages);
     setHistory([]); setFuture([]);
+    setStamps([]); stampsRef.current = []; setStampKind(null); setStampDraft(null);
     setMarkSel(null); setPlacing(null); setDialog(null); setFindOpen(false); setNoteEdit(null);
   };
 
@@ -370,6 +384,9 @@ export function PdfWorkbench({
     showDoc({ newDocs, newBytes, newFiles: st.files, newPages: keptPages, ocrMap: new Map(Array.isArray(st.ocr) ? st.ocr : []) });
     const at = Math.max(0, Math.min(keptPages.length - 1, Number(st.current) || 0));
     setFormValues(st.formValues || {}); setLockForms(!!st.lockForms);
+    const keptStamps = (Array.isArray(st.stamps) ? st.stamps : []).map(cleanStamp).filter((x) => x?.id);
+    stampIdsPast(highestId(keptStamps.map((x) => x.id), 'st'));
+    setStamps(keptStamps); stampsRef.current = keptStamps;
     setTool(typeof st.tool === 'string' ? st.tool : 'select');
     setView(st.view === 'pages' ? 'pages' : 'read');
     setZoom(keptZoom(st.zoom));
@@ -445,10 +462,10 @@ export function PdfWorkbench({
     return () => clearTimeout(t);
   };
   useEffect(() => {
-    const snap = { files, pages, formValues, lockForms, ocr: ocrRef.current };
+    const snap = { files, pages, formValues, lockForms, ocr: ocrRef.current, stamps };
     const opened = openedAt.current;
     return debounced('doc', (id) => keepStore.save(id, recentRow(snap.files, snap.pages, opened), docState(snap)));
-  }, [keepStore, files, pages, formValues, lockForms, ocrVersion]);
+  }, [keepStore, files, pages, formValues, lockForms, ocrVersion, stamps]);
   useEffect(() => {
     const snap = viewState({ current, tool, view, zoom, panel, opts });
     return debounced('view', (id) => keepStore.saveView(id, snap));
@@ -535,21 +552,34 @@ export function PdfWorkbench({
     return () => { gone = true; };
   }, [dialog, pages]);
 
-  /** Undo and Redo (PH-228) swap whole page lists, so they cover every undoable action: marks, page changes,
+  /** Undo and Redo (PH-228) swap whole page lists (with the stamps, PH-231), so they cover every undoable action: marks, page changes, stamps,
       deletions and redactions. */
   const step = (got) => {
     if (!got) return;
+    const { pages: ps, stamps: sts } = got.pages;
     setHistory(got.history);
     setFuture(got.future);
-    setPages(got.pages);
-    latest.current = got.pages;
-    const keys = new Set(got.pages.map((p) => p.key));
+    setPages(ps);
+    latest.current = ps;
+    setStamps(sts); stampsRef.current = sts;
+    const keys = new Set(ps.map((p) => p.key));
     setSelected((s) => s.filter((k) => keys.has(k)));
-    setCurrent((c) => Math.min(c, Math.max(0, got.pages.length - 1)));
+    setCurrent((c) => Math.min(c, Math.max(0, ps.length - 1)));
     anchor.current = null;
   };
-  const undo = () => step(undoStep(history, future, latest.current));
-  const redo = () => step(redoStep(history, future, latest.current));
+  const snapshot = () => ({ pages: latest.current, stamps: stampsRef.current });
+  const undo = () => step(undoStep(history, future, snapshot()));
+  const redo = () => step(redoStep(history, future, snapshot()));
+  /** Apply (add, or replace the one with the same id) or remove a stamp: one undo step each. */
+  const changeStamps = (next) => { record(latest.current); setStamps(next); stampsRef.current = next; };
+  const applyStamp = (s) => {
+    const cur = stampsRef.current;
+    const had = s.id && cur.some((x) => x.id === s.id);
+    const st = had ? s : { ...s, id: newStampId(), created: Date.now() };
+    changeStamps(had ? cur.map((x) => (x.id === st.id ? st : x)) : [...cur, st]);
+    toast(had ? 'Stamp updated · Undo takes it back' : 'Stamp applied · Undo takes it off');
+  };
+  const removeStamp = (id) => changeStamps(stampsRef.current.filter((x) => x.id !== id));
 
   const rotate = (delta) => change(rotatePages(pages, selected, delta));
   const remove = useCallback(() => {
@@ -571,7 +601,10 @@ export function PdfWorkbench({
   };
 
   /** Form values, Lock form, read text and deletions/redactions go into every file this workbench writes. */
+  // Stamps count every page by its place in the open document, at the moment the PDF is written.
+  const stampOutput = () => ({ list: stampsRef.current, total: latest.current.length, file: name, date: shortDate(), numbers: new Map(latest.current.map((p, i) => [p.key, i + 1])) });
   const output = (report = {}) => ({
+    stamps: stampOutput(),
     forms: new Map(Object.entries(formValues)),
     lockForms,
     fieldValues: formValues[FIELD_VALUES] || {},
@@ -1288,8 +1321,11 @@ export function PdfWorkbench({
     moveEarlier: () => move(current, current - 1), moveLater: () => move(current, current + 1),
     canEarlier: current > 0, canLater: current < pages.length - 1, pageCount: pages.length,
     insert: () => addInput.current?.click(), exportAs: setExportKind, print: () => setDialog('print'),
-    detectFields: findFields,
+    detectFields: findFields, stamp: (k) => setStampKind(k), stampCount: stamps.length,
   };
+  // What the pages show: the applied stamps, with the one being set up in the dialog in place of the one it edits.
+  const shownStamps = stampKind && stampDraft ? [...stamps.filter((x) => x.id !== stampDraft.id), stampDraft] : stamps;
+  const stampItems = shownStamps.length ? stampPlan(shownStamps, pages.length, { file: name }) : null;
   const panelLabel = PANELS.find((p) => p.value === panel)?.label;
   const showPanel = panel && !(panel === 'pages' && view === 'pages'); // the grid already shows the pages
 
@@ -1427,6 +1463,7 @@ export function PdfWorkbench({
                         onPointerDownCapture={() => activate(i)} onFocusCapture={() => activate(i)}>
                         <PageCanvas key={p.key} doc={doc(p)} index={p.index} rotate={p.rotate} width={w}
                           className="mk-pdf-big" label={`Page ${i + 1} of ${pages.length}`} forms />
+                        <StampLayer doc={doc(p)} index={p.index} rotate={p.rotate} width={w} itemsFor={stampItems} n={i + 1} />
                         <EditLayer key={`${p.key}-layer`} doc={doc(p)} page={p} width={w} tool={tool} opts={opts}
                           active={p.key === focusKey}
                           placing={placing} onPlaced={() => { setPlacing(null); setTool('select'); }}
@@ -1472,6 +1509,8 @@ export function PdfWorkbench({
       <PrintDialog open={dialog === 'print'} onClose={() => setDialog(null)} current={current} total={pages.length}
         selectedCount={selected.length} removals={removals.redactions + removals.deletions} onPrint={printScope}
         onOpenTab={() => openPrinted()} />
+      <StampDialog open={!!stampKind} kind={stampKind} stamps={stamps} total={pages.length} file={name}
+        onApply={applyStamp} onRemove={removeStamp} onPreview={setStampDraft} onClose={() => { setStampKind(null); setStampDraft(null); }} />
       <SplitDialog open={dialog === 'split'} count={pages.length} onClose={() => setDialog(null)} onSplit={split} />
       <CompressDialog open={dialog === 'compress'} nowSize={{ bytes: totalSize, count: files.length }} scanCount={scanCount} onClose={() => setDialog(null)}
         onBuild={buildCompressed} onSave={(b) => save(b, `${baseName(name)} compressed.pdf`)} />

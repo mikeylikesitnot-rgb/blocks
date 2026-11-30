@@ -58,3 +58,7 @@ export const CheckboxIcon = make(<><rect x="4" y="4" width="16" height="16" rx="
 export const DateFieldIcon = make(<><rect x="3" y="7" width="18" height="10" rx="1.5" /><path d="M7 12h2M11 12h2M15 12h2" /></>);
 export const SignFieldIcon = make(<><rect x="3" y="5" width="18" height="14" rx="1.5" /><path d="M6 15c1.5-3 2.5-5 3-5s-.5 5 1 5 2-3 3-3 0 3 1.5 3M6 17h12" /></>);
 export const DetectIcon = make(<><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" /><path d="M8 14h8" strokeDasharray="2 2" /></>);
+export const PageNumberIcon = make(<><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z" /><path d="M14 3v5h5" /><path d="M11 15.5l1.2-.9V19" /></>);
+export const HeaderFooterIcon = make(<><rect x="5" y="3" width="14" height="18" rx="1" /><path d="M8 6.5h8M8 17.5h8" /><path d="M8 11h8M8 13.5h5" strokeOpacity=".45" /></>);
+export const WatermarkIcon = make(<><rect x="5" y="3" width="14" height="18" rx="1" /><path d="M8.5 16.5 15.5 7.5" strokeDasharray="2 1.6" /></>);
+export const BatesIcon = make(<><rect x="5" y="3" width="14" height="18" rx="1" /><path d="M9 17h1M11.5 17h1M14 17h1" /><path d="M8 7h8M8 10h6" strokeOpacity=".45" /></>);
