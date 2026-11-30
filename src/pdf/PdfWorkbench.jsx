@@ -406,7 +406,7 @@ export function PdfWorkbench({
     const keptStamps = (Array.isArray(st.stamps) ? st.stamps : []).map(cleanStamp).filter((x) => x?.id);
     stampIdsPast(highestId(keptStamps.map((x) => x.id), 'st'));
     setStamps(keptStamps); stampsRef.current = keptStamps;
-    setTool(typeof st.tool === 'string' ? st.tool : 'select');
+    setTool(typeof st.tool === 'string' && st.tool !== 'crop' ? st.tool : 'select');
     setView(st.view === 'pages' ? 'pages' : 'read');
     setZoom(keptZoom(st.zoom));
     if (!narrow() && st.panel !== undefined) setPanel(st.panel);
@@ -723,7 +723,9 @@ export function PdfWorkbench({
     if (!key) return [];
     return selected.includes(key) ? selectedInOrder(pages, selected).map((p) => p.key) : [key];
   };
-  const openPageDialog = (kind, i = current) => { setTarget({ i, keys: keysAt(i) }); setDialog(kind); };
+  // From the ribbon: the picked pages when several are picked (as Delete and Extract do), else the current page.
+  const ribbonKeys = () => (selected.length > 1 ? selectedInOrder(pages, selected).map((p) => p.key) : keysAt(current));
+  const openPageDialog = (kind, i = current, keys = keysAt(i)) => { setTarget({ i, keys }); setDialog(kind); };
   /** The pages a dialog's scope means: this page, the picked ones, or all. */
   const scopeKeys = (scope, t = target) => {
     const ps = latest.current;
@@ -760,6 +762,7 @@ export function PdfWorkbench({
     const done = (pos) => `Blank page inserted as page ${pos + 1} · Undo takes it away`;
     const have = files.find((f) => f.blank === tag && docs.current.has(f.id));
     if (have) {
+      if (ps.length + 1 > maxPages) { toast.error(`That would go past ${maxPages} pages.`); return; }
       const added = pagesFor(have.id, 1);
       apply((now) => insertPages(now, at, added), true);
       setSelected([added[0].key]); setCurrent(at); requestJump();
@@ -803,7 +806,7 @@ export function PdfWorkbench({
   };
   const readReplacement = async (file) => {
     discardReplace();
-    const got = await readFiles([file], Math.max(0, latest.current.length - target.keys.length));
+    const got = await readFiles([file], 0); // the page limit is checked against the pages picked, on Replace
     if (!got.added.length) {
       for (const d of got.newDocs.values()) d.destroy();
       throw new Error(`${file.name} could not be used.`);
@@ -818,6 +821,10 @@ export function PdfWorkbench({
     const picked = indices.map((i) => got.added[i]).filter(Boolean);
     const keys = target.keys.filter((k) => latest.current.some((p) => p.key === k));
     if (!picked.length || !keys.length) { for (const d of got.newDocs.values()) d.destroy(); return; }
+    if (latest.current.length - keys.length + picked.length > maxPages) {
+      for (const d of got.newDocs.values()) d.destroy();
+      throw new Error(`That would go past ${maxPages} pages.`);
+    }
     commitFiles(got);
     const { pages: next, dropped } = replacePagesWith(latest.current, keys, picked);
     apply(() => next, true);
@@ -833,8 +840,7 @@ export function PdfWorkbench({
     const ps = latest.current;
     const i = ps.findIndex((p) => p.key === d.key);
     if (i < 0) return;
-    const t = { i, keys: selected.includes(d.key) ? selectedInOrder(ps, selected).map((p) => p.key) : [d.key] };
-    const keys = scopeKeys(scope, t);
+    const keys = scopeKeys(scope, { i, keys: selectedInOrder(ps, selected).map((p) => p.key) });
     const vals = new Map();
     for (const p of ps.filter((x) => keys.includes(x.key))) vals.set(p.key, cropFromFrac(await loadGeom(p), p, d.frac));
     apply((now) => setOnPages(now, keys, 'crop', (p) => vals.get(p.key)), true);
@@ -868,6 +874,9 @@ export function PdfWorkbench({
     const g = geomOf(p);
     return fracOfRect(g, turnOf(g, p), keptRect(g, p));
   };
+  // The Replace dialog closed any way (or the workbench went away): the file read for it is let go.
+  useEffect(() => { if (dialog !== 'replace') discardReplace(); }, [dialog]);
+  useEffect(() => () => discardReplace(), []);
   // Leaving the Crop tool drops a box not applied.
   useEffect(() => { if (tool !== 'crop') setCropDraft(null); }, [tool]);
 
@@ -1412,11 +1421,11 @@ export function PdfWorkbench({
       return;
     }
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest?.('[data-mk-field]'))) return;
-    // A thumbnail's ⋯ menu (PH-232) keeps its own keys.
-    if (t?.closest?.('.mk-menu-wrap')) return;
     const inList = !!t?.closest?.('[role=listbox]');
     if (mod && ((k === 'z' && e.shiftKey) || (k === 'y' && !e.shiftKey))) { e.preventDefault(); redo(); return; }
     if (mod && k === 'z') { e.preventDefault(); undo(); return; }
+    // A thumbnail's ⋯ menu (PH-232) keeps its own keys.
+    if (t?.closest?.('.mk-menu-wrap')) return;
     // From the page itself (no mark picked; a picked mark takes the arrows to nudge): ←/→ and PageUp/PageDown turn pages.
     if (!mod && !e.altKey && view === 'read' && t?.closest?.('.mk-pdf-view') && !markSel
       && ['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown'].includes(e.key)) {
@@ -1520,8 +1529,8 @@ export function PdfWorkbench({
     // The preview is drawn on the Read view's pages, so the Stamp dialog opens there.
     detectFields: findFields, stamp: (k) => { setView('read'); setStampKind(k); },
     // PH-232 page tools.
-    combine: () => setDialog('combine'), blank: () => openPageDialog('blank'), duplicate: () => duplicate(keysAt(current)),
-    replace: () => openPageDialog('replace'), resize: () => openPageDialog('resize'),
+    combine: () => setDialog('combine'), blank: () => openPageDialog('blank'), duplicate: () => duplicate(ribbonKeys()),
+    replace: () => openPageDialog('replace', current, ribbonKeys()), resize: () => openPageDialog('resize', current, ribbonKeys()),
     crop: () => { setView('read'); pickTool(view === 'read' && tool === 'crop' ? 'select' : 'crop'); },
   };
   // What the pages show: the applied stamps, with the one being set up in the dialog in place of the one it edits.
@@ -1543,7 +1552,8 @@ export function PdfWorkbench({
       'sep',
       { label: `Rotate ${what} left`, icon: RotateLeftIcon, onClick: () => rotate(-90, keys) },
       { label: `Rotate ${what} right`, icon: RotateRightIcon, onClick: () => rotate(90, keys) },
-      { label: 'Crop…', icon: CropIcon, onClick: () => { goTo(i, { read: true }); pickTool('crop'); }, disabled: busy },
+      // Keeps the picked pages, so the strip's "Picked pages" can crop them.
+      { label: 'Crop…', icon: CropIcon, onClick: () => { setCurrent(i); requestJump(); setView('read'); pickTool('crop'); }, disabled: busy },
       { label: 'Resize…', icon: ResizeIcon, onClick: () => openPageDialog('resize', i), disabled: busy },
       'sep',
       { label: 'Move earlier', icon: LeftIcon, onClick: () => move(i, i - 1), hidden: n > 1, disabled: i === 0 },
@@ -1554,7 +1564,11 @@ export function PdfWorkbench({
   };
   /** Open thumbnail i's ⋯ menu (right-click, the context-menu key, Shift+F10). */
   function openThumbMenu(i) {
-    setTimeout(() => root.current?.querySelector(`[data-mk-pdf-pos="${i}"] [data-mk-thumbmenu]`)?.click(), 0);
+    setTimeout(() => {
+      const b = root.current?.querySelector(`[data-mk-pdf-pos="${i}"] [data-mk-thumbmenu]`);
+      // Already open (the context-menu key also fires contextmenu): leave it open.
+      if (b && b.getAttribute('aria-expanded') !== 'true') b.click();
+    }, 0);
   }
   const thumbArt = (p, i) => {
     const label = `Page ${i + 1}`;

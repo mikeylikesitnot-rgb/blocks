@@ -338,19 +338,17 @@ textarea.mk-pdf-field { resize: none; padding-top: 2px; }
 .mk-pdf-num-tag { color: var(--mk-muted); }
 /* Crop tool: the page shows whole; the marks layer stands aside while a box is drawn. */
 .mk-pdf-cropping .mk-pdf-layer { pointer-events: none; }
-.mk-pdf-croplayer { position: absolute; left: 0; top: 0; z-index: 5; overflow: hidden; cursor: crosshair; touch-action: none; }
-.mk-pdf-cropbox { position: absolute; box-sizing: border-box; border: 1.5px dashed var(--mk-primary); box-shadow: 0 0 0 9999px rgb(0 0 0 / .22); cursor: move; outline: none; }
+.mk-pdf-croplayer { position: absolute; left: 0; top: 0; z-index: 5; overflow: hidden; cursor: crosshair; touch-action: pan-x pan-y pinch-zoom; }
+.mk-pdf-cropbox { position: absolute; box-sizing: border-box; border: 1.5px dashed var(--mk-primary); box-shadow: 0 0 0 9999px rgb(0 0 0 / .22); cursor: move; outline: none; touch-action: none; }
 .mk-pdf-cropbox-draft { border-style: solid; box-shadow: 0 0 0 9999px rgb(0 0 0 / .4); }
 .mk-pdf-cropbox:focus-visible { border-color: var(--mk-focus); box-shadow: 0 0 0 9999px rgb(0 0 0 / .4), inset 0 0 0 2px var(--mk-focus); }
 .mk-pdf-crophandle { position: absolute; width: 12px; height: 12px; background: var(--mk-surface); border: 1.5px solid var(--mk-primary); border-radius: 2px; }
-.mk-pdf-crophandle-nw { left: -7px; top: -7px; cursor: nwse-resize; }
-.mk-pdf-crophandle-ne { right: -7px; top: -7px; cursor: nesw-resize; }
-.mk-pdf-crophandle-sw { left: -7px; bottom: -7px; cursor: nesw-resize; }
-.mk-pdf-crophandle-se { right: -7px; bottom: -7px; cursor: nwse-resize; }
+.mk-pdf-crophandle-nw { left: -2px; top: -2px; cursor: nwse-resize; }
+.mk-pdf-crophandle-ne { right: -2px; top: -2px; cursor: nesw-resize; }
+.mk-pdf-crophandle-sw { left: -2px; bottom: -2px; cursor: nesw-resize; }
+.mk-pdf-crophandle-se { right: -2px; bottom: -2px; cursor: nwse-resize; }
 @media (pointer: coarse) {
-  .mk-pdf-crophandle { width: 22px; height: 22px; }
-  .mk-pdf-crophandle-nw { left: -12px; top: -12px; } .mk-pdf-crophandle-ne { right: -12px; top: -12px; }
-  .mk-pdf-crophandle-sw { left: -12px; bottom: -12px; } .mk-pdf-crophandle-se { right: -12px; bottom: -12px; }
+  .mk-pdf-crophandle { width: 28px; height: 28px; touch-action: none; }
 }
 .mk-pdf-crop-acts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--mk-space-1); }
 /* A thumbnail's ⋯ menu: shown on hover, on the current page, and while focused or open (always on touch screens). */

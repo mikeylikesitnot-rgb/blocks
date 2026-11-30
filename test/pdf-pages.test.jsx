@@ -221,4 +221,22 @@ describe('PH-232 page tools', () => {
     // The kept part shows as the thumbnail and the page (cropped tag).
     expect(screen.getAllByText(/· cropped/).length).toBe(2);
   });
+
+  it('crop "Picked pages" crops the picked pages wherever the box was drawn; ribbon Duplicate copies the picked pages', async () => {
+    mount();
+    await openFile('Deal.pdf', 4);
+    fireEvent.click(document.querySelector('[data-mk-pdf-pos="2"]'), { metaKey: true });
+    fireEvent.click(document.querySelector('[data-mk-pdf-pos="3"]'), { metaKey: true });
+    pagesTool('Crop');
+    const crop = await waitFor(() => { const c = document.querySelector('[data-mk-crop]'); if (!c) throw new Error('no crop layer'); return c; });
+    crop.getBoundingClientRect = () => ({ left: 0, top: 0, width: 612, height: 792, right: 612, bottom: 792 });
+    fireEvent.pointerDown(crop, { clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(crop, { clientX: 612, clientY: 396 });
+    fireEvent.pointerUp(crop, { clientX: 612, clientY: 396 });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Picked pages \(3\)/ })); });
+    await screen.findByText(/Cropped 3 pages/);
+    pagesTool('Duplicate');
+    await count(7);
+    expect(screen.getByText(/3 pages duplicated/)).toBeTruthy();
+  });
 });

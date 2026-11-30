@@ -23,6 +23,11 @@ export function CropLayer({ width, height, frac, draft, onChange, pageLabel }) {
     e.preventDefault();
     e.stopPropagation();
     const p = at(e);
+    // Touch: the page scrolls under a finger, so a tap (not a drag) puts a box on the page to adjust by its handles.
+    if (mode === 'new' && e.pointerType === 'touch') {
+      if (!frac) onChange({ l: 0.1, t: 0.1, r: 0.9, b: 0.9 }, true);
+      return;
+    }
     drag.current = { mode, start: p, from: frac };
     el.current.setPointerCapture?.(e.pointerId);
     if (mode === 'new') onChange({ l: p[0], t: p[1], r: p[0], b: p[1] }, false);

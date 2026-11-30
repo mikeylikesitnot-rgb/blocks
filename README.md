@@ -438,6 +438,12 @@ as files like any other. New `src/pdf/pagetools.js`, `PageDialogs.jsx`, `CropLay
 `drawPage`/`PageCanvas` take `clip` (draw only part of a page). **MenuButton** gains `fixed` (menu placed against the
 window so a scrolling parent can't clip it; closes on scroll) and `buttonProps` (extra trigger attributes); both are
 optional, nothing changes without them.
+v0.71.1 (review fixes): Crop's "Picked pages" crops the picked pages wherever the box was drawn (and the thumbnail
+menu's Crop keeps them picked); ribbon Duplicate, Replace and Resize act on the picked pages when several are picked;
+on touch screens the crop tool lets the pages scroll (a tap puts a box to adjust; handles sit inside its corners);
+the context-menu key no longer closes a menu it just opened; Undo/Redo work with focus on a ⋯ button; the page limit
+is checked for reused blank pages and for the pages a Replace actually adds; a file read for Replace is let go however
+the dialog closes; a reload never comes back in the Crop tool. MenuButton only skips scrolling to its menu when `fixed`.
 v0.68.1 (review fixes): shapes stack on screen in mark order like the download; callout wrapping uses pdf-lib's
 Helvetica widths on screen too; kept marks that can't be drawn (a shape without a box or line ends) are skipped on
 restore (`drawableMark` in `src/pdf/shapes.js`); no empty Undo step when a text box is reopened and closed unchanged.

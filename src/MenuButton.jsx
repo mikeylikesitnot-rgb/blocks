@@ -70,7 +70,7 @@ export function MenuButton({
     document.addEventListener('mousedown', onDown);
     document.addEventListener('touchstart', onDown);
     document.addEventListener('keydown', onKey, true);
-    root.current?.querySelector('.mk-menu-item:not(:disabled)')?.focus({ preventScroll: true });
+    root.current?.querySelector('.mk-menu-item:not(:disabled)')?.focus(fixed ? { preventScroll: true } : undefined);
     // A fixed menu would be left behind by a scroll (of the page or a panel), so it closes instead.
     const onScroll = (e) => { if (!(e.target instanceof Node && root.current?.contains(e.target))) setOpen(false); };
     if (fixed) { window.addEventListener('scroll', onScroll, true); window.addEventListener('resize', onScroll); }
