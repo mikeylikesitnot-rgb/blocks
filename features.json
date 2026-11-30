@@ -856,6 +856,18 @@
       "spec": null,
       "mockup": "https://claude.ai/artifact/84KQLdkXLrEAYZvEZf8gb2",
       "fromRequest": null
+    },
+    {
+      "id": "BLK-072",
+      "name": "PdfWorkbench: continuous scroll, zoom, Redo and Print",
+      "area": "PDF",
+      "status": "live",
+      "since": "2026-11-30",
+      "description": "Read view scrolls through every page (only pages near the view are drawn, placeholders sized from each page's shape); the current page follows the scroll and jumps scroll to the page; every tool (marks, Select, delete/redact, form fields, Edit text) works on any page in view. Zoom: Fit page, Fit width, 50–400% menu, ⌘+/⌘−/⌘0, ⌘+wheel and pinch anchored at the cursor (browser zoom held back only inside the workbench). Redo (⇧⌘Z, ⌘Y, top-bar button) for every undoable action. Print (⌘P, top bar, Home tab): all / current / picked pages, built like the download, printed from a hidden blob iframe (new tab if blocked). For Project Hub PH-228.",
+      "branch": "ph-228-pdf-reading",
+      "spec": null,
+      "mockup": "https://claude.ai/artifact/84KQLdkXLrEAYZvEZf8gb2",
+      "fromRequest": null
     }
   ]
 }

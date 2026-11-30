@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../Button.jsx';
 import { Banner } from '../States.jsx';
 import { FileDrop, formatBytes } from '../Attachments.jsx';
@@ -6,14 +6,16 @@ import { Modal, useConfirm, useToast } from '../Overlay.jsx';
 import { Textarea } from '../Inputs.jsx';
 import { cx } from '../cx.js';
 import {
-  baseName, insertPages, keysPast, movePage, nextZoom, pagesFor, pushHistory, removePages, rotatePages, selectedInOrder, ZOOM_BASE, ZOOM_STEPS,
+  baseName, clampZoom, insertPages, keptZoom, keysPast, movePage, nextZoom, pagesFor, pushHistory, redoStep, removePages, rotatePages,
+  scrollWindow, selectedInOrder, undoStep, ZOOM_BASE,
 } from './model.js';
 import { buildPdf, formFieldCount, replacePages, splitPdf, zipFiles } from './ops.js';
 import {
-  imageToPdfBytes, isScanned, jpegCodec, openPdf, pageAsJpeg, pageAsPng, pageImages, pageTextLines, pageWithout, samplePage, saveFile,
+  imageToPdfBytes, isScanned, jpegCodec, openPdf, pageAsJpeg, pageAsPng, pageImages, pageTextLines, pageViewport, pageWithout, samplePage, saveFile,
 } from './render.js';
 import { cutLines, isRemoval, pageList, permanentNote, removalCounts } from './redact.js';
 import { readPage, stopOcr } from './ocr.js';
+import { clearPrint, printPdf } from './print.js';
 import { toDocx, toText, toXlsx } from './export.js';
 import { OcrBanner } from './OcrBanner.jsx';
 import { addMark, editMark, markCount, markIdsPast, removeMark, removeMarks, updateMark } from './marks.js';
@@ -22,14 +24,17 @@ import { RecentFiles } from './RecentFiles.jsx';
 import { lineBox } from './TextLines.jsx';
 import { FindReplace } from './FindReplace.jsx';
 import { PageCanvas } from './PageCanvas.jsx';
-import { CompressDialog, DownloadDialog, ExportDialog, SplitDialog } from './Dialogs.jsx';
+import { CompressDialog, DownloadDialog, ExportDialog, PrintDialog, SplitDialog } from './Dialogs.jsx';
 import { EditLayer } from './EditLayer.jsx';
 import { MarkTools } from './MarkTools.jsx';
 import { SignDialog } from './SignDialog.jsx';
 import { Ribbon } from './Ribbon.jsx';
 import { StatusBar } from './StatusBar.jsx';
 import { BookmarksPanel, SearchPanel } from './SidePanels.jsx';
-import { BookmarkIcon, CloseIcon, DeleteIcon, DownloadIcon, ExtractIcon, OpenIcon, PagesIcon, PdfFileIcon, AddIcon, RotateLeftIcon, RotateRightIcon, SearchIcon, UndoIcon } from './icons.jsx';
+import {
+  BookmarkIcon, CloseIcon, DeleteIcon, DownloadIcon, ExtractIcon, OpenIcon, PagesIcon, PdfFileIcon, AddIcon, PrintIcon, RedoIcon, RotateLeftIcon,
+  RotateRightIcon, SearchIcon, UndoIcon,
+} from './icons.jsx';
 import './pdf.css';
 
 const ACCEPT = ['application/pdf', '.pdf', 'image/jpeg', 'image/png', '.jpg', '.jpeg', '.png'];
@@ -41,6 +46,7 @@ const PANELS = [
 ];
 // Phones get the side panel as a drawer over the page, closed until asked for.
 const narrow = () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 640px)').matches;
+const PAGE_GAP = 16; // px between pages in the Read view's continuous scroll
 const MIME = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', txt: 'text/plain;charset=utf-8', png: 'application/zip' };
 let nextSrc = 1;
 
@@ -61,6 +67,7 @@ export function PdfWorkbench({
   const [files, setFiles] = useState([]); // [{ id, name, size }]
   const [pages, setPages] = useState([]);
   const [history, setHistory] = useState([]);
+  const [future, setFuture] = useState([]); // Redo (PH-228): page lists Undo stepped back from
   const [selected, setSelected] = useState([]);
   const [current, setCurrent] = useState(0);
   const [view, setView] = useState('read');
@@ -90,7 +97,7 @@ export function PdfWorkbench({
   const [formValues, setFormValues] = useState({}); // src -> { fieldName: value }
   const [lockForms, setLockForms] = useState(false);
   // Story 3: edit text. Lines and colour samplers are read once per source page.
-  const [lineCount, setLineCount] = useState(null);
+  const [lineCounts, setLineCounts] = useState({}); // page key -> lines found (Edit text strip)
   // Story 4: reading scans (OCR) and exports.
   const ocrRef = useRef(new Map()); // `${src}:${index}` -> { words, lines, view, rotate, conf }
   const [ocrVersion, setOcrVersion] = useState(0);
@@ -143,32 +150,78 @@ export function PdfWorkbench({
   };
 
   // Close every pdf.js document when the workbench goes away (its last change is written first).
-  useEffect(() => () => { flushSaves(); for (const d of docs.current.values()) d.destroy(); stopOcr(); }, []);
+  useEffect(() => () => { flushSaves(); for (const d of docs.current.values()) d.destroy(); stopOcr(); clearPrint(); }, []);
 
-  // Room in the page view (less its padding), so Fit width fills it.
+  // Room in the page view (less its padding), so Fit width and Fit page fill it.
+  const [availHeight, setAvailHeight] = useState(800);
   useEffect(() => {
     const el = viewBox.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
     const measure = () => {
       const cs = getComputedStyle(el);
       const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+      const padV = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
       setAvailWidth(Math.max(200, Math.floor(el.clientWidth - pad)));
+      if (el.clientHeight) setAvailHeight(Math.max(120, Math.floor(el.clientHeight - padV)));
     };
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, [view, pages.length > 0]);
-  const fitPercent = Math.round((availWidth / ZOOM_BASE) * 100);
-  const viewWidth = zoom === 'fit' ? availWidth : Math.round((ZOOM_BASE * zoom) / 100);
-  const zoomBy = (dir) => setZoom((z) => nextZoom(z === 'fit' ? fitPercent : z, dir));
+  // Each page's shape (height / width, as drawn without the person's rotation), read once per source page, so
+  // pages not drawn yet hold their real place in the scroll. Until read, a page is assumed to be Letter.
+  const shapes = useRef(new Map()); // `${src}:${index}` -> height / width
+  const [shapesVersion, setShapesVersion] = useState(0);
+  const shapeOf = (p) => {
+    const a = shapes.current.get(`${p.src}:${p.index}`) || 11 / 8.5;
+    return p.rotate % 180 ? 1 / a : a;
+  };
+  /** Width of a page on screen: Fit width and percents give every page the same width; Fit page fits each whole page. */
+  const widthOf = (p) => {
+    if (zoom === 'fit') return availWidth;
+    if (zoom === 'page') return Math.max(60, Math.min(availWidth, Math.floor(availHeight / shapeOf(p))));
+    return Math.round((ZOOM_BASE * zoom) / 100);
+  };
+  const heightOf = (p) => Math.round(widthOf(p) * shapeOf(p));
+  const percentOf = (p) => Math.round((widthOf(p) / ZOOM_BASE) * 100);
+  const zoomBy = (dir) => zoomTo(nextZoom(percentOf(pages[current] || pages[0] || { rotate: 0 }), dir));
+
+  /* Zoom keeps a point still: the cursor for ⌘+wheel and pinch, the middle of the view for the keys and menu.
+     The page under it and where on that page are noted now, and put back under it once the new size is laid out. */
+  const zoomAnchor = useRef(null);
+  const slotAt = (y) => {
+    const els = viewBox.current?.querySelectorAll('[data-mk-pdf-slot]') || [];
+    let found = els[0];
+    for (const el of els) { if (el.offsetTop <= y) found = el; else break; }
+    return found;
+  };
+  const zoomTo = (z, at) => {
+    const el = viewBox.current;
+    if (el && el.clientHeight && view === 'read') {
+      const r = el.getBoundingClientRect();
+      const cx = at ? at.x - r.left : el.clientWidth / 2;
+      const cy = at ? at.y - r.top : el.clientHeight / 2;
+      const slot = slotAt(el.scrollTop + cy);
+      if (slot && slot.offsetHeight) {
+        zoomAnchor.current = {
+          key: slot.dataset.mkPdfKey, cx, cy,
+          fx: (el.scrollLeft + cx - slot.offsetLeft) / slot.offsetWidth,
+          fy: (el.scrollTop + cy - slot.offsetTop) / slot.offsetHeight,
+        };
+      }
+    }
+    setZoom(z === 'fit' || z === 'page' ? z : clampZoom(z));
+  };
 
   const totalSize = files.reduce((n, f) => n + f.size, 0);
   const name = files[0]?.name || 'document.pdf';
 
-  const change = useCallback((next) => {
-    setHistory((h) => pushHistory(h, pages));
+  /** Every undoable action lands here: the page list before it goes on the Undo stack, and Redo is emptied. */
+  const record = (prev) => { setHistory((h) => pushHistory(h, prev)); setFuture([]); };
+  const change = (next) => {
+    record(pages);
     setPages(next);
-  }, [pages]);
+  };
 
   /** Read files without touching what is open; the caller keeps them (commit) or nothing changes. */
   const readFiles = async (list, base) => {
@@ -221,13 +274,14 @@ export function PdfWorkbench({
     scanCache.current = new Map();
     lineCache.current = new Map();
     imageCache.current = new Map();
+    shapes.current = new Map();
     ocrRef.current = ocrMap;
     setOcrVersion((v) => v + 1);
     setDocsVersion((v) => v + 1);
     anchor.current = null;
     setFiles(newFiles);
     setPages(newPages);
-    setHistory([]);
+    setHistory([]); setFuture([]);
     setMarkSel(null); setPlacing(null); setDialog(null); setFindOpen(false); setNoteEdit(null);
   };
 
@@ -300,7 +354,7 @@ export function PdfWorkbench({
     setFormValues(st.formValues || {}); setLockForms(!!st.lockForms);
     setTool(typeof st.tool === 'string' ? st.tool : 'select');
     setView(st.view === 'pages' ? 'pages' : 'read');
-    setZoom(Number.isFinite(st.zoom) ? Math.max(ZOOM_STEPS[0], Math.min(ZOOM_STEPS[ZOOM_STEPS.length - 1], st.zoom)) : 'fit');
+    setZoom(keptZoom(st.zoom));
     if (!narrow() && st.panel !== undefined) setPanel(st.panel);
     if (st.opts) setOpts((o) => ({ ...o, ...st.opts }));
     setCurrent(at);
@@ -428,6 +482,27 @@ export function PdfWorkbench({
     return () => { gone = true; };
   }, [pageKeys, docsVersion]);
 
+  // Read every page's shape in the background (in order, a batch at a time), for the scroll's placeholders.
+  useEffect(() => {
+    let gone = false;
+    (async () => {
+      let n = 0;
+      for (const p of pages) {
+        if (gone) return;
+        const k = `${p.src}:${p.index}`;
+        if (shapes.current.has(k)) continue;
+        try {
+          const v = await pageViewport(docs.current.get(p.src), p.index, 0, 100);
+          if (v?.width && v?.height) shapes.current.set(k, v.height / v.width);
+        } catch { /* stays Letter-shaped */ }
+        n += 1;
+        if (n % 25 === 0 && !gone) setShapesVersion((x) => x + 1);
+      }
+      if (n && !gone) setShapesVersion((x) => x + 1);
+    })();
+    return () => { gone = true; };
+  }, [pageKeys, docsVersion]);
+
   // Count scanned pages when Compress opens; the dialog says "Checking…" until done.
   useEffect(() => {
     if (dialog !== 'compress') return undefined;
@@ -442,16 +517,21 @@ export function PdfWorkbench({
     return () => { gone = true; };
   }, [dialog, pages]);
 
-  const undo = useCallback(() => {
-    if (!history.length) return;
-    const prev = history[history.length - 1];
-    setHistory(history.slice(0, -1));
-    setPages(prev);
-    const keys = new Set(prev.map((p) => p.key));
+  /** Undo and Redo (PH-228) swap whole page lists, so they cover every undoable action: marks, page changes,
+      deletions and redactions. */
+  const step = (got) => {
+    if (!got) return;
+    setHistory(got.history);
+    setFuture(got.future);
+    setPages(got.pages);
+    latest.current = got.pages;
+    const keys = new Set(got.pages.map((p) => p.key));
     setSelected((s) => s.filter((k) => keys.has(k)));
-    setCurrent((c) => Math.min(c, Math.max(0, prev.length - 1)));
+    setCurrent((c) => Math.min(c, Math.max(0, got.pages.length - 1)));
     anchor.current = null;
-  }, [history]);
+  };
+  const undo = () => step(undoStep(history, future, latest.current));
+  const redo = () => step(redoStep(history, future, latest.current));
 
   const rotate = (delta) => change(rotatePages(pages, selected, delta));
   const remove = useCallback(() => {
@@ -521,6 +601,17 @@ export function PdfWorkbench({
     toast(`Saved ${picked.length} page${picked.length === 1 ? '' : 's'} as a new PDF`);
     noteFallback(report);
   });
+  /** Print (PH-228): built like a download (marks flattened, form values, removals applied), printed from a hidden frame. */
+  const printScope = async (scope) => {
+    const targets = scope === 'current' ? [pages[current]].filter(Boolean) : scope === 'selected' ? selectedInOrder(pages, selected) : pages;
+    if (!targets.length) return;
+    const report = {};
+    const out = await buildPdf(bytes.current, targets, output(report));
+    const how = await printPdf(out);
+    if (how === 'tab') toast('Opened the PDF in a new tab; print it from there.');
+    if (how === 'blocked') throw new Error('The browser blocked printing. Download the PDF and print it from your PDF app.');
+    noteFallback(report);
+  };
   const split = async (groups) => {
     const report = {};
     const parts = await splitPdf(bytes.current, pages, groups, name, output(report));
@@ -546,32 +637,40 @@ export function PdfWorkbench({
     return buildPdf(bytes.current, pages, { ...output(report), replace });
   };
 
-  // Marks on the page being read. add/remove are undo steps; a drag calls begin() once, then patch().
+  // Marks on a page. add/remove are undo steps; a drag calls begin() once, then patch().
   // Several edits can land in one event (close an empty text box, then add a mark), so each one
-  // starts from `latest`, not from this render's `pages`.
+  // starts from `latest`, not from this render's `pages`. In the continuous Read view every drawn page
+  // has its own layer, so each gets an `edit` bound to its own page (PH-228).
   const curKey = pages[current]?.key;
   const latest = useRef(pages);
   latest.current = pages;
-  const apply = (fn, record) => {
+  const apply = (fn, rec) => {
     const prev = latest.current;
     const next = fn(prev);
     latest.current = next;
-    if (record) setHistory((h) => pushHistory(h, prev));
+    if (rec) record(prev);
     setPages(next);
   };
-  const edit = {
-    add: (mark) => apply((ps) => addMark(ps, curKey, mark), true),
-    begin: () => setHistory((h) => pushHistory(h, latest.current)),
-    patch: (id, p) => apply((ps) => updateMark(ps, curKey, id, p), false),
-    remove: (id) => apply((ps) => removeMark(ps, curKey, id), true),
-    removeMany: (ids) => apply((ps) => removeMarks(ps, curKey, ids), true),
+  const editFor = (key) => ({
+    add: (mark) => apply((ps) => addMark(ps, key, mark), true),
+    begin: () => record(latest.current),
+    patch: (id, p) => apply((ps) => updateMark(ps, key, id, p), false),
+    remove: (id) => apply((ps) => removeMark(ps, key, id), true),
+    removeMany: (ids) => apply((ps) => removeMarks(ps, key, ids), true),
     // Box Delete: my marks inside go and the deletion is added, as one undo step.
-    replaceMany: (ids, mark) => apply((ps) => addMark(removeMarks(ps, curKey, ids), curKey, mark), true),
-    discard: (id) => apply((ps) => removeMark(ps, curKey, id), false),
+    replaceMany: (ids, mark) => apply((ps) => addMark(removeMarks(ps, key, ids), key, mark), true),
+    discard: (id) => apply((ps) => removeMark(ps, key, id), false),
     // A new mark left empty: take it away together with the undo step that added it.
-    cancelAdd: (id) => { setHistory((h) => h.slice(0, -1)); apply((ps) => removeMark(ps, curKey, id), false); },
+    cancelAdd: (id) => { setHistory((h) => h.slice(0, -1)); apply((ps) => removeMark(ps, key, id), false); },
+  });
+  /** Delete a mark wherever it is (the picked mark may be on any page in view). */
+  const removeMarkById = (id) => {
+    const page = latest.current.find((p) => (p.marks || []).some((m) => m.id === id));
+    if (page) editFor(page.key).remove(id);
   };
-  useEffect(() => { setMarkSel(null); setLineCount(null); }, [curKey]);
+  // The page last clicked or tabbed into: its layer keeps its selection and reports its lines (Edit text).
+  const [activeKey, setActiveKey] = useState(null);
+  const focusKey = activeKey && pages.some((p) => p.key === activeKey) ? activeKey : curKey;
 
   const cached = (cache, p, load) => {
     const k = `${p.src}:${p.index}`;
@@ -715,7 +814,7 @@ export function PdfWorkbench({
       if (n.isNew) { setHistory((h) => h.slice(0, -1)); setPages((ps) => removeMark(ps, n.key, n.id)); }
       return;
     }
-    if (!n.isNew) setHistory((h) => pushHistory(h, pages));
+    if (!n.isNew) record(pages);
     setPages((ps) => updateMark(ps, n.key, n.id, { text: n.text }));
   };
 
@@ -732,16 +831,159 @@ export function PdfWorkbench({
       anchor.current = i;
     }
     setCurrent(i);
+    requestJump();
   };
 
-  /** Go to page i (status bar, search, bookmarks): it becomes the current and only picked page. */
+  /** Go to page i (status bar, search, bookmarks, keys): it becomes the current and only picked page, scrolled to. */
   const goTo = (i, { read = false } = {}) => {
     if (i < 0 || i >= pages.length) return;
     setCurrent(i);
+    requestJump();
     setSelected([pages[i].key]);
     anchor.current = i;
     if (read) setView('read');
   };
+  /* Continuous scroll (PH-228). Only pages in or next to the view get a canvas and a markup layer (`win`); the
+     rest are placeholders of their real size. The current page follows the scroll; a change of page from anywhere
+     else (page box, thumbnails, search, bookmarks, keys, Undo) scrolls to it. */
+  const [win, setWin] = useState(null); // { from, to } pages drawn; null until the view is measured
+  const shown = useRef({ i: -1, key: null }); // the current page the scroll position already shows
+  const forceJump = useRef(false);
+  const [jumpTick, setJumpTick] = useState(0);
+  function requestJump() { forceJump.current = true; setJumpTick((t) => t + 1); }
+  const quietUntil = useRef(0); // the scroll a jump causes doesn't pick a new current page
+  const topAnchor = useRef(null); // { key, fy } the page at the top of the view, held through re-layouts
+  const scrollFrame = useRef(0);
+  const slotEl = (key) => viewBox.current?.querySelector(`[data-mk-pdf-key="${key}"]`);
+  const readScroll = (pickCurrent) => {
+    const el = viewBox.current;
+    if (!el || !el.clientHeight) return; // not laid out (hidden, or a test without layout): draw the current page only
+    const els = Array.from(el.querySelectorAll('[data-mk-pdf-slot]'));
+    if (!els.length) return;
+    const slots = els.map((x) => ({ top: x.offsetTop, height: x.offsetHeight }));
+    // The part of the view on screen: all of it, unless a host page lets it grow taller than the window.
+    const r = el.getBoundingClientRect?.();
+    const winH = window.innerHeight || 0;
+    const cut = r && winH && r.height > winH ? Math.max(0, -r.top) : 0;
+    const seen = r && winH && r.height > winH ? Math.max(1, Math.min(el.clientHeight - cut, winH - Math.max(0, r.top))) : el.clientHeight;
+    const got = scrollWindow(slots, el.scrollTop + cut, seen, 1);
+    setWin((w) => (w && w.from === got.from && w.to === got.to ? w : { from: got.from, to: got.to }));
+    const at = scrollWindow(slots, el.scrollTop, 1, 0).from;
+    topAnchor.current = { key: els[at].dataset.mkPdfKey, fy: (el.scrollTop - slots[at].top) / (slots[at].height || 1) };
+    if (!pickCurrent || Date.now() < quietUntil.current) return;
+    const i = got.current;
+    const key = els[i]?.dataset.mkPdfKey;
+    if (!key || i === shown.current.i) return;
+    shown.current = { i, key };
+    setCurrent(i);
+    setSelected((sl) => (sl.length <= 1 ? [key] : sl));
+    anchor.current = i;
+  };
+  const onViewScroll = () => {
+    if (scrollFrame.current) return;
+    scrollFrame.current = requestAnimationFrame(() => { scrollFrame.current = 0; readScroll(true); });
+  };
+  useEffect(() => {
+    // A host page that scrolls the workbench as a whole moves the pages too.
+    const onWin = () => onViewScroll();
+    window.addEventListener('scroll', onWin, { passive: true });
+    return () => { window.removeEventListener('scroll', onWin); cancelAnimationFrame(scrollFrame.current); };
+  }, []);
+  const layoutKey = pages.map((p) => `${p.key}:${p.rotate}`).join(',');
+  useLayoutEffect(() => {
+    const el = viewBox.current;
+    if (view !== 'read' || !el) { shown.current = { i: -1, key: null }; topAnchor.current = null; return; }
+    const key = pages[current]?.key;
+    const quiet = () => { quietUntil.current = Date.now() + 150; };
+    if (forceJump.current || current !== shown.current.i || key !== shown.current.key) {
+      // A jump: the page's top edge goes to the top of the view.
+      forceJump.current = false;
+      zoomAnchor.current = null;
+      const s = key && slotEl(key);
+      if (s) { el.scrollTop = Math.max(0, s.offsetTop - PAGE_GAP / 2); quiet(); }
+      shown.current = { i: current, key };
+    } else if (zoomAnchor.current) {
+      // A zoom: the point under the cursor (or the middle) stays put.
+      const a = zoomAnchor.current;
+      zoomAnchor.current = null;
+      const s = slotEl(a.key);
+      if (s) {
+        el.scrollLeft = s.offsetLeft + a.fx * s.offsetWidth - a.cx;
+        el.scrollTop = s.offsetTop + a.fy * s.offsetHeight - a.cy;
+        quiet();
+      }
+    } else if (topAnchor.current) {
+      // Anything else that changes sizes (shapes read, panel opened, page turned): keep the same place.
+      const s = slotEl(topAnchor.current.key);
+      const y = s ? s.offsetTop + topAnchor.current.fy * s.offsetHeight : null;
+      if (y !== null && Math.abs(el.scrollTop - y) > 1) { el.scrollTop = y; quiet(); }
+    }
+    readScroll(false);
+  }, [current, jumpTick, view, zoom, availWidth, availHeight, shapesVersion, layoutKey]);
+  /* ⌘+wheel and trackpad pinch (a wheel event with ctrlKey) zoom around the cursor; Safari's pinch comes as gesture
+     events. Held back from the browser only inside the workbench; wheel steps are gathered into one zoom a frame. */
+  const pinch = useRef({ factor: 1, at: null, frame: 0, base: 100 });
+  const pinchZoom = useRef(null);
+  const nowPercent = () => percentOf(pages[current] || pages[0] || { rotate: 0 });
+  /** Zoom to `percent`; false when that rounds to no change yet (the caller keeps gathering). */
+  pinchZoom.current = (percent, at) => {
+    if (view !== 'read') return true;
+    const now = nowPercent();
+    const next = clampZoom(percent);
+    if (next !== now) zoomTo(next, at);
+    return next !== now || next !== Math.round(percent);
+  };
+  const pinchStart = useRef(null);
+  pinchStart.current = nowPercent;
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return undefined;
+    const inView = (e) => !!e.target?.closest?.('.mk-pdf-view');
+    const onWheel = (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      if (!inView(e)) return;
+      const p = pinch.current;
+      const dy = Math.max(-50, Math.min(50, e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY));
+      p.factor *= Math.exp(-dy * 0.0045); // a wheel notch is about 1.25×; a pinch sends many small steps
+      p.at = { x: e.clientX, y: e.clientY };
+      if (!p.frame) {
+        p.frame = requestAnimationFrame(() => {
+          p.frame = 0;
+          if (pinchZoom.current(pinchStart.current() * p.factor, p.at)) p.factor = 1;
+        });
+      }
+    };
+    const onGestureStart = (e) => { e.preventDefault(); pinch.current.base = pinchStart.current(); };
+    const onGestureChange = (e) => {
+      e.preventDefault();
+      if (!inView(e) || !e.scale) return;
+      pinchZoom.current(pinch.current.base * e.scale, { x: e.clientX, y: e.clientY });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('gesturestart', onGestureStart);
+    el.addEventListener('gesturechange', onGestureChange);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('gesturestart', onGestureStart);
+      el.removeEventListener('gesturechange', onGestureChange);
+      cancelAnimationFrame(pinch.current.frame);
+      pinch.current.frame = 0;
+    };
+  }, [pages.length > 0]);
+
+  /** A press or focus inside page i makes it the page being worked on (without scrolling to it). */
+  const activate = (i) => {
+    const key = pages[i]?.key;
+    if (!key) return;
+    if (key !== activeKey) { setActiveKey(key); setMarkSel(null); }
+    if (i === current) return;
+    shown.current = { i, key };
+    setCurrent(i);
+    setSelected((sl) => (sl.length <= 1 ? [key] : sl));
+    anchor.current = i;
+  };
+
   /** A jump from the side panel; on a phone the drawer closes so the page shows. */
   const jumpFromPanel = (i) => { goTo(i, { read: true }); if (narrow()) closePanel(); };
   // In the Pages grid the Pages panel isn't shown (the grid is the pages), so its icon goes back to Read view.
@@ -759,16 +1001,25 @@ export function PdfWorkbench({
 
   /* Keys work only inside the workbench, so the host page keeps its own scrolling and shortcuts.
      ←/→ (↑/↓) change page, Shift adds to the pick, Alt moves the page; Space toggles; ⌘A picks all
-     and Delete removes (both only with a page focused); ⌘Z undoes. */
+     and Delete removes (both only with a page focused); ⌘Z undoes, ⇧⌘Z / ⌘Y redo; ⌘P prints; ⌘+ / ⌘− / ⌘0 zoom. */
   const onKeyDown = (e) => {
     if (!pages.length || dialog || opening) return;
     const t = e.target;
     // Esc closes the phone drawer (after a search box has used it to clear itself).
     if (e.key === 'Escape' && !e.defaultPrevented && panel && narrow() && t?.closest?.('.mk-pdf-panel')) { e.preventDefault(); closePanel(); return; }
+    const mod = e.metaKey || e.ctrlKey;
+    const k = e.key.toLowerCase();
+    // ⌘P prints and ⌘+ / ⌘− / ⌘0 zoom the page, from anywhere in the workbench (the browser's own are held back here only).
+    if (mod && !e.altKey && k === 'p') { e.preventDefault(); setDialog('print'); return; }
+    if (mod && !e.altKey && view === 'read' && (k === '=' || k === '+' || k === '-' || k === '_' || k === '0')) {
+      e.preventDefault();
+      if (k === '0') zoomTo('fit'); else zoomBy(k === '-' || k === '_' ? -1 : 1);
+      return;
+    }
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
     const inList = !!t?.closest?.('[role=listbox]');
-    const mod = e.metaKey || e.ctrlKey;
-    if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
+    if (mod && ((k === 'z' && e.shiftKey) || (k === 'y' && !e.shiftKey))) { e.preventDefault(); redo(); return; }
+    if (mod && k === 'z') { e.preventDefault(); undo(); return; }
     // From the page itself (no mark picked; a picked mark takes the arrows to nudge): ←/→ and PageUp/PageDown turn pages.
     if (!mod && !e.altKey && view === 'read' && t?.closest?.('.mk-pdf-view') && !markSel
       && ['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown'].includes(e.key)) {
@@ -778,7 +1029,7 @@ export function PdfWorkbench({
     }
     if (!inList) return;
     if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); setSelected(pages.map((p) => p.key)); return; }
-    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (view === 'read' && markSel) { edit.remove(markSel); setMarkSel(null); } else remove(); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (view === 'read' && markSel) { removeMarkById(markSel); setMarkSel(null); } else remove(); return; }
     if (e.key === ' ') {
       e.preventDefault();
       const key = pages[current].key;
@@ -852,7 +1103,7 @@ export function PdfWorkbench({
     none, rotate, remove, extract, split: () => setDialog('split'), compress: () => setDialog('compress'),
     moveEarlier: () => move(current, current - 1), moveLater: () => move(current, current + 1),
     canEarlier: current > 0, canLater: current < pages.length - 1, pageCount: pages.length,
-    insert: () => addInput.current?.click(), exportAs: setExportKind,
+    insert: () => addInput.current?.click(), exportAs: setExportKind, print: () => setDialog('print'),
   };
   const panelLabel = PANELS.find((p) => p.value === panel)?.label;
   const showPanel = panel && !(panel === 'pages' && view === 'pages'); // the grid already shows the pages
@@ -902,17 +1153,19 @@ export function PdfWorkbench({
         <div className="mk-pdf-acts">
           <Button variant="ghost" size="sm" icon={CloseIcon} label={keeping ? 'Close PDF (kept in Recent files)' : 'Close PDF'} onClick={closeDoc} disabled={busy} />
           <Button variant="ghost" size="sm" icon={OpenIcon} label="Open…" onClick={() => openInput.current?.click()} disabled={busy} />
-          <Button variant="ghost" size="sm" icon={UndoIcon} label="Undo" onClick={undo} disabled={!history.length} />
+          <Button variant="ghost" size="sm" icon={UndoIcon} label="Undo" title="Undo (⌘Z)" onClick={undo} disabled={!history.length} />
+          <Button variant="ghost" size="sm" icon={RedoIcon} label="Redo" title="Redo (⇧⌘Z)" onClick={redo} disabled={!future.length} />
+          <Button variant="ghost" size="sm" icon={PrintIcon} label="Print…" title="Print (⌘P)" onClick={() => setDialog('print')} disabled={busy} />
           <Button variant="secondary" size="sm" icon={AddIcon} onClick={() => addInput.current?.click()} disabled={busy}>Add PDF</Button>
           <Button size="sm" icon={DownloadIcon} onClick={download} loading={opening}>Download</Button>
         </div>
       </div>
       <Ribbon a={ribbon} />
       <MarkTools tool={tool} view={view} opts={opts} setOpts={setOpts}
-        selected={markSel} onDeleteMark={() => { edit.remove(markSel); setMarkSel(null); }}
+        selected={markSel} onDeleteMark={() => { removeMarkById(markSel); setMarkSel(null); }}
         placing={placing} onCancelPlace={() => setPlacing(null)}
         hasForm={formFields > 0} lockForms={lockForms} setLockForms={setLockForms}
-        lineCount={lineCount} onFind={() => setFindOpen(true)} canRead={!!ocr}
+        lineCount={lineCounts[focusKey] ?? null} onFind={() => setFindOpen(true)} canRead={!!ocr}
         turnedRead={!!cur && !!ocrRef.current.get(`${cur.src}:${cur.index}`)?.rotate} />
       {error && <Banner>{error}</Banner>}
       {notKept}
@@ -967,29 +1220,45 @@ export function PdfWorkbench({
           </aside>
         )}
         {view === 'pages' ? thumbList('mk-pdf-grid') : (
-          <div className="mk-pdf-view" ref={viewBox} onPointerDown={() => { if (showPanel && narrow()) setPanel(null); }}>
-            <div className="mk-pdf-pagewrap" style={{ width: viewWidth }}>
-              <PageCanvas key={cur.key} doc={doc(cur)} index={cur.index} rotate={cur.rotate} width={viewWidth}
-                className="mk-pdf-big" label={`Page ${current + 1} of ${pages.length}`} forms />
-              <EditLayer key={`${cur.key}-layer`} doc={doc(cur)} page={cur} width={viewWidth} tool={tool} opts={opts}
-                placing={placing} onPlaced={() => { setPlacing(null); setTool('select'); }}
-                selected={markSel} onSelect={setMarkSel} edit={edit}
-                values={formValues[cur.src]} setValue={setFormValue(cur.src)}
-                onNote={(m, isNew) => setNoteEdit({ key: cur.key, id: m.id, text: m.text || '', isNew })}
-                getLines={getLines} sampleFor={sampleFor} onLines={setLineCount}
-                linesVersion={`${ocrVersion}:${(cur.marks || []).filter(isRemoval).map((m) => m.id).join(',')}`}
-                getImages={getImages} onTool={pickTool} />
+          <div className="mk-pdf-view" ref={viewBox} onScroll={onViewScroll}
+            onPointerDown={() => { if (showPanel && narrow()) setPanel(null); }}>
+            <div className="mk-pdf-scroll">
+              {pages.map((p, i) => {
+                const w = widthOf(p);
+                const drawn = i === current || (win && i >= win.from && i <= win.to);
+                return (
+                  <div key={p.key} className="mk-pdf-slot" data-mk-pdf-slot={i} data-mk-pdf-key={p.key}
+                    style={{ width: w, height: heightOf(p), marginBottom: PAGE_GAP }}>
+                    {drawn && (
+                      <div className={cx('mk-pdf-pagewrap', p.key === focusKey && 'mk-pdf-pagewrap-on')} style={{ width: w }}
+                        onPointerDownCapture={() => activate(i)} onFocusCapture={() => activate(i)}>
+                        <PageCanvas key={p.key} doc={doc(p)} index={p.index} rotate={p.rotate} width={w}
+                          className="mk-pdf-big" label={`Page ${i + 1} of ${pages.length}`} forms />
+                        <EditLayer key={`${p.key}-layer`} doc={doc(p)} page={p} width={w} tool={tool} opts={opts}
+                          active={p.key === focusKey}
+                          placing={placing} onPlaced={() => { setPlacing(null); setTool('select'); }}
+                          selected={markSel} onSelect={setMarkSel} edit={editFor(p.key)}
+                          values={formValues[p.src]} setValue={setFormValue(p.src)}
+                          onNote={(m, isNew) => setNoteEdit({ key: p.key, id: m.id, text: m.text || '', isNew })}
+                          getLines={getLines} sampleFor={sampleFor} onLines={(n) => setLineCounts((c) => (c[p.key] === n ? c : { ...c, [p.key]: n }))}
+                          linesVersion={`${ocrVersion}:${(p.marks || []).filter(isRemoval).map((m) => m.id).join(',')}`}
+                          getImages={getImages} onTool={pickTool} />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
       </div>
       <StatusBar current={current} total={pages.length} onGo={(i) => goTo(i)} selectedCount={selected.length} view={view}
-        zoom={zoom} percent={zoom === 'fit' ? fitPercent : zoom} onZoom={zoomBy} onFit={() => setZoom('fit')} />
+        zoom={zoom} percent={percentOf(cur)} onZoom={zoomBy} onFit={() => zoomTo('fit')} onSetZoom={(z) => zoomTo(z)} />
       <ExportDialog kind={exportKind} onClose={() => setExportKind(null)} selectedCount={selected.length} canRead={!!ocr}
         scansIn={(scope) => unreadScans(scope === 'selected' ? selectedInOrder(pages, selected) : pages).length}
         onExport={(o) => run(() => runExport(o))} />
       <FindReplace open={findOpen} onClose={() => setFindOpen(false)} pages={pages} getLines={getLines}
-        onJump={(i) => { setCurrent(i); setSelected([pages[i].key]); setView('read'); }}
+        onJump={(i) => goTo(i, { read: true })}
         onReplaceAll={replaceAll}
         onRevert={(key, id) => apply((ps) => removeMark(ps, key, id), true)} />
       <DownloadDialog open={dialog === 'download'} editedPages={editedPages} permanent={permanent} onClose={() => setDialog(null)}
@@ -1004,6 +1273,8 @@ export function PdfWorkbench({
         <Textarea aria-label="Note text" autoFocus rows={4} value={noteEdit?.text || ''}
           onChange={(e) => setNoteEdit((n) => ({ ...n, text: e.target.value }))} placeholder="Shows as a comment in other PDF apps" />
       </Modal>
+      <PrintDialog open={dialog === 'print'} onClose={() => setDialog(null)} current={current} total={pages.length}
+        selectedCount={selected.length} removals={removals.redactions + removals.deletions} onPrint={printScope} />
       <SplitDialog open={dialog === 'split'} count={pages.length} onClose={() => setDialog(null)} onSplit={split} />
       <CompressDialog open={dialog === 'compress'} nowSize={{ bytes: totalSize, count: files.length }} scanCount={scanCount} onClose={() => setDialog(null)}
         onBuild={buildCompressed} onSave={(b) => save(b, `${baseName(name)} compressed.pdf`)} />

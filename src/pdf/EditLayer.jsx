@@ -39,7 +39,7 @@ function measureText(text, size) {
    pixels with pdf.js, so they stay put through zoom and rotation. */
 export function EditLayer({
   doc, page, width, tool, opts, placing, onPlaced, selected, onSelect, edit, values, setValue, onNote,
-  getLines, sampleFor, onLines, linesVersion, getImages, onTool,
+  getLines, sampleFor, onLines, linesVersion, getImages, onTool, active = true,
 }) {
   const toast = useToast();
   const layer = useRef(null);
@@ -91,6 +91,9 @@ export function EditLayer({
     if (tool !== 'select') setPick(null);
     if (layer.current) layer.current.style.cursor = ''; // the I-beam belongs to the Select tool only
   }, [tool]);
+  // In the continuous Read view (PH-228) each drawn page has a layer; work moves to another page, so this one lets go
+  // of its selection and saves a line left open in the editor.
+  useEffect(() => { if (!active) { setPick(null); saveLine(); } }, [active]);
   // A new read of the page (OCR) changes its lines: carets into the old ones no longer apply.
   useEffect(() => { setPick((k) => (k?.kind === 'text' ? null : k)); }, [linesVersion]);
 

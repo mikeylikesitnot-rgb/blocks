@@ -157,3 +157,34 @@ export function ExportDialog({ kind, onClose, selectedCount, scansIn, canRead, o
     </Modal>
   );
 }
+
+/* Print (PH-228): all pages, the current page, or the picked pages. The document is printed as it would
+   download: marks drawn in, form values filled, pending deletions and redactions applied. */
+export function PrintDialog({ open, onClose, current, total, selectedCount, removals = 0, onPrint }) {
+  const [scope, setScope] = useState('all');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { if (open) { setScope(selectedCount > 1 ? 'selected' : 'all'); setBusy(false); setError(''); } }, [open]);
+  const go = async () => {
+    setBusy(true); setError('');
+    try { await onPrint(scope); onClose(); } catch (err) { setError(err.message || 'Could not print.'); } finally { setBusy(false); }
+  };
+  const opt = (value, title, note, disabled = false) => (
+    <label className={`mk-pdf-opt${disabled ? ' mk-pdf-opt-off' : ''}`}>
+      <input type="radio" name="mk-pdf-print" checked={scope === value} disabled={disabled} onChange={() => setScope(value)} />
+      <span><b>{title}</b><small>{note}</small></span>
+    </label>
+  );
+  return (
+    <Modal open={open} onClose={onClose} title="Print"
+      subtitle={`Prints with your marks and form values${removals ? '; deletions and redactions are applied' : ''}.`}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={go} loading={busy}>Print</Button></>}>
+      <div className="mk-pdf-opts" role="radiogroup" aria-label="Pages to print">
+        {opt('all', 'All pages', `${total} page${total === 1 ? '' : 's'}`)}
+        {opt('current', 'Current page', `Page ${current + 1}`)}
+        {opt('selected', 'Picked pages', selectedCount > 1 ? `${selectedCount} pages picked in the Pages panel` : 'Pick pages in the Pages panel first', selectedCount < 2)}
+      </div>
+      {error && <p className="mk-pdf-err" role="alert">{error}</p>}
+    </Modal>
+  );
+}

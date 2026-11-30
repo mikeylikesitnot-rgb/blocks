@@ -5,7 +5,7 @@ import { cx } from '../cx.js';
 import {
   CompressIcon, CursorIcon, DateIcon, DeleteIcon, DrawIcon, EditIcon, ExcelIcon, ExtractIcon, FindIcon, GridIcon,
   HighlightIcon, ImageIcon, InitialsIcon, LeftIcon, NoteIcon, PagesIcon, RightIcon, RotateLeftIcon, RotateRightIcon,
-  ScanIcon, SignIcon, SplitIcon, StampIcon, TextFileIcon, TypeIcon, WordIcon, AddIcon,
+  ScanIcon, SignIcon, SplitIcon, StampIcon, TextFileIcon, TypeIcon, WordIcon, AddIcon, PrintIcon,
 } from './icons.jsx';
 
 export const RIBBON_TABS = [
@@ -79,6 +79,9 @@ export function Ribbon({ a }) {
           {mode('date', DateIcon, 'Date')}
         </Group>
         <Group name="Sign">{signTools}</Group>
+        <Group name="File">
+          <Tool icon={PrintIcon} label="Print" onClick={a.print} disabled={a.busy} title="Print (⌘P)" />
+        </Group>
       </>
     ),
     edit: (

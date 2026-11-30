@@ -59,7 +59,12 @@
 .mk-pdf-paper canvas { display: block; width: 100%; height: auto; aspect-ratio: 8.5 / 11; }
 .mk-pdf-fail { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--mk-space-2); text-align: center; font-size: var(--mk-text-xs); color: var(--mk-tint-danger-fg); background: var(--mk-tint-danger-bg); }
 /* Block, not a centred flex box: a page zoomed wider than the view must scroll to its left edge too. */
-.mk-pdf-view { flex: 1 1 auto; min-width: 0; overflow: auto; padding: var(--mk-space-6); }
+.mk-pdf-view { position: relative; flex: 1 1 auto; min-width: 0; overflow: auto; padding: var(--mk-space-6); overscroll-behavior: contain; }
+/* Continuous scroll (PH-228): every page has a slot of its real size; pages away from the view are blank paper. */
+.mk-pdf-scroll { min-width: min-content; }
+.mk-pdf-slot { position: relative; margin-left: auto; margin-right: auto; background: #fff; box-shadow: var(--mk-shadow); border-radius: 2px; }
+.mk-pdf-slot:last-child { margin-bottom: 0 !important; }
+.mk-pdf-zoommenu { top: auto; bottom: calc(100% + 4px); max-height: min(60vh, 420px); overflow-y: auto; min-width: 150px; }
 .mk-pdf-big { max-width: none; }
 .mk-pdf-hint { margin: 0; color: var(--mk-muted); font-size: var(--mk-text-xs); }
 .mk-pdf-status { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--mk-space-1); padding: var(--mk-space-1) var(--mk-space-2); border-top: 1px solid var(--mk-border); background: var(--mk-surface); color: var(--mk-muted); font-size: var(--mk-text-sm); }
@@ -74,7 +79,8 @@
   /* A phone's chrome (top bar, tabs, ribbon, strip, status) is tall: the page keeps at least half the screen and the
      host scrolls the rest, rather than the page shrinking to a sliver. */
   .mk-pdf-fill { height: auto; min-height: 100%; }
-  .mk-pdf-fill .mk-pdf-main { height: auto; min-height: 50dvh; }
+  /* The page area has its own height so the pages scroll inside it (continuous scroll, PH-228), not the host. */
+  .mk-pdf-fill .mk-pdf-main { height: 70dvh; min-height: 360px; }
   .mk-pdf-siderail { width: 52px; }
   .mk-pdf-panel, .mk-pdf-panel-search, .mk-pdf-panel-bookmarks { position: absolute; z-index: 5; left: 52px; top: 0; bottom: 0; width: min(300px, calc(100% - 64px)); box-shadow: var(--mk-shadow-lg); }
   .mk-pdf-view { padding: var(--mk-space-3); }

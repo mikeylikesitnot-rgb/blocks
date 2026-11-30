@@ -3,7 +3,11 @@
    fflate installed by the app (optional peer dependencies). */
 export { PdfWorkbench } from './PdfWorkbench.jsx';
 export { buildPdf, splitPdf, zipFiles, pageCount, formFieldCount, replacePages } from './ops.js';
-export { pagesFor, rotatePages, removePages, movePage, insertPages, selectedInOrder, parseRanges, baseName, pushHistory, nextZoom, parsePageBox, ZOOM_STEPS } from './model.js';
+export {
+  pagesFor, rotatePages, removePages, movePage, insertPages, selectedInOrder, parseRanges, baseName, pushHistory, nextZoom, parsePageBox, ZOOM_STEPS,
+  clampZoom, keptZoom, scrollWindow, undoStep, redoStep,
+} from './model.js';
+export { printPdf } from './print.js';
 export { outlineItems } from './outline.js';
 export { pdfStore, memoryPdfStore } from './keep.js';
 export { toDocx, toXlsx, toText } from './export.js';

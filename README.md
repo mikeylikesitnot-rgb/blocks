@@ -386,6 +386,17 @@ restored data is checked (unknown version, pages without a file, zoom range); th
 (`navigator.storage.persist()`); changing `store`/`storageKey` closes the open document instead of writing it into the
 new store. Two tabs on the same document: the last one to write wins.
 
+**v0.67.0 Reading: continuous scroll, zoom, Redo and Print (Project Hub PH-228).** No prop changes. Read view now
+scrolls through every page instead of showing one: each page has a slot of its real size and only pages near the view
+get a canvas and a markup layer, so several layers (`.mk-pdf-layer`) can be on screen at once; every tool works on any
+of them. The current page follows the scroll; the page box, thumbnails, search, bookmarks, keys and Undo scroll to their
+page. The status bar's zoom label is a menu (Fit page, Fit width, 50–400%); ⌘+ / ⌘− / ⌘0, ⌘+wheel and pinch zoom at the
+cursor (the browser's own zoom is held back only inside the workbench). Redo (⇧⌘Z / ⌘Y and a top-bar button) for every
+undoable action; a new action clears it. Print (⌘P inside the workbench, top bar, Home tab): all, current or picked
+pages, built like the download, printed from a hidden iframe of a blob URL (a new tab if blocked). Kept zoom can now be
+`'page'`. On phones the page area has its own height (70dvh) so the pages scroll inside it. Apps that test the
+workbench: pages other than the current one are drawn only when the view has a size (jsdom draws the current page).
+
 ## Work on the kit
 
 ```bash

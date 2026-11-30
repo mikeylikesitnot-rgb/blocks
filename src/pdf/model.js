@@ -100,3 +100,52 @@ export function parsePageBox(text, count) {
   const n = Number(t);
   return Math.max(0, Math.min(count - 1, n - 1));
 }
+
+/** PH-228: a zoom percent from a pinch or ⌘+wheel, kept inside the menu's 50–400% and whole. */
+export function clampZoom(percent) {
+  const n = Math.round(Number(percent));
+  if (!Number.isFinite(n)) return 100;
+  return Math.max(ZOOM_STEPS[0], Math.min(ZOOM_STEPS[ZOOM_STEPS.length - 1], n));
+}
+
+/** A kept zoom ('fit', 'page' or a percent) read back safely; anything else is Fit width. */
+export function keptZoom(z) {
+  if (z === 'page' || z === 'fit') return z;
+  return Number.isFinite(z) ? clampZoom(z) : 'fit';
+}
+
+/**
+ * Continuous scroll (PH-228). `slots` are the pages' boxes down the scroll area, [{ top, height }] in order;
+ * `top`/`height` the part of it on screen. Returns the pages to draw (on screen plus `overscan` pages either
+ * side) and the current page: the one showing the most, the earlier one on a tie.
+ */
+export function scrollWindow(slots, top, height, overscan = 1) {
+  if (!slots.length) return { from: 0, to: -1, current: 0 };
+  const bottom = top + height;
+  // First page whose bottom is below the top of the view (binary search; slots are in order).
+  let lo = 0;
+  let hi = slots.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (slots[mid].top + slots[mid].height <= top) lo = mid + 1; else hi = mid;
+  }
+  let best = lo;
+  let bestShown = -1;
+  let last = lo;
+  for (let i = lo; i < slots.length && slots[i].top < bottom; i += 1) {
+    const shown = Math.min(bottom, slots[i].top + slots[i].height) - Math.max(top, slots[i].top);
+    if (shown > bestShown + 0.5) { best = i; bestShown = shown; }
+    last = i;
+  }
+  return { from: Math.max(0, lo - overscan), to: Math.min(slots.length - 1, last + overscan), current: best };
+}
+
+/** Redo stack (PH-228): undo moves the page list onto it, redo takes it back; a new action empties it. */
+export function undoStep(history, future, pages) {
+  if (!history.length) return null;
+  return { pages: history[history.length - 1], history: history.slice(0, -1), future: [...future, pages] };
+}
+export function redoStep(history, future, pages) {
+  if (!future.length) return null;
+  return { pages: future[future.length - 1], history: pushHistory(history, pages), future: future.slice(0, -1) };
+}
