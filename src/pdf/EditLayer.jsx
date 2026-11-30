@@ -353,7 +353,8 @@ export function EditLayer({
     if (inPopup) return; // the popup's buttons take Enter and Space themselves
     if ((e.key === 'Delete' || e.key === 'Backspace') && (textPick || pick?.kind === 'box' || pick?.kind === 'image')) {
       e.preventDefault(); e.stopPropagation();
-      if (textPick) removeText('delete'); else if (pick.kind === 'box') removeBox('delete'); else removeImage('delete');
+      // A box holding only my marks: ⌫ deletes the marks, as before (the popup's Delete area takes the content).
+      if (textPick) removeText('delete'); else if (pick.kind === 'box' && marksOnly) deleteBoxMarks(); else if (pick.kind === 'box') removeBox('delete'); else removeImage('delete');
       return;
     }
     const m = marks.find((x) => x.id === selected);
@@ -438,6 +439,13 @@ export function EditLayer({
     layer.current?.focus({ preventScroll: true });
     toast(`${mode === 'redact' ? 'Redacted' : 'Deleted'} · removed from the file when you download · Undo brings it back`);
   }
+  // A box with my marks in it but none of the page's words or images.
+  const marksOnly = pick?.kind === 'box' && pick.markIds.length > 0 && !pick.text && !pick.imageIds.length;
+  function deleteBoxMarks() {
+    edit.removeMany(pick.markIds);
+    setPick(null);
+    layer.current?.focus({ preventScroll: true });
+  }
   const removeText = (mode) => addRemoval(mode, 'text', selRects(lines, textPick.a, textPick.b), picked.text);
   // Box Delete also takes my marks inside; Redact draws over them.
   const removeBox = (mode) => addRemoval(mode, 'box', [pick.box], pick.text, mode === 'delete' ? pick.markIds : []);
@@ -473,7 +481,8 @@ export function EditLayer({
       label = 'Selected area';
       if (pick.text) acts.push({ k: 'copy', label: 'Copy', title: 'Copy the words in the box (⌘C)', run: () => copy(pick.text) });
       acts.push({ k: 'redact', label: 'Redact', title: 'Black out and remove everything in the box from the file', run: () => removeBox('redact'), gap: !!pick.text });
-      acts.push({ k: 'del', label: 'Delete', title: `Remove everything in the box from the file${pick.markIds.length ? ', and my marks in it' : ''} (⌫)`, danger: true, run: () => removeBox('delete') });
+      if (marksOnly) acts.push({ k: 'delmarks', label: pick.markIds.length === 1 ? 'Delete mark' : `Delete ${pick.markIds.length} marks`, title: 'Delete my marks in the box (⌫)', danger: true, run: deleteBoxMarks });
+      acts.push({ k: 'del', label: marksOnly ? 'Delete area' : 'Delete', title: `Remove everything in the box from the file${pick.markIds.length ? ', and my marks in it' : ''}${marksOnly ? '' : ' (⌫)'}`, danger: true, run: () => removeBox('delete') });
     } else if (pick?.kind === 'image') {
       const v = rectOf(pick.image.box);
       area = { left: v.left, top: v.top, bottom: v.top + v.height };

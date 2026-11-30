@@ -359,6 +359,13 @@ rects)` (how such a page is drawn; without it they are an error), `codec` (JPEG 
 output page numbers that became images). Apps that test the workbench: a box drag always picks its area (Copy, Redact,
 Delete), and the box's Delete is now "Delete" (content and my marks inside) instead of "Delete N marks"; the Download
 dialog opens when deletions or redactions are waiting.
+v0.65.1 (review fixes): partly covered images get their soft mask painted too (images with a /Mask fall back); every
+page's resources are trimmed to what it uses (shared resources no longer keep a deleted image or a removed shape's
+pattern); ActualText in /Properties is cleaned; Thumb/PieceInfo/Metadata go from edited pages; replies to a dropped note
+go too; text set through an ExtGState font is placed; any Type3/unmeasurable text or soft-mask group on a page with text
+to remove falls back; a box cuts the strokes and outlined letters inside instead of only clipping them (and `re W f`
+keeps its clip); an edge letter mostly inside a selection goes; fallback pages show the values typed into form fields;
+a box holding only my marks keeps "Delete N marks" on ⌫ (the popup adds "Delete area"); the Download note is a Banner.
 
 ## Work on the kit
 

@@ -3,6 +3,7 @@ import { Button } from '../Button.jsx';
 import { Field, Input } from '../Inputs.jsx';
 import { Modal } from '../Overlay.jsx';
 import { formatBytes } from '../Attachments.jsx';
+import { Banner } from '../States.jsx';
 import { parseRanges } from './model.js';
 
 /* Split: every page, or ranges typed as "1-2, 3, 4-5". */
@@ -103,10 +104,10 @@ export function DownloadDialog({ open, editedPages = 0, permanent = '', onClose,
       subtitle={editedPages ? `Lines were changed on ${editedPages} page${editedPages === 1 ? '' : 's'}.` : undefined}
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={go} loading={busy}>Download</Button></>}>
       {permanent && (
-        <p className="mk-pdf-permanent" role="note">
+        <Banner tone="warning" className="mk-pdf-permanent">
           <b>{permanent[0].toUpperCase() + permanent.slice(1)}.</b> The covered content is taken out of the downloaded file
           and can’t be copied, searched or recovered from it. Undo still works here until you close the page.
-        </p>
+        </Banner>
       )}
       {editedPages > 0 && (
         <div className="mk-pdf-opts" role="radiogroup" aria-label="Old words">

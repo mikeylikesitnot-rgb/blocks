@@ -279,7 +279,7 @@ export function PdfWorkbench({
     lockForms,
     textLayers: new Map([...ocrRef.current].map(([k, r]) => [k, r.words])),
     // A page the removal engine can't clean safely is redrawn as an image with the areas painted over.
-    renderPage: (p, rects) => pageWithout(docs.current.get(p.src), p.index, rects),
+    renderPage: (p, rects) => pageWithout(docs.current.get(p.src), p.index, rects, { values: formValues[p.src] }),
     codec: jpegCodec,
     report,
   });
@@ -330,7 +330,13 @@ export function PdfWorkbench({
     noteFallback(report);
   };
   const buildCompressed = async (mode) => {
-    if (mode === 'light') return buildPdf(bytes.current, pages, output());
+    const report = {};
+    const built = await buildCompressedWith(mode, report);
+    noteFallback(report);
+    return built;
+  };
+  const buildCompressedWith = async (mode, report) => {
+    if (mode === 'light') return buildPdf(bytes.current, pages, output(report));
     const replace = new Map();
     for (const p of pages) {
       // A scanned page with marks keeps its quality: the redraw would lose the marks' placement.
@@ -338,7 +344,7 @@ export function PdfWorkbench({
       const doc = docs.current.get(p.src);
       if (await scanned(p)) replace.set(p.key, await pageAsJpeg(doc, p.index, p.rotate));
     }
-    return buildPdf(bytes.current, pages, { ...output(), replace });
+    return buildPdf(bytes.current, pages, { ...output(report), replace });
   };
 
   // Marks on the page being read. add/remove are undo steps; a drag calls begin() once, then patch().

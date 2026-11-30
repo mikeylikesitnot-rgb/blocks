@@ -416,7 +416,7 @@ function unpredict(data, colors, columns) {
  */
 async function paintImage(context, img, ctm, regions, codec) {
   const d = img.dict;
-  if (look(d, 'ImageMask')?.asBoolean?.() || look(d, 'Mask') instanceof PDFArray) unsafe('an image mask is partly covered');
+  if (look(d, 'ImageMask')?.asBoolean?.() || d.get(N('Mask')) !== undefined) unsafe('an image mask is partly covered');
   const W = numOf(look(d, 'Width'));
   const H = numOf(look(d, 'Height'));
   const bpc = numOf(look(d, 'BitsPerComponent'));
@@ -437,7 +437,14 @@ async function paintImage(context, img, ctm, regions, codec) {
     return { x0: Math.max(0, Math.floor(b.x0) - 1), y0: Math.max(0, Math.floor(b.y0) - 1), x1: Math.min(W, Math.ceil(b.x1) + 1), y1: Math.min(H, Math.ceil(b.y1) + 1), fill: r.fill };
   }).filter((b) => b.x1 > b.x0 && b.y1 > b.y0);
   const keep = {};
-  for (const key of ['SMask', 'Interpolate', 'Intent', 'Metadata', 'Name']) { const v = d.get(N(key)); if (v !== undefined) keep[key] = v; }
+  for (const key of ['Interpolate', 'Intent', 'Name']) { const v = d.get(N(key)); if (v !== undefined) keep[key] = v; }
+  // The soft mask holds the image's shape (a signature is often black pixels shaped by its alpha):
+  // paint it too, see-through for a delete and solid for a redaction.
+  const smask = look(d, 'SMask');
+  if (smask instanceof PDFStream) {
+    const flipped = regions.map((r) => ({ ...r, fill: r.fill === 'black' ? 'white' : 'black' }));
+    keep.SMask = context.register(await paintImage(context, smask, ctm, flipped, codec));
+  } else if (smask !== undefined && nameOf(smask) !== 'None') unsafe('a partly covered image has an odd soft mask');
 
   if (filters.length === 1 && filters[0] === 'DCTDecode') {
     if (!codec?.decodeJpeg || ![1, 3].includes(n)) unsafe('a partly covered JPEG can’t be edited here');
@@ -473,6 +480,21 @@ async function paintImage(context, img, ctm, regions, codec) {
   return flate(context, px, entries);
 }
 
+/** The part [t0, t1] of segment a→b (device points) inside box r, or null (Liang–Barsky). */
+function lineIn(a, b, r) {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  let t0 = 0;
+  let t1 = 1;
+  for (const [p, q] of [[-dx, a[0] - r.x0], [dx, r.x1 - a[0]], [-dy, a[1] - r.y0], [dy, r.y1 - a[1]]]) {
+    if (p === 0) { if (q < 0) return null; continue; }
+    const t = q / p;
+    if (p < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+    if (t0 > t1) return null;
+  }
+  return t1 - t0 > 1e-6 ? [t0, t1] : null;
+}
+
 /* ---------- the interpreter ---------- */
 
 const PAINT = new Set(['S', 's', 'f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'n']);
@@ -496,21 +518,71 @@ class Res {
     xo.set(N(name), this.context.register(stream));
     return name;
   }
+  own() { if (!this.cloned) { this.dict = this.dict.clone(this.context); this.cloned = true; } }
   /**
-   * Drop XObjects the (rewritten) content no longer draws, so a deleted image or form isn't
-   * still in the file through the resources. Images are only ever reached through Do.
+   * Drop the XObjects, patterns, shadings and marked-content properties the (rewritten) content no
+   * longer uses, so a deleted image or form isn't still in the file through the resources; and take
+   * ActualText/Alt/E out of properties whose tagged content lost something but are still used.
    */
   keepOnly(bytes) {
-    const used = new Set(lex(bytes).filter((o) => o.op === 'Do').map((o) => o.args[0]?.name));
-    const xo = look(this.dict, 'XObject');
-    if (!(xo instanceof PDFDict)) return;
-    const unused = xo.keys().map((k) => k.decodeText()).filter((k) => !used.has(k));
-    if (!unused.length) return;
-    if (!this.cloned) { this.dict = this.dict.clone(this.context); this.cloned = true; }
-    const copy = xo.clone(this.context);
-    for (const k of unused) copy.delete(N(k));
-    this.dict.set(N('XObject'), copy);
+    const used = usedNames(bytes, this.dict, 0);
+    for (const key of ['XObject', 'Pattern', 'Shading', 'Properties']) {
+      const sub = look(this.dict, key);
+      if (!(sub instanceof PDFDict)) continue;
+      const names = sub.keys().map((k) => k.decodeText());
+      const unused = names.filter((k) => !used[key].has(k));
+      const scrub = key === 'Properties' ? names.filter((k) => used[key].has(k) && this.stripped?.has(k)) : [];
+      if (!unused.length && !scrub.length) continue;
+      this.own();
+      const copy = sub.clone(this.context);
+      for (const k of unused) copy.delete(N(k));
+      for (const k of scrub) {
+        const prop = look(sub, k);
+        if (!(prop instanceof PDFDict)) continue;
+        const clean = prop.clone(this.context);
+        for (const t of ['ActualText', 'Alt', 'E']) clean.delete(N(t));
+        copy.set(N(k), clean);
+      }
+      this.dict.set(N(key), copy);
+    }
   }
+}
+
+/** Resource names a content stream uses (forms that borrow these resources included). */
+function usedNames(bytes, dict, depth) {
+  const used = { XObject: new Set(), Pattern: new Set(), Shading: new Set(), Properties: new Set() };
+  // A pattern counts as used only when something is painted while it is the colour (a removed
+  // shape's `/P1 scn` stays behind, but its pattern, which may hold text, need not).
+  const PAINTS = new Set(['f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'S', 's', 'Tj', 'TJ', "'", '"', 'Do', 'BI', 'sh']);
+  const add = (b, d) => {
+    let fill = null;
+    let stroke = null;
+    const saved = [];
+    for (const o of lex(b)) {
+      const last = o.args[o.args.length - 1];
+      if (o.op === 'q') saved.push([fill, stroke]);
+      else if (o.op === 'Q') [fill, stroke] = saved.pop() || [null, null];
+      else if (o.op === 'scn') fill = last?.name || null;
+      else if (o.op === 'SCN') stroke = last?.name || null;
+      else if (['rg', 'g', 'k', 'sc', 'cs'].includes(o.op)) fill = null;
+      else if (['RG', 'G', 'K', 'SC', 'CS'].includes(o.op)) stroke = null;
+      if (PAINTS.has(o.op)) { if (fill) used.Pattern.add(fill); if (stroke) used.Pattern.add(stroke); }
+      if (o.op === 'Do' && o.args[0]?.name) {
+        const name = o.args[0].name;
+        used.XObject.add(name);
+        const x = look(look(d, 'XObject'), name);
+        // A form without its own resources draws with these ones.
+        if (x instanceof PDFStream && nameOf(look(x.dict, 'Subtype')) === 'Form' && !(look(x.dict, 'Resources') instanceof PDFDict) && depth < 8) {
+          depth += 1;
+          add(streamBytes(x), d);
+          depth -= 1;
+        }
+      } else if (o.op === 'sh' && o.args[0]?.name) used.Shading.add(o.args[0].name);
+      else if ((o.op === 'BDC' || o.op === 'DP') && o.args[1]?.name) used.Properties.add(o.args[1].name);
+    }
+  };
+  add(bytes, dict);
+  return used;
 }
 
 /**
@@ -527,38 +599,27 @@ async function runStream(job, bytes, res, start) {
   const stack = [];
   let Tm = ID;
   let Tlm = ID;
-  let lost = false; // text position unknown (an unmeasurable font was shown) until the next Td/Tm/T*
   let path = null; // { first, pts, clip }
   const marked = []; // open BDC/BMC: { index, bdc }
   const strip = () => { for (const m of marked) if (m.bdc) m.strip = true; };
   const fonts = res.sub('Font');
   const textRegions = job.regions.filter((r) => r.text);
 
-  const setFont = (name, size) => {
+  const useFont = (f, size) => {
     gs.size = size;
-    const f = look(fonts instanceof PDFDict ? fonts : null, name);
     if (!job.fontCache.has(f)) job.fontCache.set(f, fontInfo(f));
     gs.font = job.fontCache.get(f) || null;
   };
+  const setFont = (name, size) => useFont(look(fonts instanceof PDFDict ? fonts : null, name), size);
 
   /** Show a string (Tj) or an array (TJ). Returns the new TJ array when glyphs go, else null. */
   const show = (items) => {
     const f = gs.font;
     const th = gs.Th;
-    if (!f || lost) {
-      // Can't place these glyphs: only fine when no region could hold them.
-      if (textRegions.length) {
-        if (lost) unsafe('text is drawn with a font that can’t be measured');
-        const codes = items.reduce((n2, it) => n2 + (it?.str ? it.str.length : 0), 0);
-        const adj = items.reduce((n2, it) => n2 + (typeof it === 'number' ? Math.abs(it) : 0), 0);
-        const reach = ((codes + adj / 1000) * gs.size + codes * (Math.abs(gs.Tc) + Math.abs(gs.Tw))) * Math.abs(th) + gs.size;
-        const m = mul(Tm, gs.ctm);
-        const b = quadBox(m, -reach, -reach + gs.Ts, reach, reach + gs.Ts);
-        if (textRegions.some((r) => overlaps(b, r))) unsafe('text is drawn with a font that can’t be measured');
-      }
-      lost = true;
-      return null;
-    }
+    // Only text removal needs glyph places; a page with text to remove and glyphs that can't be
+    // placed (Type3, unknown fonts or encodings) falls back rather than guessing where they land.
+    if (!textRegions.length) return null;
+    if (!f) unsafe('text is drawn with a font that can’t be measured (Type3 or an unknown encoding)');
     const scale = gs.size * th;
     const out2 = [];
     let run = [];
@@ -581,16 +642,22 @@ async function runStream(job, bytes, res, start) {
       for (let k = 0; k + step - 1 < s.length; k += step) {
         const code = f.twoByte ? (s[k] << 8) | s[k + 1] : s[k];
         const w = f.width(code);
-        if (w === undefined || !Number.isFinite(w)) {
-          if (textRegions.length) unsafe('a glyph has no known width');
-          lost = true;
-          return null;
-        }
+        if (w === undefined || !Number.isFinite(w)) unsafe('a glyph has no known width');
         const w0 = w / 1000;
         const trm = mul(trmBase, mul(Tm, gs.ctm));
         const mid = apply(trm, w0 / 2, (f.asc + f.desc) / 2000);
         const tx = (w0 * gs.size + gs.Tc + (!f.twoByte && code === 32 ? gs.Tw : 0)) * th;
-        const gone = textRegions.some((r) => pointIn(r, mid));
+        // Gone when its middle is in the area, or a good part of it is (the selection's letter
+        // boxes are estimates, so an edge letter mostly covered goes too).
+        const gb = w0 > 0 ? quadBox(trm, 0, f.desc / 1000, w0, f.asc / 1000) : null;
+        const gArea = gb ? (gb.x1 - gb.x0) * (gb.y1 - gb.y0) : 0;
+        const gone = textRegions.some((r) => {
+          if (pointIn(r, mid)) return true;
+          if (!gb || !(gArea > 0)) return false;
+          const ix = Math.min(gb.x1, r.x1) - Math.max(gb.x0, r.x0);
+          const iy = Math.min(gb.y1, r.y1) - Math.max(gb.y0, r.y0);
+          return ix > 0 && iy > 0 && (ix * iy) / gArea >= 0.35;
+        });
         if (gone) {
           if (!scale) unsafe('text is drawn at size 0');
           removedAny = true;
@@ -630,12 +697,16 @@ async function runStream(job, bytes, res, start) {
       case 'w': gs.lw = a(0); break;
       case 'gs': {
         const ext = look(res.sub('ExtGState'), args[0]?.name);
-        if (look(ext, 'Font')) { gs.font = null; }
+        const fa = look(ext, 'Font');
+        if (fa instanceof PDFArray) useFont(fa.lookup(0), numOf(fa.lookup(1)) ?? 0);
+        else if (fa !== undefined) gs.font = null;
+        // A soft-mask group can carry shapes of its own that the engine doesn't walk.
+        if (look(ext, 'SMask') instanceof PDFDict) unsafe('the page uses a soft mask');
         const lw = numOf(look(ext, 'LW'));
         if (lw !== undefined) gs.lw = lw;
         break;
       }
-      case 'BT': Tm = ID; Tlm = ID; lost = false; break;
+      case 'BT': Tm = ID; Tlm = ID; break;
       case 'ET': break;
       case 'Tc': gs.Tc = a(0); break;
       case 'Tw': gs.Tw = a(0); break;
@@ -643,16 +714,16 @@ async function runStream(job, bytes, res, start) {
       case 'TL': gs.TL = a(0); break;
       case 'Ts': gs.Ts = a(0); break;
       case 'Tf': setFont(args[0]?.name, a(1)); break;
-      case 'Td': Tlm = mul([1, 0, 0, 1, a(0), a(1)], Tlm); Tm = Tlm; lost = false; break;
-      case 'TD': gs.TL = -a(1); Tlm = mul([1, 0, 0, 1, a(0), a(1)], Tlm); Tm = Tlm; lost = false; break;
-      case 'Tm': Tlm = args.slice(0, 6).map((v) => (typeof v === 'number' ? v : 0)); Tm = Tlm; lost = false; break;
-      case 'T*': Tlm = mul([1, 0, 0, 1, 0, -gs.TL], Tlm); Tm = Tlm; lost = false; break;
+      case 'Td': Tlm = mul([1, 0, 0, 1, a(0), a(1)], Tlm); Tm = Tlm; break;
+      case 'TD': gs.TL = -a(1); Tlm = mul([1, 0, 0, 1, a(0), a(1)], Tlm); Tm = Tlm; break;
+      case 'Tm': Tlm = args.slice(0, 6).map((v) => (typeof v === 'number' ? v : 0)); Tm = Tlm; break;
+      case 'T*': Tlm = mul([1, 0, 0, 1, 0, -gs.TL], Tlm); Tm = Tlm; break;
       case 'Tj': case 'TJ': case "'": case '"': {
         let prefix = '';
         let items;
         if (op === '"') { gs.Tw = a(0); gs.Tc = a(1); prefix = `${num(a(0))} Tw ${num(a(1))} Tc T* `; }
         if (op === "'") prefix = 'T* ';
-        if (op === "'" || op === '"') { Tlm = mul([1, 0, 0, 1, 0, -gs.TL], Tlm); Tm = Tlm; lost = false; }
+        if (op === "'" || op === '"') { Tlm = mul([1, 0, 0, 1, 0, -gs.TL], Tlm); Tm = Tlm; }
         if (op === 'TJ') items = Array.isArray(args[0]) ? args[0] : [];
         else items = [args[op === '"' ? 2 : 0]];
         const next = show(items);
@@ -664,33 +735,43 @@ async function runStream(job, bytes, res, start) {
         break;
       }
       case 'BMC': marked.push({ index: i, bdc: false }); break;
-      case 'BDC': marked.push({ index: i, bdc: true, tag: args[0]?.name || 'Span' }); break;
+      case 'BDC': marked.push({ index: i, bdc: true, tag: args[0]?.name || 'Span', prop: args[1]?.name }); break;
       case 'EMC': {
         const m = marked.pop();
-        if (m?.strip) { out.set(m.index, `${nameOut(m.tag)} BMC`); changed = true; }
+        if (m?.strip) {
+          out.set(m.index, `${nameOut(m.tag)} BMC`);
+          changed = true;
+          if (m.prop) (res.stripped ||= new Set()).add(m.prop);
+        }
         break;
       }
       case 'm': case 'l': case 'c': case 'v': case 'y': case 'h': case 're': {
-        if (!path) path = { first: i, pts: [], clip: false };
+        if (!path) path = { first: i, ops: [], clip: false };
         const nums = args.filter((v) => typeof v === 'number');
+        let upts = [];
         if (op === 're') {
           const [x, y, w, h] = [a(0), a(1), a(2), a(3)];
-          path.pts.push(apply(gs.ctm, x, y), apply(gs.ctm, x + w, y), apply(gs.ctm, x + w, y + h), apply(gs.ctm, x, y + h));
-        } else for (let k = 0; k + 1 < nums.length; k += 2) path.pts.push(apply(gs.ctm, nums[k], nums[k + 1]));
+          upts = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+        } else for (let k = 0; k + 1 < nums.length; k += 2) upts.push([nums[k], nums[k + 1]]);
+        path.ops.push({ i, op, upts, dpts: upts.map(([x, y]) => apply(gs.ctm, x, y)) });
         break;
       }
       case 'W': case 'W*': if (path) path.clip = true; break;
       case 'S': case 's': case 'f': case 'F': case 'f*': case 'B': case 'B*': case 'b': case 'b*': case 'n': {
         const p = path;
         path = null;
-        if (!p || p.clip || op === 'n' || !p.pts.length) break; // clips change what later content shows: left alone
-        let box = bounds(p.pts);
-        if (STROKE.has(op)) {
-          const half = (Math.max(gs.lw ?? 1, 0.5) * Math.sqrt(Math.abs(gs.ctm[0] * gs.ctm[3] - gs.ctm[1] * gs.ctm[2]))) / 2;
-          box = { x0: box.x0 - half, y0: box.y0 - half, x1: box.x1 + half, y1: box.y1 + half };
-        }
+        const all = p ? p.ops.flatMap((o) => o.dpts) : [];
+        if (!p || op === 'n' || !all.length) break;
+        const half = STROKE.has(op) ? (Math.max(gs.lw ?? 1, 0.5) * Math.sqrt(Math.abs(gs.ctm[0] * gs.ctm[3] - gs.ctm[1] * gs.ctm[2]))) / 2 : 0;
+        const grow = (b) => ({ x0: b.x0 - half, y0: b.y0 - half, x1: b.x1 + half, y1: b.y1 + half });
+        const box = grow(bounds(all));
         const hits = regionHits(box, 'paths');
         if (!hits.length) break;
+        if (p.clip) {
+          // A clip that also paints (re W f): the paint goes when inside, the clip stays for what follows.
+          if (hits.some((r) => boxInside(box, r, 0.5))) { out.set(i, 'n'); changed = true; job.stats.paths += 1; strip(); }
+          break;
+        }
         if (hits.some((r) => boxInside(box, r, 0.5))) {
           for (let k = p.first; k <= i; k += 1) out.set(k, '');
           changed = true;
@@ -698,9 +779,64 @@ async function runStream(job, bytes, res, start) {
           strip();
           break;
         }
+        // Subpaths wholly inside go (outlined text is a subpath per letter shape).
+        const subs = [];
+        for (const o of p.ops) { if (o.op === 'm' || o.op === 're' || !subs.length) subs.push([]); subs[subs.length - 1].push(o); }
+        const kept = [];
+        let cut = 0;
+        for (const sp of subs) {
+          const pts = sp.flatMap((o) => o.dpts);
+          if (pts.length && hits.some((r) => boxInside(grow(bounds(pts)), r, 0.5))) { for (const o of sp) out.set(o.i, ''); cut += 1; } else kept.push(sp);
+        }
         const clip = hits.filter((r) => r.paths === 'clip');
+        // A plain stroke (a drawn signature, a line) also loses the segments inside a box, so the
+        // path data there is gone, not just hidden; what crosses the edge is clipped below.
+        if (op === 'S' && clip.length) {
+          for (const sp of kept) {
+            if (sp[0].op !== 'm' || !sp[0].upts.length) continue;
+            const startU = sp[0].upts[0];
+            const startD = sp[0].dpts[0];
+            let cur = startU;
+            let curD = startD;
+            let needMove = false;
+            let cutHere = false;
+            for (const o of sp.slice(1)) {
+              const segU = o.op === 'h' ? [startU] : o.upts;
+              const segD = o.op === 'h' ? [startD] : o.dpts;
+              if (!segD.length) continue;
+              const inBox = clip.some((r) => [curD, ...segD].every((q) => pointIn(r, q)));
+              // A straight segment crossing the box is cut at its edge, so no point inside is kept.
+              const across = !inBox && (o.op === 'l' || o.op === 'h') ? clip.map((r) => lineIn(curD, segD[0], r)).find(Boolean) : null;
+              if (inBox) {
+                out.set(o.i, '');
+                needMove = true;
+                cutHere = true;
+              } else if (across) {
+                const [t0, t1] = across;
+                const end = segU[0];
+                const at = (t) => [cur[0] + (end[0] - cur[0]) * t, cur[1] + (end[1] - cur[1]) * t];
+                const xy = (q) => `${num(q[0])} ${num(q[1])}`;
+                let txt = needMove ? `${xy(cur)} m ` : '';
+                if (t0 > 0) txt += `${xy(at(t0))} l `;
+                if (t1 < 1) { txt += `${xy(at(t1))} m ${xy(end)} l`; needMove = false; } else needMove = true;
+                out.set(o.i, txt.trim());
+                cutHere = true;
+              } else {
+                const pre = needMove ? `${num(cur[0])} ${num(cur[1])} m ` : '';
+                if (o.op === 'h' && cutHere) out.set(o.i, `${pre}${num(startU[0])} ${num(startU[1])} l`);
+                else if (pre) before.set(o.i, (before.get(o.i) || '') + pre);
+                needMove = false;
+              }
+              cur = segU[segU.length - 1];
+              curD = segD[segD.length - 1];
+            }
+            if (cutHere) cut += 1;
+          }
+        }
+        if (!kept.length) { out.set(i, ''); changed = true; job.stats.paths += cut; strip(); break; }
+        if (cut) { changed = true; job.stats.paths += cut; strip(); }
         if (!clip.length) break;
-        before.set(p.first, `q\n${clipAround(clip, box)}\n`);
+        before.set(p.first, `q\n${clipAround(clip, box)}\n${before.get(p.first) || ''}`);
         after.set(i, '\nQ');
         changed = true;
         job.stats.clipped += 1;
@@ -841,20 +977,45 @@ export async function removeFromPage(doc, page, rects, { codec } = {}) {
     }
     if (dropAnnots.size) {
       const dropped = new Set([...dropAnnots].map((k) => annots.get(k)));
-      // A note's popup goes with it.
-      const keep = annots.asArray().filter((ref) => {
-        if (dropped.has(ref)) return false;
-        const parent = context.lookup(ref)?.get?.(N('Parent'));
-        return !(parent && dropped.has(parent));
-      });
+      // A note's popup and its replies (IRT) go with it, and their replies in turn.
+      let grew = true;
+      while (grew) {
+        grew = false;
+        for (const ref of annots.asArray()) {
+          if (dropped.has(ref)) continue;
+          const ad = context.lookup(ref);
+          const up = [ad?.get?.(N('Parent')), ad?.get?.(N('IRT'))];
+          if (up.some((u) => u && dropped.has(u))) { dropped.add(ref); grew = true; }
+        }
+      }
+      const keep = annots.asArray().filter((ref) => !dropped.has(ref));
       page.node.set(N('Annots'), context.obj(keep));
-      job.stats.annots = dropAnnots.size;
+      job.stats.annots = dropped.size;
     }
     return { ok: true, stats: job.stats };
   } catch (err) {
     if (err instanceof Unsafe) return { ok: false, reason: err.message };
     return { ok: false, reason: `the page content could not be read (${err?.message || 'unknown error'})` };
   }
+}
+
+/**
+ * Trim a page's resources to what its content uses (pages can share one resources dictionary,
+ * so an image deleted from one page would otherwise stay in the file through another).
+ */
+export function pruneResources(doc, page) {
+  try {
+    const context = doc.context;
+    const contents = page.node.Contents();
+    const streams = contents instanceof PDFArray ? contents.asArray().map((r) => context.lookup(r)) : contents ? [contents] : [];
+    const chunks = streams.map((st) => streamBytes(st));
+    const all = new Uint8Array(chunks.reduce((n2, c) => n2 + c.length + 1, 0));
+    let at = 0;
+    for (const c of chunks) { all.set(c, at); at += c.length; all[at] = 10; at += 1; }
+    const res = new Res(context, page.node.Resources());
+    res.keepOnly(all);
+    if (res.cloned) page.node.set(N('Resources'), res.dict);
+  } catch { /* a page whose content can't be read keeps its resources */ }
 }
 
 /**

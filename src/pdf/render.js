@@ -346,8 +346,21 @@ export async function imageToPdfBytes(file) {
  * with each rect painted white (delete) or black (redact), as { jpeg, view } for buildPdf's
  * renderPage. Annotations are drawn in; form fields show their saved values.
  */
-export async function pageWithout(doc, index, rects, { dpi = 200, quality = 0.85 } = {}) {
+export async function pageWithout(doc, index, rects, { dpi = 200, quality = 0.85, values } = {}) {
   const page = await doc.getPage(index + 1);
+  // Fields show what was typed in the workbench, not the file's old values (the page's fields go).
+  let annotationMode = pdfjs.AnnotationMode.ENABLE;
+  if (values && Object.keys(values).length && doc.annotationStorage) {
+    try {
+      for (const a of await page.getAnnotations({ intent: 'display' })) {
+        if (a.subtype !== 'Widget' || !a.fieldName || !(a.fieldName in values)) continue;
+        const v = values[a.fieldName];
+        const value = a.checkBox ? !!v : a.radioButton ? v === (a.buttonValue ?? a.exportValue) : String(v ?? '');
+        doc.annotationStorage.setValue(a.id, { value });
+      }
+      annotationMode = pdfjs.AnnotationMode.ENABLE_STORAGE;
+    } catch { /* draw the saved values */ }
+  }
   const base = page.getViewport({ scale: 1, rotation: 0 });
   // 200 dpi, but under ~16 MP: iOS Safari draws nothing on a larger canvas.
   const scale = Math.min(dpi / 72, Math.sqrt(16e6 / (base.width * base.height)));
@@ -358,7 +371,7 @@ export async function pageWithout(doc, index, rects, { dpi = 200, quality = 0.85
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  await page.render({ canvas, viewport }).promise;
+  await page.render({ canvas, viewport, annotationMode }).promise;
   for (const r of rects) {
     const [ax, ay] = viewport.convertToViewportPoint(r.x, r.y);
     const [bx, by] = viewport.convertToViewportPoint(r.x + r.w, r.y + r.h);

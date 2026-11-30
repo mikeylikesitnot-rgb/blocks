@@ -215,4 +215,4 @@ textarea.mk-pdf-field { resize: none; padding-top: 2px; }
 .mk-pdf-remove-bar { position: absolute; pointer-events: none; }
 .mk-pdf-remove-delete .mk-pdf-remove-bar { background: #fff; outline: 1px dashed var(--mk-muted); outline-offset: -1px; }
 .mk-pdf-remove-redact .mk-pdf-remove-bar { background: #000; }
-.mk-pdf-permanent { margin: 0 0 var(--mk-space-3); padding: var(--mk-space-2) var(--mk-space-3); border-radius: var(--mk-radius); background: var(--mk-surface-2); border-left: 3px solid var(--mk-danger); color: var(--mk-text); font-size: var(--mk-text-sm); }
+.mk-pdf-permanent { margin-bottom: var(--mk-space-3); }

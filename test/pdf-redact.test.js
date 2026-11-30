@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  PDFDict, PDFDocument, PDFName, PDFRawStream, StandardFonts, decodePDFRawStream, rgb,
+  PDFDocument, PDFHexString, PDFName, PDFRawStream, StandardFonts, decodePDFRawStream, rgb,
 } from 'pdf-lib';
 import { unzlibSync, zlibSync } from 'fflate';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
@@ -301,12 +301,14 @@ describe('real delete and redact (content.js through buildPdf)', () => {
     expect(await images(out)).toHaveLength(1);
   });
 
-  it('a Type3 page far from any removal is left as it is', async () => {
+  it('Type3 text on a page with text to remove always falls back; an image-only delete does not', async () => {
     const bytes = await type3Pdf();
     const report = {};
-    // Nothing Type3 near here: the engine keeps the page (no fallback) even though it can't measure the glyphs.
-    const out = await build(bytes, [[removalMark('delete', 'box', [{ x: 400, y: 100, w: 50, h: 50 }])]], { report, renderPage: async () => { throw new Error('should not render'); } });
-    expect(report.fallback).toEqual([]);
+    await build(bytes, [[removalMark('delete', 'box', [{ x: 400, y: 100, w: 50, h: 50 }])]], { report, renderPage: async () => ({ jpeg: fixture('px.jpg'), view: [0, 0, 612, 792] }) });
+    expect(report.fallback).toEqual([1]);
+    const report2 = {};
+    const out = await build(bytes, [[removalMark('delete', 'image', [{ x: 400, y: 100, w: 50, h: 50 }])]], { report: report2, renderPage: async () => { throw new Error('should not render'); } });
+    expect(report2.fallback).toEqual([]);
     expect(allText(await items(out))).toContain('SECRET');
   });
 
@@ -385,4 +387,153 @@ describe('real delete and redact (content.js through buildPdf)', () => {
   });
 });
 
-void PDFDict;
+/* Review fixes (v0.65.1): each was a reproduced way for removed content to stay in the file. */
+describe('removed content stays out of the file (review fixes)', () => {
+  const enc = (t) => Uint8Array.from(t, (ch) => ch.charCodeAt(0));
+  const raw = (doc, t, dict = {}) => doc.context.register(PDFRawStream.of(doc.context.obj(dict), enc(t)));
+  const renderPage = async () => ({ jpeg: fixture('px.jpg'), view: [0, 0, 612, 792] });
+  const images = async (bytes) => {
+    const doc = await PDFDocument.load(bytes);
+    return [...doc.context.enumerateIndirectObjects()].map(([, o]) => o)
+      .filter((o) => o instanceof PDFRawStream && o.dict.get(PDFName.of('Subtype')) === PDFName.of('Image'));
+  };
+
+  it('a partly covered image’s soft mask is painted too (a signature’s shape lives there)', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([612, 792]);
+    const W = 20;
+    const alpha = new Uint8Array(W * W);
+    for (let i = 0; i < alpha.length; i += 1) alpha[i] = i % 3 ? 200 : 17;
+    const smask = doc.context.register(PDFRawStream.of(doc.context.obj({ Type: 'XObject', Subtype: 'Image', Width: W, Height: W, BitsPerComponent: 8, ColorSpace: 'DeviceGray', Filter: 'FlateDecode' }), zlibSync(alpha)));
+    const img = doc.context.register(PDFRawStream.of(doc.context.obj({ Type: 'XObject', Subtype: 'Image', Width: W, Height: W, BitsPerComponent: 8, ColorSpace: 'DeviceRGB', SMask: smask, Filter: 'FlateDecode' }), zlibSync(new Uint8Array(W * W * 3))));
+    const key = page.node.newXObject('Sig', img);
+    page.node.addContentStream(raw(doc, `q 200 0 0 200 100 100 cm ${key} Do Q`));
+    for (const mode of ['delete', 'redact']) {
+      const out = await build(await doc.save(), [[removalMark(mode, 'box', [{ x: 90, y: 90, w: 110, h: 220 }])]]);
+      const masks = (await images(out)).filter((o) => o.dict.get(PDFName.of('ColorSpace')) === PDFName.of('DeviceGray'));
+      expect(masks).toHaveLength(1);
+      const px = unzlibSync(masks[0].getContents());
+      expect(px[5 * W + 2]).toBe(mode === 'delete' ? 0 : 255); // covered: see-through / solid
+      expect(px[5 * W + 18]).toBe(alpha[5 * W + 18]); // uncovered: as it was
+    }
+  });
+
+  it('an image deleted from a page sharing its resources with another page leaves the file', async () => {
+    const doc = await PDFDocument.create();
+    const c = doc.context;
+    const img = c.register(PDFRawStream.of(c.obj({ Type: 'XObject', Subtype: 'Image', Width: 2, Height: 2, BitsPerComponent: 8, ColorSpace: 'DeviceRGB', Filter: 'FlateDecode' }), zlibSync(new Uint8Array(12).fill(9))));
+    const res = c.register(c.obj({ XObject: c.obj({ Im1: img }) }));
+    const p1 = doc.addPage([612, 792]);
+    const p2 = doc.addPage([612, 792]);
+    p1.node.set(PDFName.of('Resources'), res);
+    p2.node.set(PDFName.of('Resources'), res);
+    p1.node.addContentStream(raw(doc, 'q 100 0 0 100 100 100 cm /Im1 Do Q'));
+    p2.node.addContentStream(raw(doc, 'BT ET'));
+    const bytes = await doc.save();
+    expect(await images(await build(bytes, [[removalMark('delete', 'image', [{ x: 100, y: 100, w: 100, h: 100 }])]]))).toHaveLength(0);
+    const painted = await images(await build(bytes, [[removalMark('redact', 'box', [{ x: 90, y: 90, w: 60, h: 120 }])]]));
+    expect(painted).toHaveLength(1); // only the painted copy
+  });
+
+  it('ActualText kept in /Properties goes with the content it described', async () => {
+    const doc = await PDFDocument.create();
+    const f = await doc.embedFont(StandardFonts.Helvetica);
+    const page = doc.addPage([612, 792]);
+    const fk = page.node.newFontDictionary('H', f.ref);
+    page.node.normalizedEntries().Resources.set(PDFName.of('Properties'), doc.context.obj({ P0: doc.context.obj({ ActualText: PDFHexString.fromText('SECRET-ACTUAL') }) }));
+    page.node.addContentStream(raw(doc, `/Span /P0 BDC BT ${fk} 12 Tf 72 700 Td ${f.encodeText('hidden words')} Tj ET EMC`));
+    const out = await build(await doc.save(), [[removalMark('delete', 'box', [{ x: 60, y: 690, w: 200, h: 30 }])]]);
+    expect(await everyStream(out) + Buffer.from(out).toString('latin1')).not.toMatch(/SECRET-ACTUAL|5345435245542D41435455414C/i);
+  });
+
+  it('a page thumbnail and app data on an edited page are dropped', async () => {
+    const { bytes } = await helveticaPdf();
+    const doc = await PDFDocument.load(bytes);
+    const node = doc.getPage(0).node;
+    node.set(PDFName.of('Thumb'), raw(doc, 'THUMBSECRET'));
+    node.set(PDFName.of('PieceInfo'), doc.context.obj({ App: doc.context.obj({ Private: PDFHexString.fromText('PIECESECRET') }) }));
+    const out = await build(await doc.save(), [[removalMark('delete', 'box', [{ x: 60, y: 690, w: 100, h: 30 }])]]);
+    const all = await everyStream(out) + Buffer.from(out).toString('latin1');
+    expect(all).not.toContain('THUMBSECRET');
+    expect(all).not.toMatch(/PIECESECRET|50494543455345435245/i);
+  });
+
+  it('text set through an ExtGState font is placed and removed', async () => {
+    const doc = await PDFDocument.create();
+    const f = await doc.embedFont(StandardFonts.Helvetica);
+    await doc.flush();
+    const page = doc.addPage([612, 792]);
+    const c = doc.context;
+    page.node.normalizedEntries().Resources.set(PDFName.of('ExtGState'), c.obj({ G1: c.obj({ Font: c.obj([f.ref, 12]) }) }));
+    page.node.addContentStream(raw(doc, `/G1 gs BT 72 700 Td ${f.encodeText('Name SECRETWORD')} Tj ET`));
+    const report = {};
+    const out = await build(await doc.save(), [[removalMark('redact', 'box', [{ x: 110, y: 690, w: 100, h: 30 }])]], { report, renderPage });
+    const text = allText(await items(out));
+    expect(text).not.toContain('SECRETWORD');
+    expect(report.fallback).toEqual([]);
+    expect(text).toContain('Name');
+  });
+
+  it('a box over a drawn signature takes the strokes inside out (not just clipped); outlined letters go', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([612, 792]);
+    page.node.addContentStream(raw(doc, '2 w 50 700 m 110 720 l 150 690 l 300 700 l S 120 600 m 140 600 l 140 620 l h 125 605 m 130 605 l 130 610 l h f'));
+    const out = await build(await doc.save(), [[removalMark('redact', 'box', [{ x: 100, y: 580, w: 60, h: 160 }])]]);
+    const content = await everyStream(out);
+    expect(content).not.toMatch(/110 720/);
+    expect(content).not.toMatch(/140 620/);
+    expect(content).toMatch(/50 700 m/); // the part outside stays
+    expect(content).toMatch(/300 700 l/);
+  });
+
+  it('a path that clips and paints inside the box keeps its clip but not its paint', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([612, 792]);
+    page.node.addContentStream(raw(doc, 'q 1 0 0 rg 110 110 20 20 re W f Q'));
+    const content = await everyStream(await build(await doc.save(), [[removalMark('delete', 'box', [{ x: 100, y: 100, w: 50, h: 50 }])]]));
+    expect(content).toMatch(/re\s+W\s+n/);
+    expect(content).not.toMatch(/W\s+f/);
+  });
+
+  it('a removed shape’s pattern (with text inside) leaves the resources', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([612, 792]);
+    const pat = raw(doc, 'BT /F1 8 Tf (PATSECRET) Tj ET', { Type: 'Pattern', PatternType: 1, PaintType: 1, TilingType: 1, BBox: [0, 0, 10, 10], XStep: 10, YStep: 10, Resources: doc.context.obj({}) });
+    page.node.normalizedEntries().Resources.set(PDFName.of('Pattern'), doc.context.obj({ P1: pat }));
+    page.node.addContentStream(raw(doc, '/Pattern cs /P1 scn 110 110 20 20 re f'));
+    const out = await build(await doc.save(), [[removalMark('delete', 'box', [{ x: 100, y: 100, w: 50, h: 50 }])]]);
+    expect(await everyStream(out)).not.toContain('PATSECRET');
+  });
+
+  it('a reply (IRT) to a dropped note goes too', async () => {
+    const { bytes } = await helveticaPdf();
+    const doc = await PDFDocument.load(bytes);
+    const c = doc.context;
+    const note = c.register(c.obj({ Type: 'Annot', Subtype: 'Text', Rect: [100, 690, 120, 710], Contents: PDFHexString.fromText('NOTESECRET') }));
+    const reply = c.register(c.obj({ Type: 'Annot', Subtype: 'Text', Rect: [500, 100, 520, 120], IRT: note, Contents: PDFHexString.fromText('re') }));
+    doc.getPage(0).node.set(PDFName.of('Annots'), c.obj([note, reply]));
+    const out = await build(await doc.save(), [[removalMark('delete', 'box', [{ x: 90, y: 680, w: 50, h: 40 }])]]);
+    expect(Buffer.from(out).toString('latin1') + await everyStream(out)).not.toMatch(/NOTESECRET|4E4F5445534543524554/i);
+  });
+
+  it('an edge letter mostly inside the selection goes too', async () => {
+    const { bytes, font } = await helveticaPdf();
+    const x0 = 72 + font.widthOfTextAtSize('SSN ', 12);
+    const w = font.widthOfTextAtSize('123-45-6789', 12);
+    // A selection that stops a little short of the last digit's middle.
+    const box = { x: x0, y: 677, w: w - font.widthOfTextAtSize('9', 12) * 0.55, h: 14 };
+    const out = await build(bytes, [[removalMark('redact', 'text', [box])]]);
+    expect(allText(await items(out))).not.toMatch(/9 on|6789|9$/m);
+  });
+
+  it('an image with a /Mask that is partly covered falls back instead of losing the mask', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([612, 792]);
+    const img = doc.context.register(PDFRawStream.of(doc.context.obj({ Type: 'XObject', Subtype: 'Image', Width: 2, Height: 2, BitsPerComponent: 8, ColorSpace: 'DeviceRGB', Mask: [0, 10, 0, 10, 0, 10], Filter: 'FlateDecode' }), zlibSync(new Uint8Array(12))));
+    const key = page.node.newXObject('M', img);
+    page.node.addContentStream(raw(doc, `q 100 0 0 100 100 100 cm ${key} Do Q`));
+    const report = {};
+    await build(await doc.save(), [[removalMark('redact', 'box', [{ x: 90, y: 90, w: 60, h: 120 }])]], { report, renderPage });
+    expect(report.fallback).toEqual([1]);
+  });
+});

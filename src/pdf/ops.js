@@ -10,7 +10,7 @@ import {
 import { zipSync } from 'fflate';
 import { baseName, pagesFor } from './model.js';
 import { anchorFor, fitSize, hexToRgb, standardFontName, unsupportedChars, uprightSize } from './marks.js';
-import { dropUnreachable, removeFromPage } from './content.js';
+import { dropUnreachable, pruneResources, removeFromPage } from './content.js';
 import { cutWords, removalRects } from './redact.js';
 
 /**
@@ -153,6 +153,8 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
     const rects = removalRects(p.marks);
     if (rects.length) {
       removed = true;
+      // A thumbnail or app data kept on the page would still show the old content.
+      for (const key of ['Thumb', 'PieceInfo', 'Metadata', 'SeparationInfo', 'B']) page.node.delete(PDFName.of(key));
       const done = await removeFromPage(out, page, rects, { codec });
       if (!done.ok) {
         if (!renderPage) throw new Error(`Page ${pos + 1} can’t have content removed safely here (${done.reason}).`);
@@ -172,6 +174,7 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
   if (removed) {
     // The replaced streams, images and fields are still in the file until nothing points at them.
     await out.flush();
+    for (const page of out.getPages()) pruneResources(out, page);
     dropUnreachable(out);
   }
   return out.save({ useObjectStreams: true });
