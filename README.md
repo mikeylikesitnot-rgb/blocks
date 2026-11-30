@@ -379,6 +379,12 @@ storage is full or blocked a warning Banner says work isn't being kept and every
 Apps that test the workbench: in jsdom (no IndexedDB) the default store shows the "not being kept" Banner, so pass
 `store={false}` or `memoryPdfStore()`; Open another PDF no longer asks while work is kept (the old one stays in
 Recent); the top bar has a "Close PDF" button.
+v0.66.1 (review fixes): a store also needs `saveView(id, view)` (the page, tool, view, zoom, panel are written on their
+own, so turning a page doesn't rewrite every mark); a document whose files can't be stored keeps the banner on and
+leaves no half-kept Recent entry; opening a file that is already kept (same name and size) offers the kept copy;
+restored data is checked (unknown version, pages without a file, zoom range); the browser is asked to keep the storage
+(`navigator.storage.persist()`); changing `store`/`storageKey` closes the open document instead of writing it into the
+new store. Two tabs on the same document: the last one to write wins.
 
 ## Work on the kit
 

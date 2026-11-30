@@ -6,7 +6,7 @@ import { Modal, useConfirm, useToast } from '../Overlay.jsx';
 import { Textarea } from '../Inputs.jsx';
 import { cx } from '../cx.js';
 import {
-  baseName, insertPages, keysPast, movePage, nextZoom, pagesFor, pushHistory, removePages, rotatePages, selectedInOrder, ZOOM_BASE,
+  baseName, insertPages, keysPast, movePage, nextZoom, pagesFor, pushHistory, removePages, rotatePages, selectedInOrder, ZOOM_BASE, ZOOM_STEPS,
 } from './model.js';
 import { buildPdf, formFieldCount, replacePages, splitPdf, zipFiles } from './ops.js';
 import {
@@ -17,7 +17,7 @@ import { readPage, stopOcr } from './ocr.js';
 import { toDocx, toText, toXlsx } from './export.js';
 import { OcrBanner } from './OcrBanner.jsx';
 import { addMark, editMark, markCount, markIdsPast, removeMark, removeMarks, updateMark } from './marks.js';
-import { highestId, newWorkId, pdfStore, recentRow, workState } from './keep.js';
+import { docState, highestId, newWorkId, pdfStore, recentRow, viewState } from './keep.js';
 import { RecentFiles } from './RecentFiles.jsx';
 import { lineBox } from './TextLines.jsx';
 import { FindReplace } from './FindReplace.jsx';
@@ -110,16 +110,40 @@ export function PdfWorkbench({
   const workId = useRef(null); // the kept document now open
   const openedAt = useRef(0);
   const touched = useRef(false); // the person opened something, so the restore on mount stands down
-  const pendingSave = useRef(null); // the debounced write waiting to run
+  const pending = useRef({}); // debounced writes waiting to run: { doc, view }
+  const bytesDone = useRef(new Map()); // work id -> Promise<boolean>: its files' bytes are stored
+  const bytesFailed = useRef(new Set()); // work ids whose bytes couldn't be stored: nothing more is written for them
+  const persisted = useRef(false);
   const keeping = !!keepStore && !keepError;
-  /** Run a storage step; a failure (full, blocked, no IndexedDB) sets the banner instead of throwing. */
+  /** Run a storage step; a failure (full, blocked, no IndexedDB) sets the banner instead of throwing. A later success
+      clears it, unless the open document's files never made it into storage. */
   const keep = (fn) => (keepStore
-    ? Promise.resolve().then(fn).then((v) => { setKeepError(false); return v; }, () => { setKeepError(true); })
+    ? Promise.resolve().then(fn).then((v) => { setKeepError(bytesFailed.current.has(workId.current)); return v; }, () => { setKeepError(true); })
     : Promise.resolve());
-  const refreshRecent = () => keep(async () => setRecent(await keepStore.list()));
+  /** Run the waiting writes now (leaving a document, hiding the tab, unmounting). */
+  const flushSaves = () => Promise.all(Object.values(pending.current).map((w) => w()));
+  /** Store a document's original bytes; its state is only written once they are in. */
+  const saveBytesFor = (id, map) => {
+    const prev = bytesDone.current.get(id) || Promise.resolve(true);
+    const done = prev.then(async (ok) => {
+      if (!ok || !keepStore) return false;
+      try {
+        for (const [src, b] of map) await keepStore.saveBytes(id, src, b);
+        // Ask the browser not to clear kept files under storage pressure (it may say no; nothing else changes).
+        if (!persisted.current) { persisted.current = true; navigator.storage?.persist?.().catch(() => {}); }
+        return true;
+      } catch {
+        bytesFailed.current.add(id);
+        setKeepError(true);
+        return false;
+      }
+    });
+    bytesDone.current.set(id, done);
+    return done;
+  };
 
   // Close every pdf.js document when the workbench goes away (its last change is written first).
-  useEffect(() => () => { pendingSave.current?.(); for (const d of docs.current.values()) d.destroy(); stopOcr(); }, []);
+  useEffect(() => () => { flushSaves(); for (const d of docs.current.values()) d.destroy(); stopOcr(); }, []);
 
   // Room in the page view (less its padding), so Fit width fills it.
   useEffect(() => {
@@ -213,9 +237,17 @@ export function PdfWorkbench({
     // While work is kept, the open document stays in Recent, so there is nothing to lose.
     if (history.length && !keeping && !(await confirm({ title: 'Open another PDF?', body: 'Changes to this one that you have not downloaded will be lost.', confirmLabel: 'Open', danger: true }))) return;
     // Read first: a file that fails leaves the open document as it was.
+    // The same file is already kept: offer the kept copy (with its marks) instead of storing it again.
+    if (keeping && list.length === 1) {
+      const rows = await keepStore.list().catch(() => []);
+      const same = rows.find((r) => r.files === 1 && r.name === list[0].name && r.size === list[0].size);
+      if (same && await confirm({ title: 'Open your kept copy?', body: `${same.name} is in Recent files with your work on it. Open that, or open the file fresh as a new entry.`, confirmLabel: 'Open kept copy', cancelLabel: 'Open fresh' })) {
+        try { await restoreWork(same.id); return; } catch { /* the kept copy is unreadable: open the file fresh */ }
+      }
+    }
     const { added, newFiles, newBytes, newDocs } = await readFiles(list, 0);
     if (!added.length) return;
-    await pendingSave.current?.(); // the document being left keeps its last change
+    await flushSaves(); // the document being left keeps its last change
     showDoc({ newDocs, newBytes, newFiles, newPages: added });
     setFormValues({}); setLockForms(false); setTool('select');
     setSelected(added[0] ? [added[0].key] : []);
@@ -225,17 +257,23 @@ export function PdfWorkbench({
     const id = newWorkId();
     workId.current = id;
     openedAt.current = Date.now();
-    keep(async () => {
-      for (const [src, b] of newBytes) await keepStore.saveBytes(id, src, b);
-      if (workId.current === id) await keepStore.setLast(id);
-    });
+    if (keepStore) {
+      saveBytesFor(id, newBytes).then((ok) => {
+        if (ok) keep(async () => { if (workId.current === id) await keepStore.setLast(id); });
+        else keepStore.remove(id).catch(() => {}); // no half-kept entry in Recent
+      });
+    }
   });
 
   /** Put a kept document back exactly: files, pages, marks, form values, read text, page, tool, view and zoom. */
-  const restoreWork = async (id) => {
+  const restoreWork = async (id, { unlessTouched = false } = {}) => {
     const got = await keepStore.load(id);
     const st = got?.state;
+    if (st && st.v !== 1) throw new Error('It was kept by a newer version of this page.');
     if (!st?.files?.length || !st.pages?.length) throw new Error('It is no longer kept in this browser.');
+    const srcs = new Set(st.files.map((f) => f.id));
+    const keptPages = st.pages.filter((p) => p && srcs.has(p.src)).map((p) => ({ ...p, marks: Array.isArray(p.marks) ? p.marks : [] }));
+    if (!keptPages.length) throw new Error('It is no longer kept in this browser.');
     const newDocs = new Map();
     const newBytes = new Map();
     try {
@@ -250,21 +288,24 @@ export function PdfWorkbench({
       for (const d of newDocs.values()) d.destroy();
       throw err;
     }
+    // The person opened something else while this was loading (restore on mount): theirs wins.
+    if (unlessTouched && touched.current) { for (const d of newDocs.values()) d.destroy(); return; }
     // New pages, marks and files get ids past the restored ones.
     nextSrc = Math.max(nextSrc, highestId(st.files.map((f) => f.id), 's') + 1);
-    keysPast(highestId(st.pages.map((p) => p.key), 'p'));
-    markIdsPast(highestId(st.pages.flatMap((p) => (p.marks || []).map((m) => m.id)), 'm'));
-    await pendingSave.current?.();
-    showDoc({ newDocs, newBytes, newFiles: st.files, newPages: st.pages, ocrMap: new Map(st.ocr || []) });
-    const at = Math.max(0, Math.min(st.pages.length - 1, Number(st.current) || 0));
+    keysPast(highestId(keptPages.map((p) => p.key), 'p'));
+    markIdsPast(highestId(keptPages.flatMap((p) => p.marks.map((m) => m.id)), 'm'));
+    await flushSaves();
+    showDoc({ newDocs, newBytes, newFiles: st.files, newPages: keptPages, ocrMap: new Map(Array.isArray(st.ocr) ? st.ocr : []) });
+    const at = Math.max(0, Math.min(keptPages.length - 1, Number(st.current) || 0));
     setFormValues(st.formValues || {}); setLockForms(!!st.lockForms);
     setTool(typeof st.tool === 'string' ? st.tool : 'select');
     setView(st.view === 'pages' ? 'pages' : 'read');
-    setZoom(st.zoom === 'fit' || Number.isFinite(st.zoom) ? st.zoom : 'fit');
+    setZoom(Number.isFinite(st.zoom) ? Math.max(ZOOM_STEPS[0], Math.min(ZOOM_STEPS[ZOOM_STEPS.length - 1], st.zoom)) : 'fit');
     if (!narrow() && st.panel !== undefined) setPanel(st.panel);
     if (st.opts) setOpts((o) => ({ ...o, ...st.opts }));
     setCurrent(at);
-    setSelected([st.pages[at].key]);
+    setSelected([keptPages[at].key]);
+    bytesDone.current.set(id, Promise.resolve(true));
     workId.current = id;
     openedAt.current = Date.now();
     keep(() => keepStore.setLast(id));
@@ -281,7 +322,7 @@ export function PdfWorkbench({
   /** Close the document: it stays in Recent (when kept) and the empty screen shows. */
   const closeDoc = async () => {
     if (history.length && !keeping && !(await confirm({ title: 'Close this PDF?', body: 'Changes you have not downloaded will be lost.', confirmLabel: 'Close', danger: true }))) return;
-    await pendingSave.current?.();
+    await flushSaves();
     workId.current = null;
     showDoc({});
     setFormValues({}); setLockForms(false); setTool('select'); setSelected([]); setCurrent(0); setError('');
@@ -290,6 +331,14 @@ export function PdfWorkbench({
 
   // On mount: put back the document that was open, then list Recent files.
   useEffect(() => {
+    // A different store (another person's storageKey): the open document goes back to its own store and closes.
+    if (workId.current) {
+      flushSaves();
+      pending.current = {};
+      workId.current = null;
+      showDoc({});
+      setFormValues({}); setLockForms(false); setSelected([]); setCurrent(0);
+    }
     if (!keepStore) return undefined;
     let gone = false;
     touched.current = false;
@@ -297,7 +346,7 @@ export function PdfWorkbench({
       const id = await keepStore.last();
       if (id && !gone && !touched.current) {
         await run(async () => {
-          try { await restoreWork(id); } catch (err) {
+          try { await restoreWork(id, { unlessTouched: true }); } catch (err) {
             await keepStore.setLast(null);
             throw new Error(`Couldn’t reopen your last PDF: ${err.message}`);
           }
@@ -310,21 +359,31 @@ export function PdfWorkbench({
   }, [keepStore]);
 
   // Write the open document a moment after each change (undo history is not kept: a reload starts it fresh).
-  useEffect(() => {
+  // Two parts: the document (pages, marks, form values, read text) and the small view (page, tool, zoom…), so
+  // turning a page doesn't rewrite every mark. Nothing is written until the document's files are stored.
+  const debounced = (part, make) => {
     const id = workId.current;
     if (!keepStore || !id || !pages.length) return undefined;
-    const snap = { files, pages, formValues, lockForms, ocr: ocrRef.current, current, tool, view, zoom, panel, opts };
     const write = () => {
-      if (pendingSave.current === write) pendingSave.current = null;
-      return keep(() => keepStore.save(id, recentRow(snap.files, snap.pages, openedAt.current), workState(snap)));
+      if (pending.current[part] === write) delete pending.current[part];
+      return (bytesDone.current.get(id) || Promise.resolve(true)).then((ok) => (ok && !bytesFailed.current.has(id) ? keep(() => make(id)) : undefined));
     };
-    pendingSave.current = write;
+    pending.current[part] = write;
     const t = setTimeout(write, 400);
     return () => clearTimeout(t);
-  }, [keepStore, files, pages, formValues, lockForms, ocrVersion, current, tool, view, zoom, panel, opts]);
+  };
+  useEffect(() => {
+    const snap = { files, pages, formValues, lockForms, ocr: ocrRef.current };
+    const opened = openedAt.current;
+    return debounced('doc', (id) => keepStore.save(id, recentRow(snap.files, snap.pages, opened), docState(snap)));
+  }, [keepStore, files, pages, formValues, lockForms, ocrVersion]);
+  useEffect(() => {
+    const snap = viewState({ current, tool, view, zoom, panel, opts });
+    return debounced('view', (id) => keepStore.saveView(id, snap));
+  }, [keepStore, pages.length > 0, current, tool, view, zoom, panel, opts]);
   // Leaving the tab or closing it writes the last change straight away.
   useEffect(() => {
-    const flush = () => { pendingSave.current?.(); };
+    const flush = () => { flushSaves(); };
     const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
     window.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', onHide);
@@ -338,7 +397,7 @@ export function PdfWorkbench({
     for (const [id, b] of newBytes) bytes.current.set(id, b);
     setDocsVersion((v) => v + 1);
     const id = workId.current;
-    if (id) keep(async () => { for (const [src, b] of newBytes) await keepStore.saveBytes(id, src, b); });
+    if (id && keepStore) saveBytesFor(id, newBytes);
     const at = pages.length ? current + 1 : 0;
     setFiles((f) => [...f, ...newFiles]);
     change(insertPages(pages, at, added));

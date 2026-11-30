@@ -3,6 +3,7 @@
      list()                    -> [{ id, name, pages, size, files, opened }] newest first
      load(id)                  -> { state, bytes: Map(src -> Uint8Array) } or null
      save(id, recent, state)   writes the Recent row and the work state (pages, marks, form values, OCR, view)
+     saveView(id, view)        writes the small view record (page, tool, view, zoom, panel, options)
      saveBytes(id, src, bytes) writes one source file's original bytes (once, when it is opened or added)
      remove(id), clear()       forget one document / all of them (Recent rows, state and bytes)
      last(), setLast(id|null)  the document that was open when the page went away
@@ -36,7 +37,7 @@ export function pdfStore(storageKey) {
           resolve(d);
         };
         req.onerror = () => reject(req.error || new Error('Storage could not be opened.'));
-        req.onblocked = () => reject(new Error('Storage is blocked by another tab.'));
+        // onblocked: another tab holds an older version open; the open carries on once it lets go.
       });
       opening.catch(() => { opening = null; }); // try again next time
     }
@@ -67,20 +68,22 @@ export function pdfStore(storageKey) {
     async load(id) {
       const got = await tx('readonly', (s) => {
         const work = req(s.work.get(id));
+        const view = req(s.meta.get(`view:${id}`));
         const keys = req(s.bytes.getAllKeys(range(id)));
         const vals = req(s.bytes.getAll(range(id)));
-        return { get value() { return { work: work.value, keys: keys.value, vals: vals.value }; } };
+        return { get value() { return { work: work.value, view: view.value, keys: keys.value, vals: vals.value }; } };
       });
       if (!got.work) return null;
       const bytes = new Map((got.keys || []).map((k, i) => [String(k).slice(id.length + 1), got.vals[i]]));
-      return { state: got.work.state, bytes };
+      return { state: { ...got.work.state, ...(got.view || {}) }, bytes };
     },
     save: (id, recent, state) => tx('readwrite', (s) => { s.recent.put({ ...recent, id }); s.work.put({ id, state }); }),
+    saveView: (id, view) => tx('readwrite', (s) => { s.meta.put(view, `view:${id}`); }),
     saveBytes: (id, src, bytes) => tx('readwrite', (s) => { s.bytes.put(bytes, `${id}:${src}`); }),
     async remove(id) {
       const was = await last();
       await tx('readwrite', (s) => {
-        s.recent.delete(id); s.work.delete(id); s.bytes.delete(range(id));
+        s.recent.delete(id); s.work.delete(id); s.bytes.delete(range(id)); s.meta.delete(`view:${id}`);
         if (was === id) s.meta.delete('last');
       });
     },
@@ -95,17 +98,19 @@ export function memoryPdfStore() {
   const recent = new Map();
   const work = new Map();
   const bytes = new Map(); // id -> Map(src -> bytes)
+  const views = new Map();
   let last = null;
   return {
     async list() { return [...recent.values()].map((r) => ({ ...r })).sort((a, b) => b.opened - a.opened); },
     async load(id) {
       if (!work.has(id)) return null;
-      return { state: structuredClone(work.get(id)), bytes: new Map(bytes.get(id) || []) };
+      return { state: structuredClone({ ...work.get(id), ...(views.get(id) || {}) }), bytes: new Map(bytes.get(id) || []) };
     },
     async save(id, r, state) { recent.set(id, { ...r, id }); work.set(id, structuredClone(state)); },
+    async saveView(id, view) { views.set(id, structuredClone(view)); },
     async saveBytes(id, src, b) { if (!bytes.has(id)) bytes.set(id, new Map()); bytes.get(id).set(src, b); },
-    async remove(id) { recent.delete(id); work.delete(id); bytes.delete(id); if (last === id) last = null; },
-    async clear() { recent.clear(); work.clear(); bytes.clear(); last = null; },
+    async remove(id) { recent.delete(id); work.delete(id); bytes.delete(id); views.delete(id); if (last === id) last = null; },
+    async clear() { recent.clear(); work.clear(); bytes.clear(); views.clear(); last = null; },
     async last() { return last; },
     async setLast(id) { last = id || null; },
   };
@@ -128,6 +133,11 @@ export function highestId(ids, prefix) {
 export function workState({ files, pages, formValues, lockForms, ocr, current, tool, view, zoom, panel, opts }) {
   return { v: 1, files, pages, formValues, lockForms, ocr: [...ocr], current, tool, view, zoom, panel, opts };
 }
+
+/** The document part (written when pages, marks, form values or read text change) and the small view part
+   (written when the page, tool, view, zoom or panel changes), so turning a page doesn't rewrite every mark. */
+export const docState = ({ files, pages, formValues, lockForms, ocr }) => ({ v: 1, files, pages, formValues, lockForms, ocr: [...ocr] });
+export const viewState = ({ current, tool, view, zoom, panel, opts }) => ({ current, tool, view, zoom, panel, opts });
 
 /** The Recent row for a document. */
 export function recentRow(files, pages, opened) {

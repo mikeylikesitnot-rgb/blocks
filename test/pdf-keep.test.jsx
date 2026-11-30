@@ -194,4 +194,52 @@ describe('PdfWorkbench keeps work', () => {
     await openFile();
     expect(screen.queryByText(/Work isn’t being kept/)).toBeNull();
   });
+
+  it('files that can\'t be stored: the banner stays, no half-kept Recent entry, and the state is never written', async () => {
+    const store = memoryPdfStore();
+    const save = vi.spyOn(store, 'save');
+    store.saveBytes = () => Promise.reject(Object.assign(new Error('quota'), { name: 'QuotaExceededError' }));
+    mount(store);
+    await openFile();
+    await screen.findByText(/Work isn’t being kept in this browser/);
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate picked pages right' }));
+    await new Promise((r) => { setTimeout(r, 700); });
+    expect(screen.getByText(/Work isn’t being kept in this browser/)).toBeTruthy();
+    expect(save).not.toHaveBeenCalled();
+    expect(await store.list()).toEqual([]);
+    expect(await store.last()).toBe(null);
+  });
+
+  it('turning a page writes only the small view record, not the pages and marks', async () => {
+    const store = memoryPdfStore();
+    mount(store);
+    await openFile();
+    await settled(store, (rows) => rows.length === 1);
+    const save = vi.spyOn(store, 'save');
+    const saveView = vi.spyOn(store, 'saveView');
+    fireEvent.change(pageBox(), { target: { value: '3' } });
+    fireEvent.keyDown(pageBox(), { key: 'Enter' });
+    await waitFor(() => expect(saveView).toHaveBeenCalled());
+    expect(save).not.toHaveBeenCalled();
+    expect((await store.load((await store.list())[0].id)).state.current).toBe(2);
+  });
+
+  it('opening a file that is already kept offers the kept copy with its marks', async () => {
+    const store = memoryPdfStore();
+    mount(store);
+    await openFile('Deal.pdf', 3);
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate picked pages right' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete picked pages' }));
+    await screen.findByText(/^2 pages/);
+    await settled(store, (rows) => rows.length === 1 && rows[0].pages === 2);
+    const file = new File([await makePdf(3)], 'Deal.pdf', { type: 'application/pdf' });
+    const kept = (await store.list())[0];
+    // Same name and size as the kept original (makePdf is deterministic).
+    expect(kept.size).toBe(file.size);
+    await act(async () => { fireEvent.change(document.querySelectorAll('input[type=file]')[0], { target: { files: [file] } }); });
+    const dialog = await screen.findByRole('dialog');
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Open kept copy' })); });
+    await screen.findByText(/^2 pages/);
+    expect((await store.list()).length).toBe(1);
+  });
 });
