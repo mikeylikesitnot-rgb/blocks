@@ -423,6 +423,9 @@ document-level settings (`src/pdf/stamps.js`), not marks: kept work state has a 
 history entries are now `{ pages, stamps }` snapshots (`undoStep`/`redoStep` are unchanged and generic). `buildPdf`
 takes `stamps` ({ list, total, file, date, numbers: Map(page key -> number) }); without `numbers` a page is numbered by
 its place in the output. A "behind" watermark is a content stream put before the page's own content.
+v0.70.1 (review fixes): number boxes in the Stamp dialog accept typed values (clamped when you leave the box); the
+workbench's shortcuts (⌘Z, ⌘P, zoom) are off while the dialog is open; Stamp switches to the Read view; on phones the
+dialog is a bottom sheet so the preview shows above it; the Helvetica warning covers {file} in a watermark.
 v0.68.1 (review fixes): shapes stack on screen in mark order like the download; callout wrapping uses pdf-lib's
 Helvetica widths on screen too; kept marks that can't be drawn (a shape without a box or line ends) are skipped on
 restore (`drawableMark` in `src/pdf/shapes.js`); no empty Undo step when a text box is reopened and closed unchanged.

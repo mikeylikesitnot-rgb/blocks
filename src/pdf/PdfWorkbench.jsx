@@ -1216,7 +1216,7 @@ export function PdfWorkbench({
      ←/→ (↑/↓) change page, Shift adds to the pick, Alt moves the page; Space toggles; ⌘A picks all
      and Delete removes (both only with a page focused); ⌘Z undoes, ⇧⌘Z / ⌘Y redo; ⌘P prints; ⌘+ / ⌘− / ⌘0 zoom. */
   const onKeyDown = (e) => {
-    if (!pages.length || dialog || opening) return;
+    if (!pages.length || dialog || stampKind || opening) return;
     const t = e.target;
     // Esc closes the phone drawer (after a search box has used it to clear itself).
     if (e.key === 'Escape' && !e.defaultPrevented && panel && narrow() && t?.closest?.('.mk-pdf-panel')) { e.preventDefault(); closePanel(); return; }
@@ -1321,7 +1321,8 @@ export function PdfWorkbench({
     moveEarlier: () => move(current, current - 1), moveLater: () => move(current, current + 1),
     canEarlier: current > 0, canLater: current < pages.length - 1, pageCount: pages.length,
     insert: () => addInput.current?.click(), exportAs: setExportKind, print: () => setDialog('print'),
-    detectFields: findFields, stamp: (k) => setStampKind(k), stampCount: stamps.length,
+    // The preview is drawn on the Read view's pages, so the Stamp dialog opens there.
+    detectFields: findFields, stamp: (k) => { setView('read'); setStampKind(k); },
   };
   // What the pages show: the applied stamps, with the one being set up in the dialog in place of the one it edits.
   const shownStamps = stampKind && stampDraft ? [...stamps.filter((x) => x.id !== stampDraft.id), stampDraft] : stamps;

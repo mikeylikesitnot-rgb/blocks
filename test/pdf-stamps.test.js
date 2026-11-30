@@ -60,6 +60,7 @@ describe('stamp model (stamps.js)', () => {
     expect(stampSummary(st('pages'))).toMatch(/Page \{page\} of \{pages\}.*bottom centre.*all pages/);
     expect(stampUnsupported(st('watermark', { text: 'Черновик' }))).not.toBe('');
     expect(stampUnsupported(st('watermark', { text: 'DRAFT' }))).toBe('');
+    expect(stampUnsupported(st('watermark', { text: '{file}' }), 'Отчёт.pdf')).not.toBe('');
   });
 
   it('cleanStamp keeps settings inside their limits and rejects junk', () => {

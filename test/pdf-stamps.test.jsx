@@ -147,3 +147,30 @@ describe('PdfWorkbench stamps', () => {
     expect(within(dialog()).getByText(/Helvetica can’t draw/)).toBeTruthy();
   });
 });
+
+describe('Stamp dialog review fixes', () => {
+  it('number boxes take typed values past the minimum, clamp on leaving, and ⌘Z does nothing under the dialog', async () => {
+    mount(memoryPdfStore());
+    await openFile('Deal.pdf', 2);
+    fireEvent.click(screen.getByRole('tab', { name: 'Pages' }));
+    fireEvent.click(ribbonTool('Page numbers'));
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(ribbonTool('Watermark'));
+    const size = within(dialog()).getByLabelText('Font size (pt)');
+    fireEvent.change(size, { target: { value: '1' } });
+    fireEvent.change(size, { target: { value: '12' } });
+    expect(size.value).toBe('12');
+    const op = within(dialog()).getByLabelText('Opacity (%)');
+    fireEvent.change(op, { target: { value: '3' } });
+    fireEvent.change(op, { target: { value: '30' } });
+    expect(op.value).toBe('30');
+    fireEvent.change(op, { target: { value: '2' } });
+    fireEvent.blur(op);
+    expect(op.value).toBe('5');
+    // Undo keys don't reach the pages while the dialog is open.
+    fireEvent.keyDown(within(dialog()).getByRole('button', { name: 'Apply' }), { key: 'z', metaKey: true });
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(stampTexts()).toContain('Page 1 of 2'));
+  });
+});

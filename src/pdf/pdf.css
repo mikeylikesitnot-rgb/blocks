@@ -323,4 +323,6 @@ textarea.mk-pdf-field { resize: none; padding-top: 2px; }
   .mk-pdf-stampmodal .mk-btn, .mk-pdf-stampmodal .mk-tab, .mk-pdf-stampmodal .mk-seg-btn,
   .mk-pdf-stampmodal .mk-input, .mk-pdf-stampmodal .mk-select { min-height: 44px; min-width: 44px; }
   .mk-pdf-stampmodal .mk-pdf-swatch { width: 44px; height: 44px; }
+  /* A bottom sheet, not the full-screen drawer, so the pages above it show the preview. */
+  .mk-modal-right.mk-pdf-stampmodal { height: 60dvh; max-height: 60dvh; border-radius: var(--mk-radius-lg) var(--mk-radius-lg) 0 0; }
 }

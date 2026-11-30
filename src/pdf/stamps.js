@@ -138,7 +138,7 @@ export function fillTokens(text, { n, total, date, file, bates }) {
 /** Every character the stamps would write that Helvetica can't draw (they print as "?"). */
 export function stampUnsupported(s, file = '') {
   const texts = s.kind === 'pages' ? [s.format] : s.kind === 'hf' ? [...s.header, ...s.footer] : s.kind === 'watermark' ? [s.text] : [s.prefix, s.suffix];
-  if (s.kind === 'hf' && texts.some((t) => t.includes('{file}'))) texts.push(file);
+  if (texts.some((t) => String(t).includes('{file}'))) texts.push(file);
   return unsupportedChars(texts.join(''));
 }
 

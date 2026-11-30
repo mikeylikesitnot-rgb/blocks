@@ -16,7 +16,7 @@ const RANGES = [{ value: 'all', label: 'All' }, { value: 'odd', label: 'Odd' }, 
 const LAYERS = [{ value: 'over', label: 'Over content' }, { value: 'behind', label: 'Behind content' }];
 const kindLabel = (k) => STAMP_KINDS.find((x) => x.value === k)?.label || k;
 
-/** A number box that lets the person clear it while typing; the stamp keeps the last good value. */
+/** A number box that lets the person clear it or type through out-of-range values; leaving it clamps to the limits. */
 function NumberField({ label, value, onChange, min, max, step = 1, id, suffix }) {
   const [text, setText] = useState(String(value));
   useEffect(() => { if (Number(text) !== value) setText(String(value)); }, [value]);
@@ -25,8 +25,15 @@ function NumberField({ label, value, onChange, min, max, step = 1, id, suffix })
       <Input id={id} type="number" inputMode="decimal" min={min} max={max} step={step} value={text}
         onChange={(e) => {
           setText(e.target.value);
+          // Only values inside the limits count while typing ("1" on the way to "12" is not clamped to the minimum).
           const n = Number(e.target.value);
-          if (e.target.value !== '' && Number.isFinite(n)) onChange(Math.max(min, Math.min(max, n)));
+          if (e.target.value !== '' && Number.isFinite(n) && n >= min && n <= max) onChange(n);
+        }}
+        onBlur={() => {
+          const n = Number(text);
+          const v = text !== '' && Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : value;
+          setText(String(v));
+          if (v !== value) onChange(v);
         }} />
     </Field>
   );
@@ -155,14 +162,15 @@ export function StampDialog({ open, kind: openKind, stamps, total, file, onApply
         <Field label="Colour">
           <Swatches label="Stamp colour" colors={STAMP_COLORS} value={draft.color} onChange={(v) => set({ color: v })} />
         </Field>
-        <Field label="Pages" error={draft.range.mode === 'custom' ? error || rangeErr : ''} htmlFor={draft.range.mode === 'custom' ? id('custom') : undefined}>
+        <Field label="Pages" htmlFor={draft.range.mode === 'custom' ? id('custom') : undefined}>
           <div className="mk-pdf-stamprow">
             <Segmented label="Pages" items={RANGES} value={draft.range.mode} onChange={(v) => set({ range: { ...draft.range, mode: v } })} />
             {draft.range.mode === 'custom' && (
               <Input id={id('custom')} value={draft.range.custom} placeholder="1-3, 7" aria-label="Custom pages" style={{ maxWidth: 160 }}
-                invalid={!!rangeErr} onChange={(e) => set({ range: { ...draft.range, custom: e.target.value } })} />
+                invalid={!!rangeErr} aria-describedby={rangeErr ? id('custom-err') : undefined} onChange={(e) => set({ range: { ...draft.range, custom: e.target.value } })} />
             )}
           </div>
+          {draft.range.mode === 'custom' && (error || rangeErr) && <p id={id('custom-err')} className="mk-error-text" role="alert">{error || rangeErr}</p>}
         </Field>
         {bad && <Banner tone="warning">Helvetica can’t draw “{bad}”: {bad.length === 1 ? 'it prints' : 'they print'} as “?”.</Banner>}
         {error && draft.range.mode !== 'custom' && <p className="mk-pdf-err" role="alert">{error}</p>}
