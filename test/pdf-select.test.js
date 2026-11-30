@@ -10,7 +10,7 @@ import { ocrToText } from '../src/pdf/ocr.js';
 const OPS = {
   save: 10, restore: 11, transform: 12, paintFormXObjectBegin: 74, paintFormXObjectEnd: 75, beginGroup: 76, endGroup: 77,
   paintImageMaskXObject: 83, paintImageMaskXObjectGroup: 84, paintImageXObject: 85, paintInlineImageXObject: 86,
-  paintInlineImageXObjectGroup: 87, paintImageXObjectRepeat: 88, paintImageMaskXObjectRepeat: 89,
+  paintInlineImageXObjectGroup: 87, paintImageXObjectRepeat: 88, paintImageMaskXObjectRepeat: 89, beginAnnotation: 80, endAnnotation: 81,
 };
 const list = (...ops) => ({ fnArray: ops.map((o) => o[0]), argsArray: ops.map((o) => o[1] || null) });
 
@@ -36,6 +36,17 @@ describe('image placements (pageObjects.js)', () => {
     const reps = imagePlacements(list([OPS.paintImageXObjectRepeat, ['t', 20, 10, [0, 0, 30, 0]]]), OPS);
     expect(reps.map((r) => r.box.x)).toEqual([0, 30]);
     expect(multiply([1, 0, 0, 1, 5, 5], [2, 0, 0, 2, 0, 0])).toEqual([2, 0, 0, 2, 10, 10]);
+  });
+
+  it('images in an annotation appearance sit under its transform and matrix, and are tagged', () => {
+    const [img, after] = imagePlacements(list(
+      [OPS.beginAnnotation, ['a1', [100, 100, 200, 150], [1, 0, 0, 1, 100, 100], [2, 0, 0, 2, 0, 0], false]],
+      [OPS.transform, [50, 0, 0, 25, 0, 0]], [OPS.paintImageXObject, ['stamp']],
+      [OPS.endAnnotation],
+      [OPS.transform, [10, 0, 0, 10, 0, 0]], [OPS.paintImageXObject, ['page']],
+    ), OPS);
+    expect(img).toMatchObject({ ref: 'stamp', annot: true, box: { x: 100, y: 100, w: 100, h: 50 } });
+    expect(after).toMatchObject({ ref: 'page', annot: false, box: { x: 0, y: 0, w: 10, h: 10 } });
   });
 
   it('the smallest image under a point wins (a logo over a scan)', () => {

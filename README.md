@@ -342,6 +342,9 @@ and Edit (opens those words in Edit text); a picked mark or a box with marks in 
 marks gain a `markup` type (`{ style: 'hl'|'ul'|'st', color, text, rects }`) that is drawn into downloads. Apps that
 test the workbench: the Select hint text changed, and pressing on empty page space no longer only clears the pick (a
 drag draws a box). Deleting or redacting the PDF's own text and images comes in PH-226.
+v0.64.1: on a highlight, underline or strike made from a selection, a drag or double-click selects the words under it
+(a plain click still picks the mark; move those marks with the arrow keys); image placements inside annotation
+appearances are placed correctly and tagged `annot`.
 
 ## Work on the kit
 

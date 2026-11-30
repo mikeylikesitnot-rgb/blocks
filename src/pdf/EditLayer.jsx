@@ -8,7 +8,7 @@ import {
 } from './marks.js';
 import { EditedLine, TextLines, lineBox } from './TextLines.jsx';
 import {
-  MARKUP_STYLES, boxContents, charAt, charsOf, collapsed, hitText, markupMark, ordered, selRects, selText, textOffsets, wordAt,
+  MARKUP_STYLES, boxContents, charAt, charsOf, hitText, markupMark, ordered, selRects, selSegments, selText, textOffsets, wordAt,
 } from './select.js';
 import { imageAt } from './pageObjects.js';
 
@@ -58,6 +58,7 @@ export function EditLayer({
   const [pick, setPick] = useState(null);
   const [images, setImages] = useState([]);
   const clicks = useRef(null); // the last press, to count double and triple clicks
+  const caret = useRef(null); // where the last plain click left the caret, for Shift-click
   const pendingLine = useRef(null); // { id, range } to open once Edit text has the page's lines
 
   useEffect(() => {
@@ -84,7 +85,10 @@ export function EditLayer({
     return () => { gone = true; };
   }, [tool, doc, page.src, page.index]);
 
-  useEffect(() => { if (tool !== 'select') setPick(null); }, [tool]);
+  useEffect(() => {
+    if (tool !== 'select') setPick(null);
+    if (layer.current) layer.current.style.cursor = ''; // the I-beam belongs to the Select tool only
+  }, [tool]);
   // A new read of the page (OCR) changes its lines: carets into the old ones no longer apply.
   useEffect(() => { setPick((k) => (k?.kind === 'text' ? null : k)); }, [linesVersion]);
 
@@ -210,7 +214,7 @@ export function EditLayer({
   /* Select tool: a press on the page's words selects text (drag by letter, double-click a word,
      triple-click a line, Shift-click extends); elsewhere a click picks the image under it and a
      drag draws a box. On a phone a tap picks a word or an image; dragging scrolls. */
-  function selectDown(e, p) {
+  function selectDown(e, p, markId = null) {
     onSelect(null);
     const lines = text?.lines || [];
     const q = vp.toPdf(p);
@@ -219,6 +223,8 @@ export function EditLayer({
     const n = last && e.timeStamp - last.t < 450 && Math.hypot(p[0] - last.p[0], p[1] - last.p[1]) < 6 ? last.n + 1 : 1;
     clicks.current = { t: e.timeStamp, p, n };
     const hit = hitText(lines, q, true);
+    // On my markup (highlight, underline, strike) a plain click picks the mark; a drag or double-click selects the words under it.
+    if (markId && (!hit || touch)) { setPick(null); onSelect(markId); return; }
     if (hit) {
       const line = lines[hit.line];
       if (n >= 3) { setPick({ kind: 'text', a: { line: hit.line, i: 0 }, b: { line: hit.line, i: charsOf(line).length } }); return; }
@@ -228,14 +234,20 @@ export function EditLayer({
         return;
       }
       e.preventDefault();
-      const anchor = e.shiftKey && pick?.kind === 'text' ? pick.a : hit;
+      const anchor = e.shiftKey ? (pick?.kind === 'text' ? pick.a : caret.current || hit) : hit;
       let focus = hit;
       setPick({ kind: 'text', a: anchor, b: focus });
       track(e, (pp) => {
         if (Math.hypot(pp[0] - p[0], pp[1] - p[1]) >= 4) clicks.current = null; // a drag is not half of a double-click
         const h = hitText(lines, vp.toPdf(pp), false);
         if (h) { focus = h; setPick({ kind: 'text', a: anchor, b: h }); }
-      }, () => { if (collapsed(anchor, focus)) setPick(null); });
+      }, () => {
+        // Nothing between the carets (a click, or a drag across a line break only): no selection, just a caret.
+        if (selSegments(lines, anchor, focus).length) return;
+        setPick(null);
+        caret.current = focus;
+        if (markId && clicks.current?.n === 1) onSelect(markId);
+      });
       return;
     }
     const img = imageAt(images, q);
@@ -284,6 +296,13 @@ export function EditLayer({
     if (m.type === 'edit' && tool === 'edittext' && !placing) { e.stopPropagation(); openEdit(m); return; }
     if (tool !== 'select' || placing) return;
     e.stopPropagation();
+    if (m.type === 'markup' && editing?.id !== m.id) {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      layer.current?.focus({ preventScroll: true });
+      finishEditing();
+      selectDown(e, pt(e), m.id);
+      return;
+    }
     setPick(null);
     onSelect(m.id);
     if (m.type === 'edit') return; // an edited line stays where the old words are
@@ -378,7 +397,7 @@ export function EditLayer({
 
   // What the Select tool has picked, for the popup and the keys.
   const lines = text?.lines || [];
-  const textPick = pick?.kind === 'text' && !collapsed(pick.a, pick.b) && lines.length ? pick : null;
+  const textPick = pick?.kind === 'text' && lines.length && selSegments(lines, pick.a, pick.b).length ? pick : null;
   const picked = { text: textPick ? selText(lines, textPick.a, textPick.b) : pick?.kind === 'box' ? pick.text : '' };
 
   async function copy(str) {
@@ -444,7 +463,11 @@ export function EditLayer({
     }
     if (area && acts.length) {
       // Above the selection when it fits there (its real height is measured once drawn), else below it.
-      const place = (h) => (area.top - h - POPUP_GAP >= 0 ? area.top - h - POPUP_GAP : area.bottom + POPUP_GAP);
+      // Kept on the page: a box as tall as the page gets it inside its bottom edge.
+      const place = (h) => {
+        const y = area.top - h - POPUP_GAP >= 0 ? area.top - h - POPUP_GAP : area.bottom + POPUP_GAP;
+        return Math.max(4, Math.min(y, vp.height - h - 4));
+      };
       const moveFocus = (e) => {
         const btns = [...e.currentTarget.querySelectorAll('button')];
         const at = btns.indexOf(document.activeElement);

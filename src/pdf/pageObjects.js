@@ -25,7 +25,8 @@ export function unitQuad(m) {
 }
 
 /**
- * Every image the page paints: [{ id, kind: 'image'|'inline'|'mask', ref, op, matrix, quad, box }].
+ * Every image the page paints: [{ id, kind: 'image'|'inline'|'mask', ref, op, matrix, quad, box, annot }]
+ * (annot: drawn by an annotation's appearance, e.g. a stamp, not by the page's content stream).
  * `ops` is { fnArray, argsArray } from getOperatorList(); `OPS` is pdfjs-dist's OPS.
  * Images smaller than `min` points either way (dots, rules drawn as images) are left out.
  */
@@ -33,10 +34,11 @@ export function imagePlacements({ fnArray = [], argsArray = [] } = {}, OPS, { mi
   const out = [];
   const stack = [];
   let ctm = [1, 0, 0, 1, 0, 0];
+  let annot = 0; // inside an annotation's appearance (not page content: PH-226 can't cut it from the stream)
   const push = (kind, ref, op, m) => {
     const { quad, box } = unitQuad(m);
     if (box.w < min || box.h < min) return;
-    out.push({ id: `img${out.length}`, kind, ref: ref ?? null, op, matrix: m, quad, box });
+    out.push({ id: `img${out.length}`, kind, ref: ref ?? null, op, matrix: m, quad, box, annot: annot > 0 });
   };
   for (let i = 0; i < fnArray.length; i += 1) {
     const fn = fnArray[i];
@@ -49,6 +51,16 @@ export function imagePlacements({ fnArray = [], argsArray = [] } = {}, OPS, { mi
         stack.push(ctm);
         if (Array.isArray(args[0]) && args[0].length === 6) ctm = multiply(args[0], ctm);
         break;
+      case OPS.beginAnnotation: {
+        // (id, rect, transform, matrix, …): the appearance is drawn under transform, then its own matrix.
+        stack.push(ctm);
+        annot += 1;
+        const [, , t, m] = args;
+        if (Array.isArray(t) && t.length === 6) ctm = multiply(t, ctm);
+        if (Array.isArray(m) && m.length === 6) ctm = multiply(m, ctm);
+        break;
+      }
+      case OPS.endAnnotation: if (stack.length) ctm = stack.pop(); annot = Math.max(0, annot - 1); break;
       case OPS.paintImageXObject: push('image', args[0], i, ctm); break;
       case OPS.paintInlineImageXObject: push('inline', null, i, ctm); break;
       case OPS.paintImageMaskXObject: push('mask', null, i, ctm); break;

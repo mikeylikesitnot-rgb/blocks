@@ -173,6 +173,32 @@ describe('PH-225 Select tool', () => {
     expect(await screen.findByText(/2 marks/)).toBeTruthy();
   });
 
+  it('a drag across only a line break selects nothing; Shift-click extends from a plain click', async () => {
+    const layer = await open();
+    drag(layer, px(178, 703), at(LINES[1], 0)); // after the last letter of line 1 to before the first of line 2
+    expect(popup()).toBeNull();
+    expect(document.querySelector('.mk-pdf-textsel')).toBeNull();
+    press(layer, at(LINES[0], 4)); fireEvent.pointerUp(layer, at(LINES[0], 4)); // a caret before "W"
+    press(layer, at(LINES[0], 9), { shiftKey: true }); fireEvent.pointerUp(layer, at(LINES[0], 9));
+    act1('Copy');
+    await waitFor(() => expect(copied.at(-1)).toBe('WBANW'));
+  });
+
+  it('on my highlight a drag still selects the words; a plain click picks the mark', async () => {
+    const layer = await open();
+    drag(layer, at(LINES[0], 0), at(LINES[0], 12));
+    act1('Highlight');
+    const mark = await screen.findByRole('button', { name: 'Highlight: VIN WBANW135' });
+    fireEvent.pointerDown(mark, at(LINES[0], 4));
+    fireEvent.pointerMove(layer, at(LINES[0], 9));
+    fireEvent.pointerUp(layer, at(LINES[0], 9));
+    act1('Copy');
+    await waitFor(() => expect(copied.at(-1)).toBe('WBANW'));
+    fireEvent.pointerDown(mark, { ...at(LINES[0], 2), timeStamp: 99999 });
+    fireEvent.pointerUp(layer, at(LINES[0], 2));
+    expect(screen.getByRole('toolbar', { name: 'Highlight' })).toBeTruthy();
+  });
+
   it('a picked mark gets a Delete popup; the popup is keyboard reachable and Esc closes it', async () => {
     const layer = await open();
     drag(layer, at(LINES[0], 0), at(LINES[0], 3));
