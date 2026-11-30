@@ -53,3 +53,8 @@ export const LineIcon = make(<path d="M5 19 19 5" />);
 export const ArrowIcon = make(<><path d="M5 19 18 6" /><path d="M10 6h8v8" /></>);
 export const CalloutIcon = make(<><rect x="9" y="4" width="12" height="9" rx="1" /><path d="M9 11 3 20M12 7.5h6M12 10h4" /></>);
 export const CommentsIcon = make(<><path d="M3 5h12v9H8l-4 3v-3H3z" /><path d="M15 9h6v8h-1v3l-3-3h-6v-3" /></>);
+export const TextFieldIcon = make(<><rect x="3" y="7" width="18" height="10" rx="1.5" /><path d="M7 10v4" /></>);
+export const CheckboxIcon = make(<><rect x="4" y="4" width="16" height="16" rx="2" /><path d="m8 12 3 3 5-6" /></>);
+export const DateFieldIcon = make(<><rect x="3" y="7" width="18" height="10" rx="1.5" /><path d="M7 12h2M11 12h2M15 12h2" /></>);
+export const SignFieldIcon = make(<><rect x="3" y="5" width="18" height="14" rx="1.5" /><path d="M6 15c1.5-3 2.5-5 3-5s-.5 5 1 5 2-3 3-3 0 3 1.5 3M6 17h12" /></>);
+export const DetectIcon = make(<><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" /><path d="M8 14h8" strokeDasharray="2 2" /></>);

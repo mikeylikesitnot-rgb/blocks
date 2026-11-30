@@ -11,14 +11,16 @@ import {
 } from './model.js';
 import { buildPdf, formFieldCount, replacePages, splitPdf, zipFiles } from './ops.js';
 import {
-  imageToPdfBytes, isScanned, jpegCodec, openPdf, pageAsJpeg, pageAsPng, pageImages, pageTextLines, pageViewport, pageWithout, samplePage, saveFile,
+  formFieldNames, imageToPdfBytes, isScanned, jpegCodec, openPdf, pageAsJpeg, pageAsPng, pageFields, pageImages, pageRules, pageTextLines,
+  pageViewport, pageWithout, samplePage, saveFile,
 } from './render.js';
 import { cutLines, isRemoval, pageList, permanentNote, removalCounts } from './redact.js';
 import { readPage, stopOcr } from './ocr.js';
 import { clearPrint, openPrinted, printPdf } from './print.js';
 import { toDocx, toText, toXlsx } from './export.js';
 import { OcrBanner } from './OcrBanner.jsx';
-import { addMark, editMark, markCount, markIdsPast, removeMark, removeMarks, updateMark } from './marks.js';
+import { addMark, boxFrom, editMark, markCount, markIdsPast, newMarkId, removeMark, removeMarks, updateMark, uprightSize } from './marks.js';
+import { FIELD_VALUES, detectFields, fieldCount, fieldMark, fieldNames, suggestName } from './fields.js';
 import { docState, highestId, newWorkId, pdfStore, recentRow, viewState } from './keep.js';
 import { RecentFiles } from './RecentFiles.jsx';
 import { lineBox } from './TextLines.jsx';
@@ -115,6 +117,11 @@ export function PdfWorkbench({
   const [findOpen, setFindOpen] = useState(false);
   const lineCache = useRef(new Map()); // `${src}:${index}` -> Promise<{ lines, view }>
   const imageCache = useRef(new Map()); // `${src}:${index}` -> Promise<image placements> (Select tool)
+  // PH-230: form fields I make. Their values are form values under FIELD_VALUES; names stay unique next to the file's own.
+  const ruleCache = useRef(new Map()); // `${src}:${index}` -> Promise<{ hlines, rects }> (Detect fields)
+  const [formNames, setFormNames] = useState({}); // src id -> the file's own field names
+  const [suggest, setSuggest] = useState(null); // { key, rot, items } suggested fields on one page
+  const signTarget = useRef(null); // { key, mark } while signing into a signature field
   // PH-227: keep work in this browser. Failures only show a banner; the page keeps working.
   const keepStore = useMemo(() => (store === false ? null : store || pdfStore(storageKey)), [store, storageKey]);
   const [keepError, setKeepError] = useState(false);
@@ -566,6 +573,7 @@ export function PdfWorkbench({
   const output = (report = {}) => ({
     forms: new Map(Object.entries(formValues)),
     lockForms,
+    fieldValues: formValues[FIELD_VALUES] || {},
     textLayers: new Map([...ocrRef.current].map(([k, r]) => [k, r.words])),
     // A page the removal engine can't clean safely is redrawn as an image with the areas painted over.
     renderPage: (p, rects) => pageWithout(docs.current.get(p.src), p.index, rects, { values: formValues[p.src] }),
@@ -699,6 +707,87 @@ export function PdfWorkbench({
     return (p.marks || []).some(isRemoval) ? got.then((t) => ({ ...t, lines: cutLines(t.lines, p.marks) })) : got;
   }, [docsVersion, ocrVersion]);
   const getImages = useCallback((p) => cached(imageCache, p, pageImages), [docsVersion]);
+  const getRules = (p) => cached(ruleCache, p, pageRules);
+
+  // The file's own field names, read once per file, so a new field never takes one of them.
+  useEffect(() => {
+    let gone = false;
+    for (const f of files) {
+      if (formNames[f.id] || !docs.current.get(f.id)) continue;
+      formFieldNames(docs.current.get(f.id)).then((names) => { if (!gone) setFormNames((n) => ({ ...n, [f.id]: names })); });
+    }
+    return () => { gone = true; };
+  }, [files, docsVersion]);
+  const takenNames = useMemo(() => {
+    const out = fieldNames(pages);
+    for (const f of files) for (const n of formNames[f.id] || []) out.add(n);
+    return out;
+  }, [pages, files, formNames]);
+  const setFieldValue = (id, value) => setFormValues((fv) => ({ ...fv, [FIELD_VALUES]: { ...fv[FIELD_VALUES], [id]: value } }));
+
+  /** Detect fields: blank lines and empty boxes on the page being worked on become suggestions to accept or reject. */
+  const findFields = async () => {
+    const p = pages.find((x) => x.key === focusKey) || pages[current];
+    if (!p) return;
+    const pos = pages.indexOf(p) + 1;
+    try {
+      const d = docs.current.get(p.src);
+      const [t, rules, own, base] = await Promise.all([
+        getLines(p), getRules(p), pageFields(d, p.index).catch(() => []),
+        Promise.resolve(d.getPage?.(p.index + 1)).then((pg) => pg?.rotate || 0).catch(() => 0),
+      ]);
+      const existing = [
+        ...own.map((f) => boxFrom([f.rect[0], f.rect[1]], [f.rect[2], f.rect[3]])),
+        ...(p.marks || []).filter((m) => m.type === 'field').map((m) => m.box),
+      ];
+      const items = detectFields({ lines: t?.lines || [], rules, view: t?.view, existing, taken: takenNames });
+      if (!items.length) {
+        setSuggest(null);
+        toast.info(`No blank lines or empty boxes found on page ${pos}.`);
+        return;
+      }
+      setMarkSel(null); // the picked field's popover would cover the suggestions
+      setSuggest({ key: p.key, rot: (((base + (p.rotate || 0)) % 360) + 360) % 360, items });
+      setAnnounce(`${items.length} suggested field${items.length === 1 ? '' : 's'} on page ${pos}`);
+    } catch {
+      toast.error('Fields couldn’t be detected on this page.');
+    }
+  };
+  /** A suggestion as a field mark (its name made unique again: fields may have been made since). */
+  const suggestedMark = (sg, rot, taken) => {
+    const name = taken.has(sg.name) ? suggestName(sg.kind, sg.name, taken) : sg.name;
+    taken.add(name);
+    return withCreated(fieldMark({ kind: sg.kind, box: sg.box, rot, name }));
+  };
+  const onSuggestion = (action, sg) => {
+    if (!suggest) return;
+    if (action === 'accept') editFor(suggest.key).add(suggestedMark(sg, suggest.rot, new Set(takenNames)));
+    const rest = suggest.items.filter((x) => x.id !== sg.id);
+    setSuggest(rest.length ? { ...suggest, items: rest } : null);
+  };
+  /** Accept all: one undo step. */
+  const acceptAll = () => {
+    if (!suggest) return;
+    const taken = new Set(takenNames);
+    const marks = suggest.items.map((sg) => suggestedMark(sg, suggest.rot, taken));
+    apply((ps) => marks.reduce((acc, m) => addMark(acc, suggest.key, m), ps), true);
+    setSuggest(null);
+    toast(`${marks.length} field${marks.length === 1 ? '' : 's'} added · Undo takes them away`);
+  };
+  /** Sign into a signature field: the signature is fitted into the field's box (an image mark, like any signature). */
+  const signField = (key, m) => { signTarget.current = { key, mark: m }; setPlacing(null); setSignKind('signature'); };
+  const placeInField = (sig) => {
+    const { key, mark } = signTarget.current;
+    signTarget.current = null;
+    const rot = mark.rot || 0;
+    const up = uprightSize(mark.box, rot);
+    const k = Math.min(up.w / sig.w, up.h / sig.h);
+    const sideways = rot === 90 || rot === 270;
+    const w = (sideways ? sig.h : sig.w) * k;
+    const h = (sideways ? sig.w : sig.h) * k;
+    const box = { x: mark.box.x + (mark.box.w - w) / 2, y: mark.box.y + (mark.box.h - h) / 2, w, h };
+    editFor(key).add({ id: newMarkId(), type: 'image', kind: sig.kind, src: sig.src, rot, box });
+  };
 
   /** Read scanned pages (OCR), one at a time; pages done keep their text if Cancel stops it. */
   const readPages = async (targets) => {
@@ -1177,7 +1266,8 @@ export function PdfWorkbench({
   // The page being worked on (last clicked, else the current one): the OCR banner and tool strip speak about it.
   const workPos = Math.max(0, pages.findIndex((p) => p.key === focusKey));
   const work = pages[workPos] || cur;
-  const formFields = files.reduce((n, f) => n + (f.fields || 0), 0);
+  const formFields = files.reduce((n, f) => n + (f.fields || 0), 0) + fieldCount(pages);
+  const suggestOn = view === 'read' && suggest && pages.some((p) => p.key === suggest.key) ? suggest : null;
   const marksTotal = markCount(pages);
   const busy = opening || !!reading;
   const unread = unreadScans(pages);
@@ -1190,6 +1280,7 @@ export function PdfWorkbench({
     moveEarlier: () => move(current, current - 1), moveLater: () => move(current, current + 1),
     canEarlier: current > 0, canLater: current < pages.length - 1, pageCount: pages.length,
     insert: () => addInput.current?.click(), exportAs: setExportKind, print: () => setDialog('print'),
+    detectFields: findFields,
   };
   const panelLabel = PANELS.find((p) => p.value === panel)?.label;
   const showPanel = panel && !(panel === 'pages' && view === 'pages'); // the grid already shows the pages
@@ -1253,7 +1344,9 @@ export function PdfWorkbench({
         placing={placing} onCancelPlace={() => setPlacing(null)}
         hasForm={formFields > 0} lockForms={lockForms} setLockForms={setLockForms}
         lineCount={lineCounts[focusKey] ?? null} onFind={() => setFindOpen(true)} canRead={!!ocr}
-        turnedRead={!!work && !!ocrRef.current.get(`${work.src}:${work.index}`)?.rotate} />
+        turnedRead={!!work && !!ocrRef.current.get(`${work.src}:${work.index}`)?.rotate}
+        suggest={suggestOn && { count: suggestOn.items.length, page: pages.findIndex((p) => p.key === suggestOn.key) + 1 }}
+        onAcceptAll={acceptAll} onRejectAll={() => setSuggest(null)} />
       {error && <Banner>{error}</Banner>}
       {notKept}
       <div className="mk-sr-only" aria-live="polite">{announce}</div>
@@ -1334,7 +1427,10 @@ export function PdfWorkbench({
                           onNote={(m, isNew) => setNoteEdit({ key: p.key, id: m.id, text: m.text || '', isNew })}
                           getLines={getLines} sampleFor={sampleFor} onLines={(n) => setLineCounts((c) => (c[p.key] === n ? c : { ...c, [p.key]: n }))}
                           linesVersion={`${ocrVersion}:${(p.marks || []).filter(isRemoval).map((m) => m.id).join(',')}`}
-                          getImages={getImages} onTool={pickTool} />
+                          getImages={getImages} onTool={pickTool}
+                          fieldValues={formValues[FIELD_VALUES]} setFieldValue={setFieldValue} takenNames={takenNames}
+                          onSignField={(m) => signField(p.key, m)}
+                          suggestions={suggestOn?.key === p.key ? suggestOn.items : null} onSuggestion={onSuggestion} />
                       </div>
                     )}
                   </div>
@@ -1355,8 +1451,8 @@ export function PdfWorkbench({
         onRevert={(key, id) => apply((ps) => removeMark(ps, key, id), true)} />
       <DownloadDialog open={dialog === 'download'} editedPages={editedPages} permanent={permanent} onClose={() => setDialog(null)}
         onDownload={(removeOld) => run(() => downloadAll(removeOld))} />
-      <SignDialog open={!!signKind} kind={signKind || 'signature'} onClose={() => setSignKind(null)}
-        onPick={(sig) => { setSignKind(null); setPlacing(sig); setMarkSel(null); }} />
+      <SignDialog open={!!signKind} kind={signKind || 'signature'} onClose={() => { signTarget.current = null; setSignKind(null); }}
+        onPick={(sig) => { setSignKind(null); setMarkSel(null); if (signTarget.current) placeInField(sig); else setPlacing(sig); }} />
       <Modal open={!!noteEdit} onClose={saveNote} title="Note"
         footer={<>
           {noteEdit && !noteEdit.isNew && <Button variant="soft-danger" onClick={() => { const n = noteEdit; setNoteEdit(null); change(removeMark(pages, n.key, n.id)); setMarkSel(null); }}>Delete note</Button>}

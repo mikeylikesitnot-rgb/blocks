@@ -880,6 +880,18 @@
       "spec": null,
       "mockup": "https://claude.ai/artifact/84KQLdkXLrEAYZvEZf8gb2",
       "fromRequest": null
+    },
+    {
+      "id": "BLK-074",
+      "name": "PdfWorkbench: create form fields",
+      "area": "PDF",
+      "status": "live",
+      "since": "2026-11-30",
+      "description": "Sign tab → Form: Text field, Checkbox, Date field and Signature field, drawn as a box (or a click). Unique names suggested from the label before them (\"Buyer name\") or kind_n; a properties popover sets name, required, font size (text/date) and date format; the name tag moves a field and the shapes' 8 handles resize it; Undo/Redo, kept in the browser, printed. Fields can be filled straight away (Sign here fits a signature into a signature field). Downloads write real AcroForm fields (text, check box, date with Acrobat AFDate format/keystroke actions, /Sig) beside the file's own fields; Lock form flattens them too. Detect fields proposes fields for blank lines, \"____\" runs and empty boxes on the page, with Accept / Reject / Accept all. Fields are not listed in the Comments panel. For Project Hub PH-230.",
+      "branch": "ph-230-pdf-forms",
+      "spec": null,
+      "mockup": "https://claude.ai/artifact/84KQLdkXLrEAYZvEZf8gb2",
+      "fromRequest": null
     }
   ]
 }

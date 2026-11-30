@@ -13,6 +13,7 @@ import { anchorFor, fitSize, hexToRgb, standardFontName, unsupportedChars, uprig
 import { dropUnreachable, pruneResources, removeFromPage } from './content.js';
 import { cutWords, removalRects } from './redact.js';
 import { CALLOUT_PAD, LINE_HEIGHT, arrowHead, calloutAnchor, calloutLines } from './shapes.js';
+import { DATE_FORMATS, cleanName, uniqueName } from './fields.js';
 
 /**
  * Load each source once per build; pdf-lib documents are not reused across builds.
@@ -101,9 +102,9 @@ export function fillForm(doc, values, lock) {
  * `renderPage` such a page is an error. `codec` lets partly covered JPEGs be painted.
  * `report` (an object) gets `fallback`: the 1-based output pages that became images.
  */
-export async function buildPdf(sources, pages, { replace, forms, lockForms, textLayers, renderPage, codec, report } = {}) {
+export async function buildPdf(sources, pages, { replace, forms, lockForms, fieldValues, textLayers, renderPage, codec, report } = {}) {
   if (!pages.length) throw new Error('There are no pages to save.');
-  return assemble(await loadSources(sources, pages, { forms, lockForms }), pages, { replace, textLayers, renderPage, codec, report });
+  return assemble(await loadSources(sources, pages, { forms, lockForms }), pages, { replace, textLayers, renderPage, codec, report, fieldValues, lockForms });
 }
 
 /** A page whose content couldn't be cut safely: replace all it draws with the rendered image. */
@@ -118,7 +119,7 @@ async function flattenPage(ctx, page, img) {
 }
 
 /** Write `pages` from already-loaded pdf-lib documents (so Split parses each source once). */
-async function assemble(docs, pages, { replace, textLayers, renderPage, codec, report } = {}) {
+async function assemble(docs, pages, { replace, textLayers, renderPage, codec, report, fieldValues, lockForms } = {}) {
   const out = await PDFDocument.create();
   const ctx = { out, fonts: {}, images: new Map() };
   // Copy each source's pages in one call, so a field with widgets on several pages is copied once.
@@ -138,6 +139,7 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
     });
   }
   const fallback = [];
+  const placed = []; // my form fields (PH-230): [{ page, mark }], written once the pages' own fields are listed
   let removed = false;
   for (const [pos, p] of pages.entries()) {
     const image = replace?.get(p.key);
@@ -168,9 +170,12 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
     // scale or flip in effect at the end of the page, which would move the hidden text and marks.
     if (layer?.length || p.marks?.length) page.translateContent(0, 0);
     if (layer?.length) await drawTextLayer(ctx, page, layer);
-    for (const mark of p.marks || []) await drawMark(ctx, page, mark);
+    for (const mark of p.marks || []) {
+      if (mark.type === 'field') placed.push({ page, mark }); else await drawMark(ctx, page, mark);
+    }
   }
   keepFormFields(out, docs);
+  if (placed.length) await writeFields(ctx, placed, { values: fieldValues, lock: lockForms });
   if (report) report.fallback = fallback;
   if (removed) {
     // The replaced streams, images and fields are still in the file until nothing points at them.
@@ -178,7 +183,83 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
     for (const page of out.getPages()) pruneResources(out, page);
     dropUnreachable(out);
   }
-  return out.save({ useObjectStreams: true });
+  // Field appearances are drawn by writeFields (new fields only): the copied fields keep theirs.
+  return out.save({ useObjectStreams: true, updateFieldAppearances: false });
+}
+
+/**
+ * My form fields (PH-230) as real AcroForm fields: text and date fields are text fields (a date gets Acrobat's
+ * AFDate format and keystroke actions, so Acrobat checks and formats it), checkboxes are check boxes, and a signature
+ * field is a /Sig field (pdf-lib has no API for one, so its dictionary is written directly) that Acrobat offers to sign.
+ * Names stay unique next to the pages' own fields (name_2…). `values` ({ markId: value }) fills them; `lock` flattens
+ * them into the page with the rest of the form.
+ */
+export async function writeFields(ctx, placed, { values = {}, lock = false } = {}) {
+  const { out } = ctx;
+  const form = out.getForm();
+  const c = out.context;
+  const taken = new Set();
+  for (const f of form.getFields()) {
+    const parts = f.getName().split('.');
+    parts.forEach((_, i) => taken.add(parts.slice(0, i + 1).join('.')));
+  }
+  const helv = await font(ctx, StandardFonts.Helvetica);
+  const js = (code) => c.obj({ S: 'JavaScript', JS: PDFString.of(code) });
+  const undrawable = [];
+  let needAppearances = false;
+  for (const { page, mark } of placed) {
+    const name = uniqueName(cleanName(mark.name) || `${mark.kind}_1`, taken);
+    taken.add(name);
+    const rot = ((((mark.rot || 0) % 360) + 360) % 360);
+    const up = uprightSize(mark.box, rot);
+    const anchor = anchorFor(mark.box, rot);
+    // pdf-lib turns the widget about (x, y) by `rotate`, with width × height upright: the same anchor marks use.
+    const at = { x: anchor.x, y: anchor.y, width: up.w, height: up.h, rotate: degrees(rot) };
+    const value = values?.[mark.id];
+    if (mark.kind === 'checkbox') {
+      const cb = form.createCheckBox(name);
+      cb.addToPage(page, { ...at, borderColor: rgb(0, 0, 0), borderWidth: 1, backgroundColor: undefined });
+      if (mark.required) cb.enableRequired();
+      if (value) cb.check();
+      continue;
+    }
+    if (mark.kind === 'signature') {
+      const b = mark.box;
+      const ap = c.register(c.formXObject([], { BBox: [0, 0, b.w, b.h] }));
+      const sig = c.obj({
+        Type: 'Annot', Subtype: 'Widget', FT: 'Sig', T: PDFHexString.fromText(name), F: 4,
+        Rect: [b.x, b.y, b.x + b.w, b.y + b.h], P: page.ref, MK: { R: rot }, AP: { N: ap },
+        ...(mark.required ? { Ff: 2 } : null),
+      });
+      const ref = c.register(sig);
+      page.node.addAnnot(ref);
+      form.acroForm.addField(ref);
+      continue;
+    }
+    const tf = form.createTextField(name);
+    tf.addToPage(page, { ...at, font: helv, borderWidth: 0, borderColor: undefined, backgroundColor: undefined });
+    tf.setFontSize(Math.max(0, Number(mark.size) || 0));
+    if (mark.required) tf.enableRequired();
+    if (mark.kind === 'date') {
+      const fmt = DATE_FORMATS.includes(mark.format) ? mark.format : DATE_FORMATS[0];
+      tf.acroField.dict.set(PDFName.of('AA'), c.obj({ F: js(`AFDate_FormatEx("${fmt}");`), K: js(`AFDate_KeystrokeEx("${fmt}");`) }));
+    }
+    const text = String(value ?? '');
+    if (text) {
+      const bad = unsupportedChars(text);
+      if (bad) undrawable.push([name, bad]);
+      tf.setText(text);
+    }
+    try { tf.updateAppearances(helv); } catch { needAppearances = true; }
+  }
+  if (lock && undrawable.length) {
+    const list = undrawable.map(([n, ch]) => `“${ch}” in ${n}`).join(', ');
+    throw new Error(`Lock form can’t draw ${list}. Remove those characters, or download without Lock form.`);
+  }
+  if (needAppearances) form.acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True);
+  if (lock) {
+    try { form.flatten({ updateFieldAppearances: false }); } catch { throw new Error('This form could not be locked. Download it without Lock form.'); }
+  }
 }
 
 /**

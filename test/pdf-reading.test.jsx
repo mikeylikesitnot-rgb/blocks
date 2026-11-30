@@ -5,6 +5,8 @@ import { PDFDocument } from 'pdf-lib';
 // PH-228 reading: continuous scroll, zoom, Redo and Print. pdf.js drawing is stubbed; pdf-lib writes for real.
 // Page 2 of the test file is landscape, so its placeholder is shorter than the others.
 vi.mock('../src/pdf/render.js', () => ({
+  formFieldNames: vi.fn(async () => []),
+  pageRules: vi.fn(async () => ({ hlines: [], rects: [] })),
   openPdf: vi.fn(async (bytes) => ({ numPages: (await PDFDocument.load(bytes)).getPageCount(), destroy: vi.fn() })),
   drawPage: vi.fn(async () => ({ promise: Promise.resolve(), cancel: vi.fn() })),
   isScanned: vi.fn(async () => false),

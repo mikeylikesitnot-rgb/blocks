@@ -406,6 +406,15 @@ tip?, text?, size? }`, see `src/pdf/shapes.js`), drawn into downloads and prints
 annotations). New marks carry `created` (ms). The left rail has a 4th panel, Comments: every mark by page with a type
 icon, its words and date (older marks have none), a type filter, click to scroll to and pick it, Delete from the list.
 Tool values `rect`, `oval`, `line`, `arrow`, `callout` are new; kept view state may now name them.
+
+**v0.69.0 Create form fields (Project Hub PH-230).** No prop changes. Sign tab → Form: Text field, Checkbox, Date field
+and Signature field, drawn as a box; Detect fields proposes fields for the page's blank lines and empty boxes (Accept,
+Reject, Accept all). New mark type `field` (`{ kind: text|checkbox|date|signature, name, required, size?, format?, box,
+rot }`, see `src/pdf/fields.js`); its value is a form value under the key `'@fields'` (by mark id), so kept form values
+may now hold that key. `buildPdf` takes `fieldValues` ({ markId: value }) and writes field marks as AcroForm fields
+(`writeFields`); without it the fields are written empty. Fields are left out of the Comments panel and the mark count
+(the header counts them as form fields). Tool values `field-text`, `field-checkbox`, `field-date`, `field-signature`
+are new.
 v0.68.1 (review fixes): shapes stack on screen in mark order like the download; callout wrapping uses pdf-lib's
 Helvetica widths on screen too; kept marks that can't be drawn (a shape without a box or line ends) are skipped on
 restore (`drawableMark` in `src/pdf/shapes.js`); no empty Undo step when a text box is reopened and closed unchanged.

@@ -9,6 +9,8 @@ const line = (id, text, x, y, w) => ({ id, text, x, y, w, size: 12, family: 'san
 const LINES = [line('a', 'VIN WBANW135', 60, 700, 120), line('b', 'Owner Jordan', 60, 680, 120)];
 const IMAGES = [{ id: 'img0', kind: 'image', ref: 'img_p0_1', op: 3, box: { x: 300, y: 400, w: 100, h: 100 }, quad: [[300, 400], [400, 400], [400, 500], [300, 500]] }];
 vi.mock('../src/pdf/render.js', () => ({
+  formFieldNames: vi.fn(async () => []),
+  pageRules: vi.fn(async () => ({ hlines: [], rects: [] })),
   openPdf: vi.fn(async (bytes) => ({ numPages: (await PDFDocument.load(bytes)).getPageCount(), destroy: vi.fn() })),
   drawPage: vi.fn(async () => ({ promise: Promise.resolve(), cancel: vi.fn() })),
   isScanned: vi.fn(async () => false),

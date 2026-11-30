@@ -21,6 +21,8 @@ vi.mock('../src/pdf/ocr.js', () => ({
   stopOcr: vi.fn(async () => {}),
 }));
 vi.mock('../src/pdf/render.js', () => ({
+  formFieldNames: vi.fn(async () => []),
+  pageRules: vi.fn(async () => ({ hlines: [], rects: [] })),
   openPdf: vi.fn(async (bytes) => ({ numPages: (await PDFDocument.load(bytes)).getPageCount(), destroy: vi.fn() })),
   drawPage: vi.fn(async () => ({ promise: Promise.resolve(), cancel: vi.fn() })),
   // Page 1 and 2 are scans; page 3 has text.

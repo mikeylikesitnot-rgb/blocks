@@ -7,6 +7,8 @@ const saved = [];
 const state = { outline: [] };
 const LINES = ['Bill of sale 2009 BMW', 'Odometer 139,698 miles', 'Owner signature: Jordan Reyes'];
 vi.mock('../src/pdf/render.js', () => ({
+  formFieldNames: vi.fn(async () => []),
+  pageRules: vi.fn(async () => ({ hlines: [], rects: [] })),
   openPdf: vi.fn(async (bytes) => ({
     numPages: (await PDFDocument.load(bytes)).getPageCount(),
     destroy: vi.fn(),

@@ -273,3 +273,33 @@ textarea.mk-pdf-field { resize: none; padding-top: 2px; }
 @media (max-width: 640px) {
   .mk-pdf-comment .mk-btn, .mk-pdf-comments-filter select { min-height: 44px; min-width: 44px; }
 }
+
+/* PH-230: form fields I make, their properties, and Detect fields' suggestions. */
+.mk-pdf-mark-field { cursor: default; }
+.mk-pdf-mark-field .mk-pdf-mark-in { align-items: stretch; }
+.mk-pdf-mark-field .mk-pdf-field { position: static; flex: 1; width: 100%; height: 100%; min-width: 0; }
+.mk-pdf-mark-field .mk-pdf-field-checkbox { margin: 0; }
+.mk-pdf-field-sig { display: grid; place-items: center; border: 1px dashed rgb(0 113 227 / .65); background: rgb(232 240 254 / .7); color: #0b2a6b; cursor: pointer; }
+.mk-pdf-mark-field-req::after { content: '*'; position: absolute; right: 2px; top: 1px; color: #c4161c; font: 700 11px/1 Helvetica, Arial, sans-serif; pointer-events: none; }
+.mk-pdf-fieldtag { position: absolute; left: 0; bottom: 100%; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; font: 500 11px/16px var(--mk-font, system-ui, sans-serif); border-radius: 4px 4px 0 0; background: var(--mk-focus); color: #fff; cursor: move; touch-action: none; opacity: 0; }
+.mk-pdf-mark-field:hover .mk-pdf-fieldtag, .mk-pdf-mark-field-on .mk-pdf-fieldtag, .mk-pdf-fieldtag:focus-visible { opacity: 1; }
+.mk-pdf-fieldtag:focus-visible { outline: 2px solid var(--mk-focus); outline-offset: 2px; }
+@media (pointer: coarse) {
+  .mk-pdf-mark-field:hover .mk-pdf-fieldtag { opacity: 0; }
+  .mk-pdf-mark-field-on .mk-pdf-fieldtag { opacity: 1; padding: 6px 12px; font-size: 13px; }
+}
+.mk-pdf-fielddraft { position: absolute; border: 1.5px dashed var(--mk-focus); background: rgb(0 113 227 / .08); pointer-events: none; }
+.mk-pdf-fieldprops { gap: var(--mk-space-2); padding: 6px 8px; max-width: min(560px, calc(100% - 8px)); }
+.mk-pdf-fieldprops-kind { font-size: var(--mk-text-xs); font-weight: var(--mk-weight-label); color: var(--mk-muted); }
+.mk-pdf-fieldprops-name { display: inline-flex; align-items: center; gap: 6px; font-size: var(--mk-text-sm); }
+.mk-pdf-fieldprops-name .mk-input { width: 150px; }
+.mk-pdf-fieldprops-check { display: inline-flex; align-items: center; gap: 4px; font-size: var(--mk-text-sm); white-space: nowrap; cursor: pointer; }
+.mk-pdf-fieldprops-err { flex-basis: 100%; color: var(--mk-tint-danger-fg); font-size: var(--mk-text-xs); }
+.mk-pdf-suggest { position: absolute; box-sizing: border-box; border: 1.5px dashed #c77700; background: rgb(255 170 0 / .12); border-radius: 2px; }
+.mk-pdf-suggest-bar { position: absolute; left: 0; bottom: 100%; z-index: 3; display: flex; align-items: center; gap: 2px; padding: 1px 2px 1px 6px; margin-bottom: 2px; background: var(--mk-surface); color: var(--mk-text); border: 1px solid var(--mk-border); border-radius: var(--mk-radius-sm); box-shadow: var(--mk-shadow); white-space: nowrap; font-size: var(--mk-text-xs); }
+.mk-pdf-suggest-name { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.mk-pdf-suggest-strip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--mk-space-2); font-size: var(--mk-text-sm); }
+@media (max-width: 640px) {
+  .mk-pdf-suggest-bar .mk-btn, .mk-pdf-suggest-strip .mk-btn { min-height: 44px; min-width: 44px; }
+  .mk-pdf-fieldprops .mk-input, .mk-pdf-fieldprops select, .mk-pdf-fieldprops-check { min-height: 44px; }
+}

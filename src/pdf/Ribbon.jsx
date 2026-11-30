@@ -6,7 +6,7 @@ import {
   CompressIcon, CursorIcon, DateIcon, DeleteIcon, DrawIcon, EditIcon, ExcelIcon, ExtractIcon, FindIcon, GridIcon,
   HighlightIcon, ImageIcon, InitialsIcon, LeftIcon, NoteIcon, PagesIcon, RightIcon, RotateLeftIcon, RotateRightIcon,
   ScanIcon, SignIcon, SplitIcon, StampIcon, TextFileIcon, TypeIcon, WordIcon, AddIcon, PrintIcon, RectIcon, OvalIcon, LineIcon,
-  ArrowIcon, CalloutIcon,
+  ArrowIcon, CalloutIcon, TextFieldIcon, CheckboxIcon, DateFieldIcon, SignFieldIcon, DetectIcon,
 } from './icons.jsx';
 
 export const RIBBON_TABS = [
@@ -142,6 +142,14 @@ export function Ribbon({ a }) {
         <Group name="Fill">
           {mode('select', CursorIcon, 'Fill form')}
           {mode('text', TypeIcon, 'Text')}
+        </Group>
+        <Group name="Form">
+          {mode('field-text', TextFieldIcon, 'Text field')}
+          {mode('field-checkbox', CheckboxIcon, 'Checkbox')}
+          {mode('field-date', DateFieldIcon, 'Date field')}
+          {mode('field-signature', SignFieldIcon, 'Signature field')}
+          <Tool icon={DetectIcon} label="Detect fields" onClick={a.detectFields} disabled={!read || a.busy}
+            title={read ? 'Find blank lines and boxes on this page and suggest fields' : 'Switch to Read view to detect fields'} />
         </Group>
       </>
     ),

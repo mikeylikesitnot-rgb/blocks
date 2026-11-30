@@ -1,6 +1,7 @@
 /* The Comments panel (PH-229): every mark in the document, by page, as a list. Pure helpers. */
 import { MARKUP_STYLES } from './select.js';
 import { shapeLabel } from './shapes.js';
+import { fieldLabel } from './fields.js';
 
 const NAMES = { hl: 'Highlight', ink: 'Drawing', text: 'Text', stamp: 'Stamp', note: 'Note', image: 'Signature', edit: 'Edited line', markup: 'Markup' };
 
@@ -10,8 +11,12 @@ export function markName(m) {
   if (m.type === 'remove') return m.mode === 'redact' ? 'Redaction' : 'Deletion';
   if (m.type === 'shape') return shapeLabel(m.shape);
   if (m.type === 'image') return m.kind === 'initials' ? 'Initials' : 'Signature';
+  if (m.type === 'field') return fieldLabel(m.kind);
   return NAMES[m.type] || 'Mark';
 }
+
+/** Form fields I made (PH-230) are marks too, but not comments: the panel and its counts leave them out. */
+export const isComment = (m) => m.type !== 'field';
 
 /** The filter groups, in the order the panel lists them. */
 export const MARK_KINDS = [
@@ -56,7 +61,7 @@ export function commentGroups(pages, kind = 'all') {
   const out = [];
   pages.forEach((p, pageIndex) => {
     const marks = (p.marks || [])
-      .filter((m) => kind === 'all' || markKind(m) === kind)
+      .filter((m) => isComment(m) && (kind === 'all' || markKind(m) === kind))
       .map((m) => ({ id: m.id, type: m.type, kind: markKind(m), name: markName(m), text: markSnippet(m), created: m.created || null, removal: m.type === 'remove', mode: m.mode, shape: m.shape }));
     if (marks.length) out.push({ pageIndex, key: p.key, marks });
   });
@@ -66,7 +71,7 @@ export function commentGroups(pages, kind = 'all') {
 /** How many marks of each kind the document holds: { all, note, markup, … }. */
 export function kindCounts(pages) {
   const n = { all: 0 };
-  for (const p of pages) for (const m of p.marks || []) { n.all += 1; const k = markKind(m); n[k] = (n[k] || 0) + 1; }
+  for (const p of pages) for (const m of (p.marks || []).filter(isComment)) { n.all += 1; const k = markKind(m); n[k] = (n[k] || 0) + 1; }
   return n;
 }
 

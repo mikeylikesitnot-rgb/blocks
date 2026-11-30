@@ -3,7 +3,7 @@
    (Vite: import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'). */
 import * as pdfjs from 'pdfjs-dist';
 import { spreadText } from './select.js';
-import { imagePlacements } from './pageObjects.js';
+import { imagePlacements, pathRules } from './pageObjects.js';
 
 let workerSet = '';
 
@@ -169,6 +169,18 @@ export async function pageImages(doc, index) {
   const page = await doc.getPage(index + 1);
   const list = await page.getOperatorList();
   return imagePlacements(list, pdfjs.OPS);
+}
+
+/** The page's thin horizontal lines and outlined boxes, for Detect fields (PH-230). */
+export async function pageRules(doc, index) {
+  const page = await doc.getPage(index + 1);
+  const list = await page.getOperatorList();
+  return pathRules(list, pdfjs.OPS);
+}
+
+/** Every form field name in a document (pdf.js getFieldObjects), so new fields get names of their own. */
+export async function formFieldNames(doc) {
+  try { return Object.keys((await doc.getFieldObjects()) || {}); } catch { return []; }
 }
 
 /**

@@ -11,6 +11,7 @@
 
 import { StandardFontEmbedder, StandardFonts } from 'pdf-lib';
 import { unsupportedChars } from './marks.js';
+import { validField } from './fields.js';
 
 export const SHAPES = [
   { value: 'rect', label: 'Rectangle' },
@@ -184,9 +185,10 @@ export function handlePoint(r, h) {
 
 const num = (n) => typeof n === 'number' && Number.isFinite(n);
 const pair = (p) => Array.isArray(p) && p.length === 2 && num(p[0]) && num(p[1]);
-/** A kept mark is safe to draw (PH-229 checks shapes; other marks pass): a box, and two ends for a line or arrow. */
+/** A kept mark is safe to draw (PH-229 checks shapes, PH-230 form fields; other marks pass): a box, and two ends for a line or arrow. */
 export function drawableMark(m) {
   if (!m || typeof m !== 'object' || typeof m.id !== 'string') return false;
+  if (m.type === 'field') return validField(m);
   if (m.type !== 'shape') return true;
   const b = m.box;
   if (!b || ![b.x, b.y, b.w, b.h].every(num) || !SHAPE_TOOLS.has(m.shape)) return false;

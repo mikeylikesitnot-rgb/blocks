@@ -6,6 +6,8 @@ import { PDFDocument } from 'pdf-lib';
 // (fake-indexeddb isn't a devDependency), so the same store survives an unmount, like IndexedDB survives a reload.
 const saved = [];
 vi.mock('../src/pdf/render.js', () => ({
+  formFieldNames: vi.fn(async () => []),
+  pageRules: vi.fn(async () => ({ hlines: [], rects: [] })),
   openPdf: vi.fn(async (bytes) => ({ numPages: (await PDFDocument.load(bytes)).getPageCount(), destroy: vi.fn(), getOutline: vi.fn(async () => []) })),
   drawPage: vi.fn(async () => ({ promise: Promise.resolve(), cancel: vi.fn() })),
   isScanned: vi.fn(async () => false),

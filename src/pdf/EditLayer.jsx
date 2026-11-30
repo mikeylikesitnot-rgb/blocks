@@ -17,12 +17,17 @@ import {
   CALLOUT_PAD, CALLOUT_WIDTH, DEFAULT_SIZE, HANDLES, LINE_HEIGHT, SHAPE_TOOLS, arrowHead, calloutAnchor, calloutHeight,
   calloutLines, handlePoint, lineBounds, resizeRect, snap45, squareFrom,
 } from './shapes.js';
+import { DEFAULT_FIELD, FIELD_KINDS, FIELD_TOOLS, MIN_FIELD, datePlaceholder, fieldLabel, fieldMark, labelFor, suggestName } from './fields.js';
+import { FieldProps } from './FieldProps.jsx';
+import { CheckIcon, XIcon } from '../icons.jsx';
 
 const RESIZABLE = new Set(['hl', 'image', 'stamp']);
 const KEEP_RATIO = new Set(['image', 'stamp']);
 const isLine = (m) => m?.type === 'shape' && (m.shape === 'line' || m.shape === 'arrow');
 const isBoxShape = (m) => m?.type === 'shape' && !isLine(m);
 const isCallout = (m) => m?.type === 'shape' && m.shape === 'callout';
+// Marks with 8 box handles: box shapes and form fields (PH-230 reuses the shapes' handles).
+const hasBoxHandles = (m) => isBoxShape(m) || m?.type === 'field';
 const r2 = (n) => Math.round(n * 100) / 100;
 const POPUP_GAP = 8;
 
@@ -46,6 +51,7 @@ function measureText(text, size) {
 export function EditLayer({
   doc, page, width, tool, opts, placing, onPlaced, selected, onSelect, edit, values, setValue, onNote,
   getLines, sampleFor, onLines, linesVersion, getImages, onTool, active = true,
+  fieldValues, setFieldValue, takenNames = new Set(), onSignField, suggestions, onSuggestion,
 }) {
   const toast = useToast();
   const layer = useRef(null);
@@ -185,6 +191,7 @@ export function EditLayer({
     if (tool === 'select') { selectDown(e, p); return; }
     e.preventDefault();
     if (SHAPE_TOOLS.has(tool)) { shapeDown(e, p, rot); return; }
+    if (FIELD_TOOLS.has(tool)) { fieldDown(e, p, rot); return; }
     if (tool === 'hl') {
       setDraft({ type: 'hl', a: p, b: p });
       track(e, (q) => setDraft({ type: 'hl', a: p, b: q }), (q) => {
@@ -261,6 +268,36 @@ export function EditLayer({
       onTool?.('select');
       onSelect(mark.id);
       if (shape === 'callout') setEditing({ id: mark.id, isNew: true });
+    });
+  }
+
+  /* Form field tools (PH-230): drag a box (or click for a default size). The new field gets a unique name (the label
+     before it when the page has one, else kind_n), is picked with the Select tool on, and can be filled straight away. */
+  function fieldDown(e, p, rot) {
+    const kind = FIELD_TOOLS.get(tool);
+    setDraft({ type: 'field', a: p, b: p });
+    track(e, (q) => setDraft({ type: 'field', a: p, b: q }), (q, ev) => {
+      setDraft(null);
+      if (ev?.type === 'pointercancel') return;
+      const s = vp.scale;
+      const moved = Math.abs(q[0] - p[0]) >= 4 && Math.abs(q[1] - p[1]) >= 4;
+      const def = DEFAULT_FIELD[kind];
+      const sideways = rot === 90 || rot === 270;
+      const r = moved
+        ? { left: Math.min(p[0], q[0]), top: Math.min(p[1], q[1]), width: Math.max(MIN_FIELD * s, Math.abs(q[0] - p[0])), height: Math.max(MIN_FIELD * s, Math.abs(q[1] - p[1])) }
+        : kind === 'checkbox'
+          ? { left: p[0] - (def.w * s) / 2, top: p[1] - (def.h * s) / 2, width: def.w * s, height: def.h * s }
+          : { left: p[0], top: p[1] - ((sideways ? def.w : def.h) * s) / 2, width: (sideways ? def.h : def.w) * s, height: (sideways ? def.w : def.h) * s };
+      const box = boxOf(r);
+      const mark = fieldMark({ kind, box, rot, name: suggestName(kind, '', takenNames) });
+      edit.add(mark);
+      onTool?.('select');
+      onSelect(mark.id);
+      // Name it after its label when the page has one ("Buyer name"); not an undo step of its own.
+      Promise.resolve().then(() => getLines?.(page)).then((t) => {
+        const label = labelFor(t?.lines || [], box);
+        if (label) edit.patch(mark.id, (m) => (m.name === mark.name ? { ...m, name: suggestName(kind, label, takenNames) } : m));
+      }).catch(() => {});
     });
   }
 
@@ -347,6 +384,8 @@ export function EditLayer({
 
   const onMarkDown = (e, m) => {
     if (m.type === 'edit' && tool === 'edittext' && !placing) { e.stopPropagation(); openEdit(m); return; }
+    // A press in a form field's input fills it (the click picks the field, see fieldEl); its name tag moves it.
+    if (m.type === 'field' && e.target.closest?.('[data-mk-field]')) return;
     if (tool !== 'select' || placing) return;
     e.stopPropagation();
     if (m.type === 'markup' && editing?.id !== m.id) {
@@ -589,6 +628,20 @@ export function EditLayer({
         { k: 'redact', label: 'Redact', title: 'Black out the image’s area and remove what is under it', run: () => removeImage('redact') },
         { k: 'del', label: 'Delete', title: 'Remove the image from the file (⌫)', danger: true, run: () => removeImage('delete') },
       ];
+    } else if (sel && selRect && sel.type === 'field') {
+      // A form field gets its properties, under the field (so the field and its tag stay in view), else over it.
+      const below = (h) => (selRect.top + selRect.height + POPUP_GAP + h <= vp.height ? selRect.top + selRect.height + POPUP_GAP : Math.max(4, selRect.top - h - POPUP_GAP - 20));
+      popup = (
+        <FieldProps key={sel.id} mark={sel} taken={takenNames}
+          onChange={(patch) => { edit.begin(); edit.patch(sel.id, patch); }}
+          onDelete={() => { edit.remove(sel.id); onSelect(null); layer.current?.focus({ preventScroll: true }); }}
+          style={{ left: Math.max(4, selRect.left), top: below(44) }}
+          popRef={(el) => {
+            if (!el) return;
+            el.style.left = `${Math.max(4, Math.min(selRect.left, vp.width - el.offsetWidth - 4))}px`;
+            el.style.top = `${below(el.offsetHeight || 44)}px`;
+          }} />
+      );
     } else if (sel && selRect) {
       area = { left: selRect.left, top: selRect.top, bottom: selRect.top + selRect.height };
       label = markName(sel);
@@ -672,6 +725,53 @@ export function EditLayer({
 
   const fieldValue = (f) => (values?.[f.name] !== undefined ? values[f.name] : f.initial);
 
+  /** A form field I made (PH-230): fillable in place in any tool, with a name tag to pick and move it (Select tool). */
+  function fieldEl(m) {
+    const r = rectOf(m.box);
+    const up = uprightSize(m.box, m.rot || 0);
+    const w = up.w * vp.scale;
+    const h = up.h * vp.scale;
+    const inner = { left: (r.width - w) / 2, top: (r.height - h) / 2, width: w, height: h, transform: `rotate(${turn(m)}deg)` };
+    const v = fieldValues?.[m.id];
+    const fontSize = m.size ? m.size * vp.scale : Math.max(10, Math.min(h * 0.62, 16));
+    const common = {
+      'data-mk-field': m.name, 'aria-label': `${m.name}${m.required ? ' (required)' : ''}`, 'aria-required': m.required || undefined,
+      className: `mk-pdf-field mk-pdf-field-${m.kind === 'date' ? 'text' : m.kind}`,
+    };
+    let control;
+    if (m.kind === 'checkbox') control = <input type="checkbox" {...common} checked={!!v} onChange={(e) => setFieldValue?.(m.id, e.target.checked)} />;
+    else if (m.kind === 'signature') {
+      control = (
+        <button type="button" {...common} className="mk-pdf-field mk-pdf-field-sig" onClick={() => onSignField?.(m)}
+          style={{ fontSize: Math.max(10, Math.min(h * 0.4, 14)) }}>Sign here</button>
+      );
+    } else {
+      const bad = unsupportedChars(v);
+      control = (
+        <>
+          <input type="text" {...common} value={v ?? ''} style={{ fontSize }} placeholder={m.kind === 'date' ? datePlaceholder(m.format) : undefined}
+            onChange={(e) => setFieldValue?.(m.id, e.target.value)} />
+          {bad && <span className="mk-pdf-warn" role="status">The PDF font can’t draw {bad}; other apps may show it blank</span>}
+        </>
+      );
+    }
+    const on = selected === m.id;
+    return (
+      <div key={m.id} data-mk-mark={m.id} className={cx('mk-pdf-mark', 'mk-pdf-mark-field', on && 'mk-pdf-mark-field-on', m.required && 'mk-pdf-mark-field-req')}
+        style={{ left: r.left, top: r.top, width: r.width, height: r.height }} onPointerDown={(e) => onMarkDown(e, m)}
+        // Picked on the click, not the press: picking changes the tool strip, and a page that moved between press and
+        // release would lose the click (a checkbox wouldn't toggle).
+        onClick={(e) => { if (tool === 'select' && !placing && e.target.closest?.('[data-mk-field]')) { setPick(null); onSelect(m.id); } }}>
+        <div className="mk-pdf-mark-in" style={inner}>{control}</div>
+        {tool === 'select' && !placing && (
+          <span className="mk-pdf-fieldtag" role="button" tabIndex={0} aria-pressed={on}
+            aria-label={`${fieldLabel(m.kind)} ${m.name}: pick to move, resize or change it`} title="Drag to move"
+            onFocus={() => { setPick(null); onSelect(m.id); }}>{m.name}</span>
+        )}
+      </div>
+    );
+  }
+
   return (
     // The layer is the drawing surface; marks inside are reachable by keyboard.
     // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
@@ -746,6 +846,7 @@ export function EditLayer({
       )}
 
       {marks.filter((m) => m.type !== 'ink').map((m) => {
+        if (m.type === 'field') return fieldEl(m);
         // Shapes get their own SVG in the marks' order, so what is on top on screen is on top in the download.
         const shapeLayer = m.type === 'shape' && (
           <svg key={`${m.id}-svg`} className="mk-pdf-ink mk-pdf-shape-svg" width={vp.width} height={vp.height} aria-hidden={isCallout(m) || undefined}>
@@ -830,7 +931,23 @@ export function EditLayer({
         }} />
       )}
 
-      {sel && selRect && tool === 'select' && isBoxShape(sel) && HANDLES.map((h) => {
+      {draft?.type === 'field' && (
+        <div className="mk-pdf-fielddraft" style={{
+          left: Math.min(draft.a[0], draft.b[0]), top: Math.min(draft.a[1], draft.b[1]),
+          width: Math.abs(draft.b[0] - draft.a[0]), height: Math.abs(draft.b[1] - draft.a[1]),
+        }} />
+      )}
+      {(suggestions || []).map((sg) => (
+        <div key={sg.id} className="mk-pdf-suggest" style={rectOf(sg.box)} data-mk-chip>
+          <span className="mk-pdf-suggest-bar" role="group" aria-label={`Suggested ${fieldLabel(sg.kind)}: ${sg.name}`}>
+            <span className="mk-pdf-suggest-name">{FIELD_KINDS.find((k) => k.value === sg.kind)?.short} · {sg.name}</span>
+            <Button size="xs" variant="ghost" icon={CheckIcon} label={`Accept ${sg.name}`} onClick={() => onSuggestion?.('accept', sg)} />
+            <Button size="xs" variant="ghost" icon={XIcon} label={`Reject ${sg.name}`} onClick={() => onSuggestion?.('reject', sg)} />
+          </span>
+        </div>
+      ))}
+
+      {sel && selRect && tool === 'select' && hasBoxHandles(sel) && HANDLES.map((h) => {
         const [x, y] = handlePoint(rectOf(sel.box), h);
         return <span key={h} className={`mk-pdf-handle mk-pdf-handle-pt mk-pdf-handle-${h}`} role="presentation" style={{ left: x, top: y }}
           onPointerDown={(e) => onShapeResize(e, sel, h)} />;

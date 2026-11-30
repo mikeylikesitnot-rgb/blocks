@@ -2,6 +2,7 @@ import { Button } from '../Button.jsx';
 import { Select } from '../Inputs.jsx';
 import { MARK_COLORS, STAMPS, TEXT_SIZES } from './marks.js';
 import { FILL_OPACITIES, SHAPE_TOOLS, STROKE_WIDTHS } from './shapes.js';
+import { fieldLabel } from './fields.js';
 
 const FILL_COLORS = [...MARK_COLORS, { value: '#ffffff', label: 'White' }];
 
@@ -19,6 +20,10 @@ export const TOOLS = [
   { value: 'line', label: 'Line', hint: 'Drag from one end to the other (Shift snaps to 45°).' },
   { value: 'arrow', label: 'Arrow', hint: 'Drag from the tail to the point (Shift snaps to 45°).' },
   { value: 'callout', label: 'Callout', hint: 'Drag from what you are pointing at to where the box goes, then type. ⌘Enter or Esc finishes.' },
+  { value: 'field-text', label: 'Text field', hint: 'Drag a box where the answer goes (or click). Then name it, and type in it to fill it.' },
+  { value: 'field-checkbox', label: 'Checkbox', hint: 'Click where the checkbox goes (or drag its size).' },
+  { value: 'field-date', label: 'Date field', hint: 'Drag a box for the date (or click). Acrobat checks and formats the date typed into it.' },
+  { value: 'field-signature', label: 'Signature field', hint: 'Drag a box where the signature goes. Other apps offer to sign there; here, click Sign here to sign it.' },
 ];
 
 function Swatches({ value, onChange, label, colors = MARK_COLORS, none }) {
@@ -65,11 +70,14 @@ function ShapeOptions({ style, onChange, callout, line, textSize, onTextSize }) 
 
 /* The thin strip under the ribbon: the active tool's name, hint and options (colours, size, stamp),
    the placing prompt for a signature, Delete mark, and Lock form. The tools themselves are in the Ribbon. */
-export function MarkTools({ tool, view = 'read', opts, setOpts, selected, selectedMark, onStyle, onDeleteMark, placing, onCancelPlace, hasForm, lockForms, setLockForms, lineCount, onFind, canRead, turnedRead }) {
+export function MarkTools({ tool, view = 'read', opts, setOpts, selected, selectedMark, onStyle, onDeleteMark, placing, onCancelPlace, hasForm, lockForms, setLockForms, lineCount, onFind, canRead, turnedRead, suggest, onAcceptAll, onRejectAll }) {
   const picked = tool === 'select' && selectedMark?.type === 'shape' ? TOOLS.find((t) => t.value === selectedMark.shape) : null;
+  const pickedField = tool === 'select' && selectedMark?.type === 'field';
   const active = picked
     ? { label: picked.label, hint: `Drag to move; drag the handles to resize${selectedMark.shape === 'callout' ? ' or move the point' : ''}. Arrow keys nudge (Shift: 10). ${selectedMark.shape === 'callout' ? 'Double-click or Enter to type. ' : ''}Changes here apply to this shape.` }
-    : TOOLS.find((t) => t.value === tool) || TOOLS[0];
+    : pickedField
+      ? { label: fieldLabel(selectedMark.kind), hint: 'Drag the name tag to move it, the handles to resize it. Type in it to fill it.' }
+      : TOOLS.find((t) => t.value === tool) || TOOLS[0];
   const set = (k) => (v) => setOpts((o) => ({ ...o, [k]: v }));
   if (view !== 'read') {
     return (
@@ -130,8 +138,15 @@ export function MarkTools({ tool, view = 'read', opts, setOpts, selected, select
             {tool === 'edittext' && lineCount !== 0 && (
               <span className="mk-pdf-note-chip">Changed lines cover the old words. Copy and search can still find them unless you remove them on Download.</span>
             )}
-            {selected && tool === 'select' && <Button size="xs" variant="soft-danger" onClick={onDeleteMark}>Delete mark</Button>}
+            {selected && tool === 'select' && <Button size="xs" variant="soft-danger" onClick={onDeleteMark}>{pickedField ? 'Delete field' : 'Delete mark'}</Button>}
           </>
+        )}
+        {suggest && (
+          <span className="mk-pdf-suggest-strip" role="status">
+            <b>{suggest.count} suggested field{suggest.count === 1 ? '' : 's'}</b> on page {suggest.page}
+            <Button size="xs" onClick={onAcceptAll}>Accept all</Button>
+            <Button size="xs" variant="ghost" onClick={onRejectAll}>Reject all</Button>
+          </span>
         )}
         {hasForm && (
           <label className="mk-pdf-lock"><input type="checkbox" checked={lockForms} onChange={(e) => setLockForms(e.target.checked)} /> Lock form on download</label>

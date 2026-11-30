@@ -7,6 +7,8 @@ import { unzipSync } from 'fflate';
 // the PDF writing (pdf-lib) runs for real.
 const saved = [];
 vi.mock('../src/pdf/render.js', () => ({
+  formFieldNames: vi.fn(async () => []),
+  pageRules: vi.fn(async () => ({ hlines: [], rects: [] })),
   openPdf: vi.fn(async (bytes) => {
     const doc = await PDFDocument.load(bytes);
     return { numPages: doc.getPageCount(), destroy: vi.fn() };

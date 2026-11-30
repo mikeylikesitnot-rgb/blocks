@@ -11,6 +11,7 @@
           stamp {label, date} · note {text} · image {src (PNG data URL), kind}
           markup {style hl|ul|st, color, text, rects} (Select tool, PH-225; see select.js)
           shape {shape rect|oval|line|arrow|callout, color, width, fill, fillOpacity, pts?, tip?, text?, size?} (PH-229, shapes.js)
+          field {kind text|checkbox|date|signature, name, required, size?, format?} (PH-230, fields.js; written as AcroForm fields)
    Marks made since PH-229 carry `created` (ms since 1970) for the Comments panel; older ones have none. */
 
 let nextMark = 1;
@@ -108,8 +109,8 @@ export const removeMark = (pages, key, id) => onPage(pages, key, (ms) => ms.filt
 /** Remove several marks at once (a box selection). */
 export const removeMarks = (pages, key, ids) => { const gone = new Set(ids); return onPage(pages, key, (ms) => ms.filter((m) => !gone.has(m.id))); };
 
-/** How many marks the pages hold, for the header line. */
-export const markCount = (pages) => pages.reduce((n, p) => n + (p.marks?.length || 0), 0);
+/** How many marks the pages hold, for the header line (my form fields are counted with the form fields instead). */
+export const markCount = (pages) => pages.reduce((n, p) => n + (p.marks || []).filter((m) => m.type !== 'field').length, 0);
 
 /* Story 3: edited lines. An `edit` mark covers an existing line of text with its
    background colour and writes new text on its baseline:
