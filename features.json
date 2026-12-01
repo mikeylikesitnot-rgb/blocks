@@ -964,6 +964,18 @@
       "spec": "docs/specs/pdf-nitro-ui.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-081",
+      "name": "Drive: private file drive with share links",
+      "area": "Files",
+      "status": "live",
+      "since": "2026-11-30",
+      "description": "@mn/blocks/drive + @mn/blocks/server/drive, promoted from AutoDealer's Files tab: folders, upload (button, drag, paste) with progress, search across the tree, rename, move, 30-day trash with restore, image/PDF preview, and share links (optional expiry, revoke) that only signed-in people can open. Postgres (AutoDealer's drive_* tables), SQLite and memory stores. First used by Project Hub.",
+      "branch": "drive-share",
+      "spec": "docs/specs/drive-share.md",
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

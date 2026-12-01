@@ -1,6 +1,6 @@
 {
   "name": "@mn/blocks",
-  "version": "0.74.0",
+  "version": "0.75.0",
   "description": "Blocks: Michael's shared building blocks. React UI (tokens, components, login page, attachments, optional rich text editor), Express server pieces (auth, email, rate limits), siteapi (any website to a JSON API), ops scripts (nightly VPS backup) and a one-line-per-export CATALOG.md.",
   "type": "module",
   "license": "UNLICENSED",
@@ -16,6 +16,7 @@
     "./editor/lite": "./src/editor/lite.js",
     "./editor.css": "./src/editor/editor.css",
     "./qa": "./src/qa/index.js",
+    "./drive": "./src/drive/index.js",
     "./pdf": "./src/pdf/index.js",
     "./package.json": "./package.json",
     "./server": "./server/index.js",
@@ -23,6 +24,7 @@
     "./server/richtext": "./server/richText.js",
     "./server/ui-prefs": "./server/uiPrefs.js",
     "./server/qa": "./server/qa.js",
+    "./server/drive": "./server/drive.js",
     "./email": "./server/email.js",
     "./browser": "./server/browser.js",
     "./siteapi": "./server/siteapi.js",
