@@ -8,7 +8,8 @@ const PREVIEW = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', '
 const err = (status, message) => Object.assign(new Error(message), { status });
 
 export function fakeDriveClient({ now = () => new Date(), user = 'Ana Lopez', delay = 0 } = {}) {
-  const db = { folders: [], files: [], shares: [], seq: 0, blobs: new Map() };
+  const db = { folders: [], files: [], shares: [], seq: 0, blobs: new Map(), texts: new Map(), versions: new Map() };
+  const isDoc = (name) => /\.(md|markdown)$/i.test(name);
   const wait = () => (delay ? new Promise((r) => setTimeout(r, delay)) : Promise.resolve());
   const byId = () => new Map(db.folders.map((f) => [f.id, f]));
   const isLive = (f, m) => { let n = f; const seen = new Set(); while (n) { if (n.deletedAt || seen.has(n.id)) return false; seen.add(n.id); if (n.parentId == null) return true; n = m.get(n.parentId); } return false; };
@@ -16,7 +17,7 @@ export function fakeDriveClient({ now = () => new Date(), user = 'Ana Lopez', de
   const chain = (f, m) => { const out = []; let n = f; while (n) { out.unshift({ id: n.id, name: n.name }); n = n.parentId == null ? null : m.get(n.parentId); } return out; };
   const pathOf = (pid, m) => ['My Drive', ...(pid == null ? [] : chain(m.get(pid), m).map((c) => c.name))].join(' / ');
   const fmtFolder = (f, m) => ({ ...f, path: pathOf(f.parentId, m) });
-  const fmtFile = (f, m) => ({ ...f, previewable: PREVIEW.has(f.mimeType), path: pathOf(f.folderId, m) });
+  const fmtFile = (f, m) => ({ ...f, previewable: PREVIEW.has(f.mimeType), doc: isDoc(f.name), path: pathOf(f.folderId, m) });
   const stamp = () => now().toISOString();
   const expired = (s) => s.expiresAt && new Date(s.expiresAt) <= now();
 
@@ -94,9 +95,34 @@ export function fakeDriveClient({ now = () => new Date(), user = 'Ana Lopez', de
     },
     downloadUrl: (id) => db.blobs.get(id) || `data:text/plain,${encodeURIComponent('Demo file')}`,
     previewUrl: (id) => db.blobs.get(id) || '',
-    async upload(file, folderId = null, { onProgress } = {}) {
+    async readText(id) {
+      await wait();
+      const m = byId();
+      const f = db.files.find((x) => x.id === id);
+      if (!f || !fileLive(f, m)) throw err(404, 'File not found');
+      if (!isDoc(f.name)) throw err(415, 'Only .md files open as docs');
+      return { file: fmtFile(f, m), text: db.texts.get(id) ?? '', version: String(db.versions.get(id) ?? 1) };
+    },
+    async saveText(id, text, version) {
+      await wait();
+      const m = byId();
+      const f = db.files.find((x) => x.id === id);
+      if (!f || !fileLive(f, m)) throw err(404, 'File not found');
+      const current = db.versions.get(id) ?? 1;
+      if (version != null && String(version) !== String(current)) throw err(409, 'This doc was changed somewhere else. Reload to see the latest.');
+      db.texts.set(id, text);
+      db.versions.set(id, current + 1);
+      f.size = new TextEncoder().encode(text).length;
+      return { file: fmtFile(f, m), version: String(current + 1) };
+    },
+    async createDoc(name, text = '', folderId = null) {
+      const f = await this.upload(new File([text], name, { type: 'text/markdown' }), folderId, { name });
+      db.texts.set(f.id, text);
+      return f;
+    },
+    async upload(file, folderId = null, { onProgress, name } = {}) {
       for (const p of [30, 70, 100]) { await wait(); onProgress?.(p); }
-      const f = { id: ++db.seq, folderId, name: file.name, storedName: `x${db.seq}`, mimeType: file.type || 'application/octet-stream', size: file.size, uploadedBy: user, deletedAt: null, createdAt: stamp() };
+      const f = { id: ++db.seq, folderId, name: name || file.name, storedName: `x${db.seq}`, mimeType: file.type || 'application/octet-stream', size: file.size, uploadedBy: user, deletedAt: null, createdAt: stamp() };
       db.files.push(f);
       if (typeof URL !== 'undefined' && URL.createObjectURL && typeof Blob !== 'undefined' && file instanceof Blob) {
         try { db.blobs.set(f.id, URL.createObjectURL(file)); } catch { /* jsdom */ }
@@ -120,4 +146,13 @@ export function seedDrive(client) {
   const sheet = client.addFile({ name: 'November floor plan.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size: 52_118 });
   const ins = client.addFile({ name: 'Insurance card.jpg', mimeType: 'image/jpeg', size: 1_204_993 });
   return { titles: titles.id, contracts: contracts.id, y2026: y2026.id, scan: scan.id, deal: deal.id, sheet: sheet.id, ins: ins.id };
+}
+
+/** One Markdown doc in the root (demo and doc tests). Returns its id. */
+export function seedDoc(client, folderId = null) {
+  const notesText = '# Vendor call: Copart Dallas\n\nTue Dec 1 · with Dana (account rep)\n\n## Takeaways\n\n- Buyer fee drops to **$395** once we pass 20 units a month.\n- Title delays: ask for the *expedited* option at checkout.\n\n## To do\n\n- [x] Send W-9\n- [ ] Set up second buyer login\n- [ ] Compare fees with Manheim before Friday\n';
+  const notes = client.addFile({ name: 'Vendor call notes.md', mimeType: 'text/markdown', size: notesText.length });
+  client.db.texts.set(notes.id, notesText);
+  if (folderId != null) notes.folderId = folderId;
+  return notes.id;
 }

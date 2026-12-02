@@ -9,8 +9,9 @@ import { Modal, useConfirm, useToast } from '../Overlay.jsx';
 import { formatBytes, usePasteFiles } from '../Attachments.jsx';
 import { copyText } from '../CopyButton.jsx';
 import { patchUrl, URL_EVENT } from '../search.js';
-import { FileIcon, PlusIcon, TrashIcon } from '../icons.jsx';
+import { FileIcon, FileTextIcon, PlusIcon, TrashIcon } from '../icons.jsx';
 import { driveClient } from './client.js';
+import { DriveDoc, docNameFromText } from './DriveDoc.jsx';
 import './drive.css';
 
 const FolderIcon = (p) => (
@@ -34,7 +35,7 @@ const readParams = () => new URLSearchParams(typeof window === 'undefined' ? '' 
 /** The link a share token opens: this page with ?share=<token> (other drive params dropped). */
 export function driveShareUrl(token, { prefix = '', href = typeof window === 'undefined' ? '' : window.location.href } = {}) {
   const url = new URL(href);
-  for (const k of ['folder', 'trash', 'share']) url.searchParams.delete(`${prefix}${k}`);
+  for (const k of ['folder', 'trash', 'share', 'doc']) url.searchParams.delete(`${prefix}${k}`);
   url.searchParams.set(`${prefix}share`, token);
   url.hash = '';
   return url.toString();
@@ -55,6 +56,11 @@ function triggerDownload(href) {
  * search, rename, move, trash with restore, preview and share links.
  * Where you are lives in the URL (?folder=12, ?trash=1); a ?share=<token> link opens
  * the shared folder or file. Needs OverlayProvider.
+ *
+ * docEditor (optional): a Markdown editor component (MarkdownEditor from
+ * '@mn/blocks/editor/markdown', or a lazy wrapper of it). With it, Drive gets New doc,
+ * .md files open in that editor (?doc=<id>), and plain text pasted onto the drive becomes
+ * a new doc. Without it nothing changes, and Drive never loads Tiptap.
  */
 export function Drive({
   apiBase = '/api/drive',
@@ -63,12 +69,13 @@ export function Drive({
   appName = 'this app',
   shareUrl,
   onTitle,
+  docEditor,
   className,
 }) {
   const client = useMemo(() => clientProp || driveClient(apiBase), [clientProp, apiBase]);
   const confirm = useConfirm();
   const toast = useToast();
-  const K = useMemo(() => ({ folder: `${urlPrefix}folder`, trash: `${urlPrefix}trash`, share: `${urlPrefix}share` }), [urlPrefix]);
+  const K = useMemo(() => ({ folder: `${urlPrefix}folder`, trash: `${urlPrefix}trash`, share: `${urlPrefix}share`, doc: `${urlPrefix}doc` }), [urlPrefix]);
   const linkFor = useCallback((token) => (shareUrl ? shareUrl(token) : driveShareUrl(token, { prefix: urlPrefix })), [shareUrl, urlPrefix]);
 
   const [params, setParams] = useState(readParams);
@@ -80,7 +87,9 @@ export function Drive({
   }, []);
   const folderRaw = Number(params.get(K.folder));
   const folderId = Number.isInteger(folderRaw) && folderRaw > 0 ? folderRaw : null;
-  const view = params.get(K.trash) === '1' ? 'trash' : 'drive';
+  const docRaw = Number(params.get(K.doc));
+  const docId = docEditor && Number.isInteger(docRaw) && docRaw > 0 ? docRaw : null;
+  const view = docId ? 'doc' : params.get(K.trash) === '1' ? 'trash' : 'drive';
   const shareToken = params.get(K.share);
 
   const [search, setSearch] = useState('');
@@ -105,6 +114,7 @@ export function Drive({
 
   const reqId = useRef(0);
   const load = useCallback(async () => {
+    if (view === 'doc') return;
     const id = ++reqId.current; // only the newest request may change the screen
     setLoading(true);
     setError('');
@@ -127,7 +137,7 @@ export function Drive({
   }, [load, search]);
 
   useEffect(() => {
-    if (!onTitle) return;
+    if (!onTitle || view === 'doc') return; // DriveDoc reports the doc's name
     onTitle(view === 'trash' ? 'Trash' : folderId != null ? data?.breadcrumb?.at(-1)?.name ?? null : null);
   }, [onTitle, view, folderId, data]);
 
@@ -140,7 +150,9 @@ export function Drive({
       setShareError('');
       setSearch('');
       go({ [K.share]: null, [K.trash]: null, [K.folder]: res.folderId ? String(res.folderId) : null });
-      if (res.type === 'file') {
+      if (res.type === 'file' && docEditor && res.item.doc) {
+        go({ [K.doc]: String(res.item.id) });
+      } else if (res.type === 'file') {
         setHit(`file-${res.item.id}`);
         if (res.item.previewable) setPreview(res.item);
         else toast.info(`Shared with you: ${res.item.name}`);
@@ -151,7 +163,7 @@ export function Drive({
       go({ [K.share]: null });
     });
     return () => { live = false; };
-  }, [shareToken, client, go, K, toast]);
+  }, [shareToken, client, go, K, toast, docEditor]);
 
   useEffect(() => {
     if (!hit || loading) return;
@@ -181,7 +193,31 @@ export function Drive({
     await load();
   }, [client, folderId, view, data, toast, load]);
 
-  usePasteFiles(root, uploadFiles, { enabled: view === 'drive' });
+  const openDoc = useCallback((id) => { setHit(null); go({ [K.doc]: String(id) }); }, [go, K]);
+  const closeDoc = useCallback((toFolder) => {
+    go({ [K.doc]: null, [K.trash]: null, [K.folder]: toFolder ? String(toFolder) : null });
+  }, [go, K]);
+
+  const [creatingDoc, setCreatingDoc] = useState(false);
+  const [pastedDoc, setPastedDoc] = useState(null); // id of a doc just made from pasted text (offers Undo)
+  const newDoc = useCallback(async (text = '', name = 'Untitled doc') => {
+    if (creatingDoc) return;
+    setCreatingDoc(true);
+    try {
+      const file = await client.createDoc(`${name}.md`, text, folderId);
+      setPastedDoc(text ? file.id : null);
+      openDoc(file.id);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setCreatingDoc(false);
+    }
+  }, [client, folderId, openDoc, toast, creatingDoc]);
+
+  usePasteFiles(root, uploadFiles, {
+    enabled: view === 'drive',
+    onText: docEditor ? (text) => newDoc(text, docNameFromText(text)) : undefined,
+  });
 
   const act = async (fn) => {
     try { await fn(); } catch (err) { toast.error(err.message); }
@@ -249,6 +285,7 @@ export function Drive({
   };
 
   const menuFor = (type, item) => [
+    type === 'file' && docEditor && item.doc && { label: 'Open', onClick: () => openDoc(item.id) },
     type === 'file' && item.previewable && { label: 'Preview', onClick: () => setPreview(item) },
     type === 'file' && { label: 'Download', onClick: () => triggerDownload(client.downloadUrl(item.id)) },
     { label: 'Share link…', onClick: () => setSharing({ type, id: item.id, name: item.name }) },
@@ -277,7 +314,8 @@ export function Drive({
   });
 
   const rootName = data?.rootName || 'My Drive';
-  const glyph = (r) => (r.type === 'folder' ? <FolderIcon className="mk-drive-glyph mk-drive-glyph-folder" /> : <FileIcon className="mk-drive-glyph" />);
+  const glyph = (r) => (r.type === 'folder' ? <FolderIcon className="mk-drive-glyph mk-drive-glyph-folder" />
+    : docEditor && r.doc ? <FileTextIcon className="mk-drive-glyph mk-drive-glyph-doc" /> : <FileIcon className="mk-drive-glyph" />);
 
   const nameCell = (r) => {
     const sub = r.type === 'folder' ? (r.by || '') : [formatBytes(r.size), formatDate(r.createdAt)].filter(Boolean).join(' · ');
@@ -286,6 +324,8 @@ export function Drive({
       <div className="mk-drive-name-cell">
         {r.type === 'folder'
           ? <button type="button" className="mk-drive-name" onClick={() => openFolder(r.id)}>{inner}</button>
+          : docEditor && r.doc
+            ? <button type="button" className="mk-drive-name" onClick={() => openDoc(r.id)}>{inner}</button>
           : r.previewable
             ? <button type="button" className="mk-drive-name" onClick={() => setPreview(r)}>{inner}</button>
             : <a className="mk-drive-name" href={client.downloadUrl(r.id)} download>{inner}</a>}
@@ -299,6 +339,25 @@ export function Drive({
     e.preventDefault();
     setDropActive(true);
   };
+
+  if (view === 'doc') {
+    return (
+      <div ref={root} className={cx('mk-drive', className)}>
+        <DriveDoc
+          key={docId}
+          id={docId}
+          client={client}
+          Editor={docEditor}
+          rootName={rootName}
+          fromPaste={pastedDoc === docId}
+          onBack={(toFolder) => { setPastedDoc(null); closeDoc(toFolder); }}
+          onShare={setSharing}
+          onTitle={onTitle}
+        />
+        <ShareDialog item={sharing} client={client} appName={appName} linkFor={linkFor} onClose={() => setSharing(null)} />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -333,6 +392,7 @@ export function Drive({
             <>
               <SearchInput className="mk-drive-search" value={search} onChange={setSearch} placeholder="Search all files" aria-label="Search all files" />
               <Button variant="secondary" size="sm" icon={PlusIcon} onClick={() => setNaming({ mode: 'new', name: '' })}>Folder</Button>
+              {docEditor && <Button variant="secondary" size="sm" icon={FileTextIcon} loading={creatingDoc} onClick={() => newDoc()}>New doc</Button>}
               <Button variant="primary" size="sm" onClick={() => fileInput.current?.click()}>Upload</Button>
               <input ref={fileInput} type="file" multiple hidden onChange={(e) => { uploadFiles(e.target.files); e.target.value = ''; }} />
             </>
@@ -372,14 +432,14 @@ export function Drive({
             <p className="mk-drive-meta">
               {data.searching
                 ? `${driveRows.length} match${driveRows.length === 1 ? '' : 'es'} for "${search.trim()}"`
-                : `${data.usage.fileCount} file${data.usage.fileCount === 1 ? '' : 's'} · ${formatBytes(data.usage.totalBytes)} stored · ${formatBytes(data.usage.maxUploadBytes)} max per upload · drop or paste files anywhere here`}
+                : `${data.usage.fileCount} file${data.usage.fileCount === 1 ? '' : 's'} · ${formatBytes(data.usage.totalBytes)} stored · ${formatBytes(data.usage.maxUploadBytes)} max per upload · ${docEditor ? 'drop or paste files, or paste text for a new doc' : 'drop or paste files anywhere here'}`}
             </p>
           )}
           {loading && !data ? <div className="mk-dt"><SkeletonRows rows={4} cols={4} /></div>
             : data && !driveRows.length ? (
               data.searching
                 ? <EmptyState variant="filtered" title="Nothing matched" body={`No file or folder name has "${search.trim()}".`} onClear={() => setSearch('')} />
-                : <EmptyState title="This folder is empty" body="Drag files here, paste a screenshot, or use Upload." />
+                : <EmptyState title="This folder is empty" body={docEditor ? 'Drag files here, paste a screenshot or text, or start a New doc.' : 'Drag files here, paste a screenshot, or use Upload.'} />
             ) : data && (
               <div className="mk-dt mk-drive-table" aria-busy={loading || undefined}>
                 <div className="mk-dt-scroll">

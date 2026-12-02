@@ -976,6 +976,18 @@
       "spec": "docs/specs/drive-share.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-082",
+      "name": "Drive docs: Markdown docs in the drive",
+      "area": "Files",
+      "status": "live",
+      "since": "2026-12-01",
+      "description": "Drive's docEditor option: New doc, .md files open in a Markdown editor with headings, bold, italic, strike, links, lists, checklists, quotes and code; autosave with a version check, rename, Share link, Download and trash; plain text pasted onto the drive becomes a new doc with Undo. MarkdownEditor in @mn/blocks/editor/markdown; GET/PUT /files/:id/text on driveRouter. First used by Project Hub.",
+      "branch": "drive-docs",
+      "spec": "docs/specs/drive-docs.md",
+      "mockup": "https://claude.ai/artifact/9oSYNXVcsrXPqFndcbBdMR",
+      "fromRequest": null
     }
   ]
 }

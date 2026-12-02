@@ -46,6 +46,15 @@ export function driveClient(apiBase = '/api/drive', { fetch: fetchFn, headers = 
     openShare: (token) => call('GET', `/shares/open/${encodeURIComponent(token)}`),
     downloadUrl: (id) => `${base}/files/${id}/download`,
     previewUrl: (id) => `${base}/files/${id}/preview`,
+    /** A .md doc as text: {file, text, version}. */
+    readText: (id) => call('GET', `/files/${id}/text`),
+    /** Save a doc. version = the one readText/saveText returned; a stale one fails with .status 409. */
+    saveText: (id, text, version) => call('PUT', `/files/${id}/text`, { text, version }),
+    /** New .md doc in a folder (an upload of the text). Resolves to the new file. */
+    createDoc(name, text = '', folderId = null) {
+      const blob = new Blob([text], { type: 'text/markdown' });
+      return this.upload(blob, folderId, { name });
+    },
     /** Raw-body upload with progress (0-100). Resolves to the new file. */
     upload(file, folderId = null, { onProgress, name } = {}) {
       return new Promise((resolve, reject) => {

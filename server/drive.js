@@ -36,6 +36,8 @@
  *   DELETE /files/:id                         -> to the trash
  *   GET    /files/:id/download                the bytes, as an attachment
  *   GET    /files/:id/preview                 the bytes inline (images and PDF only)
+ *   GET    /files/:id/text                    -> {file, text, version}   a live .md doc as UTF-8 (2 MB max)
+ *   PUT    /files/:id/text {text, version}    -> {file, version}   save a doc; 409 when version is stale
  *   GET    /trash                             -> {folders, files, retentionDays}
  *   POST   /trash/:type/:id/restore           -> {success, movedToRoot}
  *   DELETE /trash/:type/:id                   permanent (a folder takes its whole subtree)
@@ -47,7 +49,7 @@
 import express from 'express';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { mkdir, stat, unlink } from 'node:fs/promises';
+import { mkdir, readFile, rename, stat, unlink, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export { memoryDriveStore, pgDriveStore, sqliteDriveStore, driveSchemaSql, driveSqliteSchemaSql } from './driveStores.js';
@@ -56,7 +58,10 @@ export const DRIVE_PREVIEWABLE = Object.freeze([
   'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'application/pdf',
 ]);
 const PREVIEWABLE = new Set(DRIVE_PREVIEWABLE);
-export const DRIVE_LIMITS = Object.freeze({ maxBytes: 50 * 1024 * 1024, nameMax: 255, retentionDays: 30, shareDaysMax: 365 });
+export const DRIVE_LIMITS = Object.freeze({ maxBytes: 50 * 1024 * 1024, nameMax: 255, retentionDays: 30, shareDaysMax: 365, docMaxBytes: 2 * 1024 * 1024 });
+
+/** A doc is a Markdown file by name: <Drive docEditor> opens it in the editor; GET/PUT /files/:id/text read and save it. */
+export const isDriveDoc = (name) => /\.(md|markdown)$/i.test(String(name || ''));
 const DAY = 24 * 60 * 60 * 1000;
 const mb = (n) => (n >= 1024 * 1024 ? `${Math.round(n / 1024 / 1024)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} bytes`);
 
@@ -214,7 +219,7 @@ export function driveRouter({
   const formatFile = (row, byId) => ({
     id: row.id, name: row.name, folderId: row.folderId, mimeType: row.mimeType, size: row.size,
     uploadedBy: row.uploadedBy, createdAt: row.createdAt, deletedAt: row.deletedAt ?? null,
-    previewable: PREVIEWABLE.has(row.mimeType), path: pathLabel(row.folderId, byId),
+    previewable: PREVIEWABLE.has(row.mimeType), doc: isDriveDoc(row.name), path: pathLabel(row.folderId, byId),
   });
   const formatShare = (s) => ({ id: s.id, token: s.token, type: s.type, itemId: s.itemId, createdBy: s.createdBy, createdAt: s.createdAt, expiresAt: s.expiresAt });
   const shareExpired = (s) => s.expiresAt && new Date(s.expiresAt).getTime() <= now().getTime();
@@ -411,6 +416,56 @@ export function driveRouter({
   const send = (res, file, headers) => new Promise((resolve, reject) => {
     res.sendFile(path.basename(file.storedName), { root: dir, headers }, (err) => (err ? reject(err) : resolve()));
   });
+
+  // ---- Docs: a Markdown file read and saved as text --------------------------------
+  // version = the stored bytes' mtime, so a save made from a stale copy (another tab)
+  // is refused with 409 instead of silently overwriting. No schema change needed.
+  const docJson = express.json({ limit: DRIVE_LIMITS.docMaxBytes * 2 });
+  const versionOf = (st) => String(Math.round(st.mtimeMs * 1000));
+  async function liveDoc(req) {
+    const id = idParam(req, 'file');
+    const tree = await load();
+    const file = liveFile(tree, id);
+    if (!isDriveDoc(file.name)) fail(415, 'Only .md files open as docs');
+    const absolute = path.join(dir, path.basename(file.storedName));
+    let st;
+    try { st = await stat(absolute); } catch { fail(410, "This file's contents are missing from the server"); }
+    return { file, absolute, st, byId: tree.byId };
+  }
+
+  router.get('/files/:id/text', handle(async (req) => {
+    const { file, absolute, st, byId } = await liveDoc(req);
+    if (st.size > DRIVE_LIMITS.docMaxBytes) fail(413, `Docs open up to ${mb(DRIVE_LIMITS.docMaxBytes)}; download this one instead`);
+    let text;
+    try { text = new TextDecoder('utf-8', { fatal: true }).decode(await readFile(absolute)); } catch { fail(415, "This file isn't UTF-8 text"); }
+    return { file: formatFile(file, byId), text: text.replace(/^\uFEFF/, ''), version: versionOf(st) };
+  }));
+
+  router.put('/files/:id/text', docJson, handle(async (req) => {
+    const text = req.body?.text;
+    if (typeof text !== 'string') fail(400, 'text is required');
+    const bytes = Buffer.from(text, 'utf8');
+    if (bytes.length > DRIVE_LIMITS.docMaxBytes || bytes.length > maxBytes) fail(413, `Docs can be up to ${mb(Math.min(DRIVE_LIMITS.docMaxBytes, maxBytes))}`);
+    const { file, absolute, st, byId } = await liveDoc(req);
+    if (req.body.version != null && String(req.body.version) !== versionOf(st)) fail(409, 'This doc was changed somewhere else. Reload to see the latest.');
+    // Write beside it, then rename over: a crash mid-write never leaves half a doc.
+    const temp = `${absolute}.${randomUUID()}.tmp`;
+    try {
+      await writeFile(temp, bytes);
+      await rename(temp, absolute);
+    } catch (err) {
+      await unlink(temp).catch(() => {});
+      throw err;
+    }
+    // A coarse clock (1 s on some file systems) could give the same version twice: always move it on.
+    let after = await stat(absolute);
+    if (versionOf(after) === versionOf(st)) {
+      await utimes(absolute, after.atime, new Date(st.mtimeMs + 1000));
+      after = await stat(absolute);
+    }
+    const row = await store.updateFile(file.id, { size: bytes.length });
+    return { file: formatFile(row, byId), version: versionOf(after) };
+  }));
 
   router.get('/files/:id/download', handle(async (req, res) => {
     const { file } = await resolveFile(req);

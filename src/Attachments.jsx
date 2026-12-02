@@ -78,17 +78,30 @@ export function filesFromPaste(e) {
   return files.map((f) => nameClipboardFile(f));
 }
 
-/** Calls onFiles with pasted files anywhere inside ref (or the whole page when ref is null). */
-export function usePasteFiles(ref, onFiles, { enabled = true } = {}) {
+/**
+ * Calls onFiles with pasted files anywhere inside ref (or the whole page when ref is null).
+ * onText (optional): called with pasted plain text when there are no files and the paste
+ * isn't into a text field, so a page can turn it into something (Drive makes a doc).
+ */
+export function usePasteFiles(ref, onFiles, { enabled = true, onText } = {}) {
   const cb = useRef(onFiles);
   cb.current = onFiles;
+  const textCb = useRef(onText);
+  textCb.current = onText;
   useEffect(() => {
     if (!enabled) return undefined;
     const target = ref ? ref.current : document;
     if (!target) return undefined;
     const onPaste = (e) => {
       const files = filesFromPaste(e);
-      if (!files.length) return;
+      if (!files.length) {
+        if (!textCb.current || isEditable(e.target)) return;
+        const text = e.clipboardData?.getData?.('text/plain') || '';
+        if (!text.trim()) return;
+        e.preventDefault();
+        textCb.current(text);
+        return;
+      }
       e.preventDefault();
       cb.current?.(files);
     };

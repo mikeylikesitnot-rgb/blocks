@@ -7,7 +7,7 @@ import { XIcon } from '../icons.jsx';
 import { sameHtml, toRichHtml } from './value.js';
 import {
   UndoIcon, RedoIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikeIcon, LinkIcon,
-  BulletListIcon, OrderedListIcon, QuoteIcon, CodeBlockIcon, PencilIcon,
+  BulletListIcon, OrderedListIcon, QuoteIcon, CodeBlockIcon, PencilIcon, Heading1Icon, Heading2Icon, TaskListIcon,
 } from './icons.jsx';
 import './editor.css';
 
@@ -57,12 +57,22 @@ const ITEMS = {
   orderedList: ['Numbered list', '', OrderedListIcon, 'orderedList', (c) => c.toggleOrderedList(), 'orderedList'],
   blockquote: ['Quote', '', QuoteIcon, 'blockquote', (c) => c.toggleBlockquote(), 'blockquote'],
   codeBlock: ['Code block', '', CodeBlockIcon, 'codeBlock', (c) => c.toggleCodeBlock(), 'codeBlock'],
+  heading1: ['Heading 1', '', Heading1Icon, 'heading', (c) => c.toggleHeading({ level: 1 }), 'heading1'],
+  heading2: ['Heading 2', '', Heading2Icon, 'heading', (c) => c.toggleHeading({ level: 2 }), 'heading2'],
+  // Needs TaskList/TaskItem in `extensions` (MarkdownEditor adds them); dropped from the toolbar otherwise.
+  taskList: ['Checklist', '', TaskListIcon, 'taskList', (c) => c.toggleTaskList(), 'taskList'],
 };
 const ACTIVE = Object.values(ITEMS).map((i) => i[5]).filter(Boolean);
+// Active checks that aren't a plain node/mark name.
+const IS_ACTIVE = {
+  heading1: (ed) => ed.isActive('heading', { level: 1 }),
+  heading2: (ed) => ed.isActive('heading', { level: 2 }),
+};
 
 // Drop unknown keys, items whose extension is off, and leading/trailing/double separators.
-function toolbarKeys(toolbar, disable) {
-  const keys = toolbar.filter((k) => k === '|' || (ITEMS[k] && !disable.includes(ITEMS[k][3])));
+// Items whose extension isn't loaded at all (e.g. taskList without the extension) are dropped too.
+function toolbarKeys(toolbar, disable, loaded) {
+  const keys = toolbar.filter((k) => k === '|' || (ITEMS[k] && !disable.includes(ITEMS[k][3]) && (!loaded || loaded.has(ITEMS[k][3]))));
   return keys.filter((k, i) => k !== '|' || (i > 0 && i < keys.length - 1 && keys[i - 1] !== '|'));
 }
 
@@ -97,13 +107,19 @@ function readHeight(key) {
  * - minRows (4) or minHeight (px) set the content height. storageKey makes it user-resizable and
  *   remembers the height in localStorage; resizable without storageKey just allows resizing.
  * - id, ariaLabel, disabled, className as usual. Ctrl/Cmd+K opens the link form.
+ * - extensions: extra Tiptap extensions added after StarterKit (MarkdownEditor passes Markdown and the task list).
+ * - format: 'html' (default) or 'markdown'. Markdown needs the Markdown extension in `extensions`; value and
+ *   onChange are then Markdown text. Use MarkdownEditor from '@mn/blocks/editor/markdown' rather than setting it here.
+ * - autoFocus: put the caret in the editor once it is ready (true = end of the text, 'start').
  */
 export function RichTextEditor({
   value, content, onChange, onUpdate, id, ariaLabel, disabled = false,
   minRows = 4, minHeight, storageKey, resizable = Boolean(storageKey),
   toolbar = DEFAULT_TOOLBAR, disable = [], className = '',
+  extensions: extraExtensions, format = 'html', autoFocus = false,
 }) {
   const html = value !== undefined ? value : content;
+  const md = format === 'markdown';
   const emit = useRef(null);
   emit.current = onChange || onUpdate;
   const openLinkRef = useRef(null);
@@ -115,11 +131,13 @@ export function RichTextEditor({
 
   const disableKey = disable.join(',');
   // Memoized: a fresh extensions array on every render makes useEditor rebuild the editor.
-  const extensions = useMemo(() => editorExtensions({ disable }), [disableKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const extensions = useMemo(() => [...editorExtensions({ disable }), ...(extraExtensions || [])], [disableKey, extraExtensions]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const editor = useEditor({
     extensions,
-    content: toRichHtml(html),
+    content: md ? String(html ?? '') : toRichHtml(html),
+    ...(md ? { contentType: 'markdown' } : {}),
+    ...(autoFocus ? { autofocus: autoFocus === 'start' ? 'start' : 'end' } : {}),
     editable: !disabled,
     editorProps: {
       attributes: {
@@ -138,7 +156,8 @@ export function RichTextEditor({
         return false;
       },
     },
-    onUpdate: ({ editor: ed }) => emit.current?.(ed.isEmpty ? '' : ed.getHTML()),
+    // Markdown ends with exactly one newline, like any text file (a trailing empty block adds blank lines).
+    onUpdate: ({ editor: ed }) => emit.current?.(ed.isEmpty ? '' : md ? `${ed.getMarkdown().replace(/\s+$/, '')}\n` : ed.getHTML()),
   }, [extensions]);
 
   // Outside-in updates only (a different record opened, a form reset). Skipped while focused so
@@ -146,10 +165,16 @@ export function RichTextEditor({
   // isDestroyed: React 19 StrictMode remounts effects and can hand over a torn-down editor.
   useEffect(() => {
     if (!editor || editor.isDestroyed || editor.isFocused) return;
+    if (md) {
+      const incoming = String(html ?? '');
+      if (incoming.trim() === (editor.isEmpty ? '' : editor.getMarkdown()).trim()) return;
+      editor.commands.setContent(incoming, { emitUpdate: false, contentType: 'markdown' });
+      return;
+    }
     const incoming = toRichHtml(html);
     if (sameHtml(incoming, editor.getHTML())) return;
     editor.commands.setContent(incoming, { emitUpdate: false });
-  }, [editor, html]);
+  }, [editor, html, md]);
 
   // emitUpdate false: setEditable otherwise fires onUpdate, which would report an unchanged note as an edit.
   useEffect(() => {
@@ -161,7 +186,10 @@ export function RichTextEditor({
     selector: ({ editor: ed }) => {
       if (!ed || ed.isDestroyed) return null;
       const s = { focused: ed.isFocused, from: ed.state.selection.from, href: null };
-      for (const name of ACTIVE) s[name] = ed.schema.nodes[name] || ed.schema.marks[name] ? ed.isActive(name) : false;
+      for (const name of ACTIVE) {
+        s[name] = IS_ACTIVE[name] ? (ed.schema.nodes.heading ? IS_ACTIVE[name](ed) : false)
+          : ed.schema.nodes[name] || ed.schema.marks[name] ? ed.isActive(name) : false;
+      }
       if (s.link) s.href = ed.getAttributes('link').href || null;
       s.canUndo = ed.can().undo?.() ?? false;
       s.canRedo = ed.can().redo?.() ?? false;
@@ -227,7 +255,7 @@ export function RichTextEditor({
 
   if (!editor) return null;
 
-  const keys = toolbarKeys(toolbar, disable);
+  const keys = toolbarKeys(toolbar, disable, new Set(editor.extensionManager.extensions.map((e) => e.name)));
   const bodyStyle = { '--mk-rte-rows': minRows };
   if (minHeight) bodyStyle.minHeight = minHeight;
   if (resizable && height) bodyStyle.height = height;

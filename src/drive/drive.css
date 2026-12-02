@@ -73,3 +73,37 @@
   .mk-drive-search { width: auto; flex: 1 1 100%; }
   .mk-drive-upload { grid-template-columns: minmax(0, 1fr) 80px 44px; }
 }
+
+/* Docs (docEditor): the editor page for one .md file. */
+.mk-drive-glyph-doc { color: var(--mk-primary); }
+.mk-drive-doc { display: flex; flex-direction: column; gap: var(--mk-space-3); max-width: 880px; margin: 0 auto; width: 100%; }
+.mk-drive-doc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mk-space-2); }
+.mk-drive-doc-back { color: var(--mk-muted); max-width: 40%; }
+.mk-drive-doc-title {
+  flex: 1 1 180px; min-width: 0; font: inherit; font-size: var(--mk-text-lg); font-weight: var(--mk-weight-heading);
+  color: var(--mk-heading); background: transparent; border: 1px solid transparent; border-radius: var(--mk-radius-sm);
+  padding: var(--mk-space-1) var(--mk-space-2);
+}
+.mk-drive-doc-title:hover { border-color: var(--mk-border); }
+.mk-drive-doc-title:focus { outline: none; border-color: var(--mk-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mk-focus) 25%, transparent); }
+.mk-drive-doc-status { font-size: var(--mk-text-xs); color: var(--mk-muted); }
+.mk-drive-doc-actions { display: flex; align-items: center; gap: var(--mk-space-1); margin-left: auto; }
+.mk-drive-doc-loading { display: flex; flex-direction: column; gap: var(--mk-space-2); }
+.mk-drive-doc-editor { background: var(--mk-surface); }
+.mk-drive-doc-editor .mk-rte-toolbar { position: sticky; top: 0; z-index: 2; background: var(--mk-surface); flex-wrap: wrap; }
+.mk-drive-doc-editor .mk-rte-input { font-size: var(--mk-text-base); line-height: 1.65; padding: var(--mk-space-6) var(--mk-space-8); }
+@media (max-width: 639px) {
+  .mk-drive-doc-back { max-width: 100%; }
+  .mk-drive-doc-title { flex-basis: 100%; order: 2; }
+  .mk-drive-doc-status { order: 3; }
+  .mk-drive-doc-actions { order: 1; }
+  /* Phones: the toolbar sits at the bottom, by the thumb, and scrolls sideways. */
+  .mk-drive-doc-editor { display: flex; flex-direction: column; }
+  .mk-drive-doc-editor .mk-rte-toolbar {
+    order: 2; top: auto; bottom: 0; flex-wrap: nowrap; overflow-x: auto;
+    border-bottom: 0; border-top: 1px solid var(--mk-border);
+    border-radius: 0 0 calc(var(--mk-radius) - 1px) calc(var(--mk-radius) - 1px);
+  }
+  .mk-drive-doc-editor .mk-rte-btn { min-width: 44px; min-height: 44px; }
+  .mk-drive-doc-editor .mk-rte-input { padding: var(--mk-space-4); }
+}

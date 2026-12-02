@@ -13,7 +13,7 @@
  *   updateFolder(id, {name?, parentId?, deletedAt?}) -> folder
  *   removeFolder(id)
  *   addFile({folderId, name, storedName, mimeType, size, uploadedBy}) -> file
- *   updateFile(id, {name?, folderId?, deletedAt?}) -> file
+ *   updateFile(id, {name?, folderId?, deletedAt?, size?}) -> file
  *   removeFile(id)
  *   listShares({type?, itemId?}) -> [share]
  *   addShare({token, type, itemId, createdBy, expiresAt}) -> share
@@ -51,7 +51,7 @@ const shareRow = (r) => ({
 
 // Column names for the patchable fields, shared by the SQL stores.
 const FOLDER_COLS = { name: 'name', parentId: 'parent_id', deletedAt: 'deleted_at' };
-const FILE_COLS = { name: 'name', folderId: 'folder_id', deletedAt: 'deleted_at' };
+const FILE_COLS = { name: 'name', folderId: 'folder_id', deletedAt: 'deleted_at', size: 'size_bytes' };
 
 // ---- Memory ------------------------------------------------------------------------
 

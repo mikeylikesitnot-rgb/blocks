@@ -19,3 +19,6 @@ export const OrderedListIcon = make(<path d="M10 6h11M10 12h11M10 18h11M4 6h1v4M
 export const QuoteIcon = make(<path d="M10 7H6a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h3v1a3 3 0 0 1-3 3M20 7h-4a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h3v1a3 3 0 0 1-3 3" />);
 export const CodeBlockIcon = make(<><rect x="3" y="3" width="18" height="18" rx="2" /><path d="m10 9-3 3 3 3M14 15l3-3-3-3" /></>);
 export const PencilIcon = make(<path d="M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8L2 21.4a.5.5 0 0 0 .6.6l4.4-1.3a2 2 0 0 0 .8-.5z" />);
+export const Heading1Icon = make(<path d="M4 12h8M4 18V6M12 18V6M17 12l3-2v8" />);
+export const Heading2Icon = make(<path d="M4 12h8M4 18V6M12 18V6M21 18h-4c0-4 4-3 4-6 0-1.5-2-2.5-4-1" />);
+export const TaskListIcon = make(<><rect x="3" y="5" width="6" height="6" rx="1" /><path d="m3 17 2 2 4-4M13 6h8M13 12h8M13 18h8" /></>);
