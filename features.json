@@ -743,7 +743,7 @@
       "area": "Layout",
       "status": "live",
       "since": "2026-11-27",
-      "description": "usePageTitle / pageTitle: browser tab title per screen, project first, short app suffix, optional status mark (⏳ ⚠ ✓ ●).",
+      "description": "usePageTitle / pageTitle: browser tab title per screen, short app name first (so a cut-short tab still says which app), then project and page, optional status mark ahead (⏳ ⚠ ✓ ●). App-first since v0.77.0.",
       "branch": null,
       "spec": null,
       "mockup": null,

@@ -11,18 +11,19 @@ export const TITLE_STATUS = {
 const clip = (s, max) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
 /**
- * Tab title, most useful words first so the tab stays readable when Chrome
- * cuts it short: "⏳ ImageViewer · IV-015 Fixed-ratio… · Hub".
+ * Tab title, app first so a tab Chrome cuts short still says which app it is
+ * (and a page called "Facebook imports" can't pass for a Facebook tab):
+ * "⏳ Hub · ImageViewer · IV-015 Fixed-ratio…".
  *   pageTitle(['ImageViewer', 'IV-015 Fixed-ratio and exact-size selection'], { app: 'Hub', status: 'busy' })
- * parts: strings (falsy and blank skipped, whitespace squashed, each cut to `max`).
- * app: short app name added last. status: a TITLE_STATUS key or any symbol.
+ * parts: strings, broad to specific (falsy and blank skipped, whitespace squashed, each cut to `max`).
+ * app: short app name, put first. status: a TITLE_STATUS key or any symbol, ahead of everything.
  */
 export function pageTitle(parts, { app, status, sep = ' · ', max = 40 } = {}) {
   const list = (Array.isArray(parts) ? parts : [parts])
     .map((p) => (p == null || p === false ? '' : String(p).replace(/\s+/g, ' ').trim()))
     .filter(Boolean)
     .map((p) => clip(p, max));
-  if (app) list.push(String(app));
+  if (app) list.unshift(String(app));
   const mark = status ? (TITLE_STATUS[status] ?? String(status)) : '';
   const text = list.join(sep);
   return mark ? `${mark} ${text}` : text;
@@ -33,6 +34,7 @@ export function pageTitle(parts, { app, status, sep = ' · ', max = 40 } = {}) {
  * the previous title back when it unmounts. The deepest page wins (its effect
  * runs last), so call it once per screen with that screen's parts.
  *   usePageTitle([project?.name, story && `${story.id} ${story.title}`], { app: 'Hub', status: building ? 'busy' : null });
+ *   // "⏳ Hub · ImageViewer · IV-015 Fixed-ratio…"
  */
 export function usePageTitle(parts, opts = {}) {
   const title = pageTitle(parts, opts);

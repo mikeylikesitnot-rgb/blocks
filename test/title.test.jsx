@@ -3,11 +3,11 @@ import { render } from '@testing-library/react';
 import { pageTitle, usePageTitle, TITLE_STATUS } from '../src/index.js';
 
 describe('pageTitle', () => {
-  it('joins parts most-specific-first with the app last', () => {
-    expect(pageTitle(['ImageViewer', 'Features'], { app: 'Hub' })).toBe('ImageViewer · Features · Hub');
+  it('puts the app first, then the parts in order', () => {
+    expect(pageTitle(['ImageViewer', 'Features'], { app: 'Hub' })).toBe('Hub · ImageViewer · Features');
   });
   it('skips blank parts and squashes whitespace', () => {
-    expect(pageTitle([null, '  Cars  \n list ', '', false, undefined], { app: 'Admin' })).toBe('Cars list · Admin');
+    expect(pageTitle([null, '  Cars  \n list ', '', false, undefined], { app: 'Admin' })).toBe('Admin · Cars list');
   });
   it('cuts long parts with an ellipsis', () => {
     const t = pageTitle(['IV-015 Fixed-ratio and exact-size selection for crops'], { max: 20 });
@@ -19,8 +19,11 @@ describe('pageTitle', () => {
     expect(pageTitle('X', { status: 'attention' })).toBe('⚠ X');
     expect(pageTitle('X', { status: '(3)' })).toBe('(3) X');
   });
+  it('keeps the status ahead of the app', () => {
+    expect(pageTitle(['ImageViewer', 'IV-015'], { app: 'Hub', status: 'busy' })).toBe(`${TITLE_STATUS.busy} Hub · ImageViewer · IV-015`);
+  });
   it('takes a single string', () => {
-    expect(pageTitle('Home', { app: 'Turo' })).toBe('Home · Turo');
+    expect(pageTitle('Home', { app: 'Turo' })).toBe('Turo · Home');
   });
 });
 
@@ -30,9 +33,9 @@ describe('usePageTitle', () => {
   beforeEach(() => { document.title = 'App'; });
   it('sets the title and restores it on unmount', () => {
     const { rerender, unmount } = render(<Page parts={['A']} opts={{ app: 'Hub' }} />);
-    expect(document.title).toBe('A · Hub');
+    expect(document.title).toBe('Hub · A');
     rerender(<Page parts={['B']} opts={{ app: 'Hub', status: 'done' }} />);
-    expect(document.title).toBe('✓ B · Hub');
+    expect(document.title).toBe('✓ Hub · B');
     unmount();
     expect(document.title).toBe('App');
   });

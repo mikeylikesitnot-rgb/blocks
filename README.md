@@ -486,6 +486,11 @@ a Format tab for the picked item and a right Properties panel when the workbench
 the picked item moved from the options strip to the Format tab. Choices are kept in localStorage (`mk-pdf-ribbon`,
 `mk-pdf-layout`, `mk-pdf-props`, `mk-pdf-panels`).
 
+**v0.77.0 Tab titles app first.** No prop changes, but the output order changed: `pageTitle` / `usePageTitle` now put
+`app` first, then the parts: `"⏳ Hub · ImageViewer · IV-015 Fixed-ratio…"` (was `"⏳ ImageViewer · IV-015… · Hub"`).
+Chrome cuts tab titles from the right, so the old order hid the app name and a page like "Facebook imports" read as a
+Facebook tab. Pass parts broad to specific (page, then record). Apps that assert titles in tests need the new order.
+
 ## Work on the kit
 
 ```bash
