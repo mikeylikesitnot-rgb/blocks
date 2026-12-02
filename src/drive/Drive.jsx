@@ -214,7 +214,8 @@ export function Drive({
     }
   }, [client, folderId, openDoc, toast, creatingDoc]);
 
-  usePasteFiles(root, uploadFiles, {
+  // Listens on the whole page while the drive list is showing, so a paste works before anything inside it has focus.
+  usePasteFiles(null, uploadFiles, {
     enabled: view === 'drive',
     onText: docEditor ? (text) => newDoc(text, docNameFromText(text)) : undefined,
   });

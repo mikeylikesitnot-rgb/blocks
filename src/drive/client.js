@@ -49,7 +49,20 @@ export function driveClient(apiBase = '/api/drive', { fetch: fetchFn, headers = 
     /** A .md doc as text: {file, text, version}. */
     readText: (id) => call('GET', `/files/${id}/text`),
     /** Save a doc. version = the one readText/saveText returned; a stale one fails with .status 409. */
-    saveText: (id, text, version) => call('PUT', `/files/${id}/text`, { text, version }),
+    async saveText(id, text, version) {
+      // Raw text, not JSON: an app-wide express.json() limit must not cap a doc.
+      const f = fetchFn || globalThis.fetch;
+      const res = await f(`${base}/files/${id}/text`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'text/markdown; charset=utf-8', ...(version != null ? { 'X-Doc-Version': String(version) } : {}), ...headers },
+        body: text,
+      });
+      let data = null;
+      try { data = await res.json(); } catch { /* empty body */ }
+      if (!res.ok) throw Object.assign(new Error(data?.error || `Save failed (${res.status})`), { status: res.status });
+      return data;
+    },
     /** New .md doc in a folder (an upload of the text). Resolves to the new file. */
     createDoc(name, text = '', folderId = null) {
       const blob = new Blob([text], { type: 'text/markdown' });

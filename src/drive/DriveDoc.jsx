@@ -32,6 +32,20 @@ export function docNameFromText(text, max = 60) {
 }
 
 /**
+ * What in a Markdown file the doc editor can't keep (it would be dropped on the first save):
+ * tables, images, raw HTML, footnotes. Empty list = safe to edit. Code blocks are skipped.
+ */
+export function docUnsupported(md) {
+  const text = String(md || '').replace(/^(```|~~~)[\s\S]*?^\1/gm, '').replace(/`[^`\n]*`/g, '');
+  const found = [];
+  if (/^\s*\|?.*\|.*\n\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/m.test(text)) found.push('tables');
+  if (/!\[[^\]]*\]\([^)]*\)/.test(text)) found.push('images');
+  if (/<\/?[a-z][a-z0-9-]*(\s[^>]*)?\/?>/i.test(text)) found.push('HTML');
+  if (/\[\^[^\]]+\]/.test(text)) found.push('footnotes');
+  return found;
+}
+
+/**
  * One doc open in the editor: name box (renames the file), autosave with a version
  * check, Share link, Download and Move to trash. Drive renders it for ?doc=<id>.
  */
@@ -43,7 +57,10 @@ export function DriveDoc({ id, client, Editor, onBack, onShare, onTitle, rootNam
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [unsupported, setUnsupported] = useState([]); // tables, images… the editor would drop: read-only until "Edit anyway"
   const version = useRef(null);
+  const conflictRef = useRef(false);
+  const pastedText = useRef(null);
 
   const autosave = useAutosave({
     keysEnabled: false, // the editor has its own ⌘Z; ⌘S still isn't needed: it saves as you type
@@ -53,7 +70,7 @@ export function DriveDoc({ id, client, Editor, onBack, onShare, onTitle, rootNam
         version.current = res.version;
         setFile(res.file);
       } catch (err) {
-        if (err.status === 409) setConflict(true);
+        if (err.status === 409) { conflictRef.current = true; setConflict(true); }
         throw err;
       }
     },
@@ -63,6 +80,7 @@ export function DriveDoc({ id, client, Editor, onBack, onShare, onTitle, rootNam
   const load = useCallback(async () => {
     setError('');
     setConflict(false);
+    conflictRef.current = false;
     setLoaded(false);
     try {
       const res = await client.readText(id);
@@ -70,6 +88,8 @@ export function DriveDoc({ id, client, Editor, onBack, onShare, onTitle, rootNam
       setFile(res.file);
       setTitle(docTitleOf(res.file.name));
       reset({ text: res.text });
+      if (pastedText.current == null) pastedText.current = res.text;
+      setUnsupported(docUnsupported(res.text));
       setLoaded(true);
     } catch (err) {
       setError(err.message || "Couldn't open this doc");
@@ -81,8 +101,11 @@ export function DriveDoc({ id, client, Editor, onBack, onShare, onTitle, rootNam
 
   const folderName = useMemo(() => (file?.path ? file.path.split(' / ').at(-1) : rootName), [file, rootName]);
 
+  // After a 409 the pending edit is stale: don't send it again on the way out.
+  const flushSafe = () => (conflictRef.current ? Promise.resolve() : flush());
+
   const back = async () => {
-    await flush();
+    await flushSafe();
     onBack(file?.folderId ?? null);
   };
 
@@ -103,7 +126,18 @@ export function DriveDoc({ id, client, Editor, onBack, onShare, onTitle, rootNam
 
   // Undo for a doc just made from pasted text: trash it and go back, no question asked.
   const undoPaste = async () => {
+    const edited = (autosave.form.text ?? '') !== (pastedText.current ?? '');
+    if (edited) {
+      const ok = await confirm({
+        title: 'Remove this doc?',
+        body: 'You have typed in it since pasting. It goes to the Trash, where it can be restored.',
+        confirmLabel: 'Move to trash',
+      });
+      if (!ok) return;
+    }
     try {
+      conflictRef.current = true; // drop any pending save: the doc is going away
+      reset({ text: autosave.form.text ?? '' });
       await client.deleteFile(id);
       toast('Removed the doc made from your paste');
       onBack(file?.folderId ?? null);
@@ -120,7 +154,7 @@ export function DriveDoc({ id, client, Editor, onBack, onShare, onTitle, rootNam
     });
     if (!ok) return;
     try {
-      await flush();
+      await flushSafe();
       await client.deleteFile(file.id);
       toast(`"${file.name}" moved to the trash`);
       onBack(file.folderId ?? null);
@@ -130,7 +164,7 @@ export function DriveDoc({ id, client, Editor, onBack, onShare, onTitle, rootNam
   };
 
   const download = async () => {
-    await flush();
+    await flushSafe();
     const a = document.createElement('a');
     a.href = client.downloadUrl(file.id);
     a.download = '';
@@ -167,7 +201,7 @@ export function DriveDoc({ id, client, Editor, onBack, onShare, onTitle, rootNam
             if (e.key === 'Escape') { setTitle(docTitleOf(file?.name)); e.currentTarget.blur(); }
           }}
         />
-        {loaded && <SaveStatus autosave={status} revert={false} idleText="Saves as you type" className="mk-drive-doc-status" />}
+        {loaded && !conflict && <SaveStatus autosave={status} revert={false} idleText="Saves as you type" className="mk-drive-doc-status" />}
         <div className="mk-drive-doc-actions">
           <Button variant="secondary" size="sm" disabled={!file} onClick={() => onShare({ type: 'file', id: file.id, name: file.name })}>Share link</Button>
           <MenuButton
@@ -198,6 +232,12 @@ export function DriveDoc({ id, client, Editor, onBack, onShare, onTitle, rootNam
         </Banner>
       )}
       {error && <Banner className="mk-drive-banner" onRetry={load}>{error}</Banner>}
+      {loaded && unsupported.length > 0 && (
+        <Banner tone="warning" className="mk-drive-banner">
+          This file has {unsupported.join(', ')} the editor can&apos;t keep, so it&apos;s read-only here. Download it to edit elsewhere, or{' '}
+          <button type="button" className="mk-link-btn" onClick={() => setUnsupported([])}>edit anyway</button> (they&apos;ll be lost when it saves).
+        </Banner>
+      )}
 
       {!loaded && !error && skeleton}
       {loaded && (
@@ -205,11 +245,11 @@ export function DriveDoc({ id, client, Editor, onBack, onShare, onTitle, rootNam
         <Editor
           key={id}
           value={autosave.form.text ?? ''}
-          onChange={(md) => { if (!conflict) setField('text', md); }}
+          onChange={(md) => { if (!conflictRef.current) setField('text', md); }}
           ariaLabel={title || 'Doc'}
-          disabled={conflict}
+          disabled={conflict || unsupported.length > 0}
           minHeight={420}
-          autoFocus
+          autoFocus={unsupported.length === 0}
           className="mk-drive-doc-editor"
         />
         </Suspense>

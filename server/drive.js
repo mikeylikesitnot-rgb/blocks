@@ -37,7 +37,7 @@
  *   GET    /files/:id/download                the bytes, as an attachment
  *   GET    /files/:id/preview                 the bytes inline (images and PDF only)
  *   GET    /files/:id/text                    -> {file, text, version}   a live .md doc as UTF-8 (2 MB max)
- *   PUT    /files/:id/text {text, version}    -> {file, version}   save a doc; 409 when version is stale
+ *   PUT    /files/:id/text  raw text body, X-Doc-Version header (or JSON {text, version}) -> {file, version}; 409 when stale
  *   GET    /trash                             -> {folders, files, retentionDays}
  *   POST   /trash/:type/:id/restore           -> {success, movedToRoot}
  *   DELETE /trash/:type/:id                   permanent (a folder takes its whole subtree)
@@ -49,7 +49,7 @@
 import express from 'express';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { mkdir, readFile, rename, stat, unlink, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, stat, unlink, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export { memoryDriveStore, pgDriveStore, sqliteDriveStore, driveSchemaSql, driveSqliteSchemaSql } from './driveStores.js';
@@ -159,11 +159,27 @@ export async function purgeDriveTrash({ store, filesDir, retentionDays = DRIVE_L
   const folderIds = new Set(folders.filter(expired).flatMap((f) => descendantIds(f.id, folders)));
   const doomed = files.filter((f) => expired(f) || folderIds.has(f.folderId));
   await purgeFiles(store, filesDir, doomed, log);
+  await sweepTempFiles(filesDir, now(), log);
   for (const id of [...folderIds].reverse()) {
     await store.removeSharesFor('folder', id);
     await store.removeFolder(id);
   }
   return { folders: folderIds.size, files: doomed.length };
+}
+
+// A doc save writes <stored>.<uuid>.tmp then renames it; a crash in between leaves the temp file. Drop ones over a day old.
+async function sweepTempFiles(filesDir, at, log) {
+  let names = [];
+  try { names = await readdir(filesDir); } catch { return; }
+  for (const name of names.filter((n) => n.endsWith('.tmp'))) {
+    const full = path.join(filesDir, name);
+    try {
+      const st = await stat(full);
+      if (at.getTime() - st.mtimeMs > DAY) await unlink(full);
+    } catch (err) {
+      if (err.code !== 'ENOENT') log?.warn?.('[drive] could not remove a stale temp file', err);
+    }
+  }
 }
 
 async function purgeFiles(store, filesDir, rows, log) {
@@ -420,7 +436,24 @@ export function driveRouter({
   // ---- Docs: a Markdown file read and saved as text --------------------------------
   // version = the stored bytes' mtime, so a save made from a stale copy (another tab)
   // is refused with 409 instead of silently overwriting. No schema change needed.
-  const docJson = express.json({ limit: DRIVE_LIMITS.docMaxBytes * 2 });
+  // The text goes as the raw body (text/markdown) with the version in X-Doc-Version, so an app-wide
+  // express.json() (100 KB by default) never sees it. A JSON {text, version} body still works.
+  const docBody = express.text({ type: () => true, limit: DRIVE_LIMITS.docMaxBytes + 1024 });
+  const docRaw = (req, res, next) => (req.is('application/json') && req.body && typeof req.body === 'object' ? next() : docBody(req, res, next));
+  // One save per doc at a time, so two tabs can't both pass the version check before either renames.
+  const docLocks = new Map();
+  const withDocLock = async (id, fn) => {
+    const prev = docLocks.get(id) || Promise.resolve();
+    let release;
+    const mine = new Promise((r) => { release = r; });
+    const chain = prev.then(() => mine);
+    docLocks.set(id, chain);
+    await prev;
+    try { return await fn(); } finally {
+      release();
+      if (docLocks.get(id) === chain) docLocks.delete(id);
+    }
+  };
   const versionOf = (st) => String(Math.round(st.mtimeMs * 1000));
   async function liveDoc(req) {
     const id = idParam(req, 'file');
@@ -441,13 +474,19 @@ export function driveRouter({
     return { file: formatFile(file, byId), text: text.replace(/^\uFEFF/, ''), version: versionOf(st) };
   }));
 
-  router.put('/files/:id/text', docJson, handle(async (req) => {
-    const text = req.body?.text;
+  router.put('/files/:id/text', docRaw, handle(async (req) => {
+    const raw = typeof req.body === 'string';
+    const text = raw ? req.body : req.body?.text;
     if (typeof text !== 'string') fail(400, 'text is required');
+    const version = raw ? req.get('x-doc-version') : req.body.version;
     const bytes = Buffer.from(text, 'utf8');
     if (bytes.length > DRIVE_LIMITS.docMaxBytes || bytes.length > maxBytes) fail(413, `Docs can be up to ${mb(Math.min(DRIVE_LIMITS.docMaxBytes, maxBytes))}`);
+    return withDocLock(idParam(req, 'file'), () => saveDoc(req, bytes, version));
+  }));
+
+  async function saveDoc(req, bytes, version) {
     const { file, absolute, st, byId } = await liveDoc(req);
-    if (req.body.version != null && String(req.body.version) !== versionOf(st)) fail(409, 'This doc was changed somewhere else. Reload to see the latest.');
+    if (version != null && version !== '' && String(version) !== versionOf(st)) fail(409, 'This doc was changed somewhere else. Reload to see the latest.');
     // Write beside it, then rename over: a crash mid-write never leaves half a doc.
     const temp = `${absolute}.${randomUUID()}.tmp`;
     try {
@@ -465,7 +504,7 @@ export function driveRouter({
     }
     const row = await store.updateFile(file.id, { size: bytes.length });
     return { file: formatFile(row, byId), version: versionOf(after) };
-  }));
+  }
 
   router.get('/files/:id/download', handle(async (req, res) => {
     const { file } = await resolveFile(req);

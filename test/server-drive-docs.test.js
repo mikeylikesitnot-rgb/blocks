@@ -2,10 +2,10 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import Database from 'better-sqlite3';
-import { mkdtempSync, rmSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, readdirSync, readFileSync, writeFileSync, utimesSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { driveRouter, isDriveDoc, memoryDriveStore, sqliteDriveStore } from '../server/drive.js';
+import { driveRouter, isDriveDoc, memoryDriveStore, purgeDriveTrash, sqliteDriveStore } from '../server/drive.js';
 
 const STORES = [
   ['memory', (o) => memoryDriveStore(o)],
@@ -25,11 +25,14 @@ describe.each(STORES)('driveRouter docs on the %s store', (_name, makeStore) => 
   });
   const onDisk = () => readFileSync(path.join(dir, readdirSync(dir).find((f) => !f.endsWith('.tmp'))), 'utf8');
 
+  let store;
   beforeEach(() => {
     dir = mkdtempSync(path.join(tmpdir(), 'drive-docs-'));
+    store = makeStore();
     app = express();
+    app.use(express.json()); // an app-wide JSON parser (100 KB) must not cap a raw-text doc save
     app.use((req, _res, next) => { const u = req.get('x-user'); req.user = u ? { name: u } : undefined; next(); });
-    app.use('/drive', driveRouter({ store: makeStore(), filesDir: dir, maxBytes: 1024, onError: (e) => { throw e; } }));
+    app.use('/drive', driveRouter({ store, filesDir: dir, maxBytes: 4 * 1024 * 1024, onError: (e) => { throw e; } }));
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -88,12 +91,46 @@ describe.each(STORES)('driveRouter docs on the %s store', (_name, makeStore) => 
     expect((await as().get(`/files/${bin.id}/text`)).status).toBe(415);
 
     const md = (await as().upload('b.md', 'x')).body;
-    expect((await as().put(`/files/${md.id}/text`, { text: 'y'.repeat(2000) })).status).toBe(413); // over maxBytes 1024
+    expect((await as().put(`/files/${md.id}/text`, { text: 'y'.repeat(2.5 * 1024 * 1024) })).status).toBe(413); // over the 2 MB doc limit
     expect((await as().put(`/files/${md.id}/text`, { nope: 1 })).status).toBe(400);
 
     await as().del(`/files/${md.id}`);
     expect((await as().get(`/files/${md.id}/text`)).status).toBe(404);
     expect((await as().put(`/files/${md.id}/text`, { text: 'z' })).status).toBe(404);
+  });
+
+  it('takes the text as a raw body with X-Doc-Version, past an app-wide 100 KB JSON parser', async () => {
+    const up = (await as().upload('big.md', 'x')).body;
+    const { version } = (await as().get(`/files/${up.id}/text`)).body;
+    const big = 'word '.repeat(300_000); // 1.5 MB
+    const res = await request(app).put(`/drive/files/${up.id}/text`).set('x-user', 'ana')
+      .set('Content-Type', 'text/markdown; charset=utf-8').set('X-Doc-Version', version).send(big);
+    expect(res.status).toBe(200);
+    expect(onDisk()).toBe(big);
+    const stale = await request(app).put(`/drive/files/${up.id}/text`).set('x-user', 'ana')
+      .set('Content-Type', 'text/markdown').set('X-Doc-Version', version).send('older');
+    expect(stale.status).toBe(409);
+  });
+
+  it('two saves sent at once from the same version: one wins, the other gets 409', async () => {
+    const up = (await as().upload('race.md', 'a')).body;
+    const { version } = (await as().get(`/files/${up.id}/text`)).body;
+    const [a, b] = await Promise.all([
+      as().put(`/files/${up.id}/text`, { text: 'from tab A', version }),
+      as().put(`/files/${up.id}/text`, { text: 'from tab B', version }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect(onDisk()).toBe(a.status === 200 ? 'from tab A' : 'from tab B');
+  });
+
+  it('purgeDriveTrash removes temp files over a day old and keeps fresh ones', async () => {
+    writeFileSync(path.join(dir, 'old.md.abc.tmp'), 'x');
+    writeFileSync(path.join(dir, 'new.md.def.tmp'), 'y');
+    const old = new Date(Date.now() - 2 * 24 * 3600 * 1000);
+    utimesSync(path.join(dir, 'old.md.abc.tmp'), old, old);
+    await purgeDriveTrash({ store, filesDir: dir });
+    expect(existsSync(path.join(dir, 'old.md.abc.tmp'))).toBe(false);
+    expect(existsSync(path.join(dir, 'new.md.def.tmp'))).toBe(true);
   });
 
   it('refuses anyone not signed in', async () => {

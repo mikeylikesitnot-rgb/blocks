@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, within, act } from '@testing-library/react';
 import { OverlayProvider } from '../src/index.js';
-import { Drive, docNameFromText, docTitleOf } from '../src/drive/index.js';
+import { Drive, docNameFromText, docTitleOf, docUnsupported } from '../src/drive/index.js';
 import { MarkdownEditor } from '../src/editor/markdown.js';
 import { fakeDriveClient, seedDoc, seedDrive } from '../demo/driveFake.js';
 
@@ -114,6 +114,39 @@ describe('Drive docs', () => {
     expect(doc.deletedAt).toBeTruthy();
   });
 
+  it('a paste works with nothing focused (the page body)', async () => {
+    const { client } = mount();
+    await screen.findByText('Titles');
+    await act(async () => { pasteText(document.body, 'Call Dana back'); });
+    await waitFor(() => expect(client.db.files.some((f) => f.name === 'Call Dana back.md')).toBe(true));
+  });
+
+  it('a .md with a table opens read-only until "edit anyway"', async () => {
+    const { client } = mount();
+    const id = client.addFile({ name: 'Prices.md', mimeType: 'text/markdown', size: 40 }).id;
+    client.db.texts.set(id, '# Prices\n\n| Car | Price |\n|---|---|\n| F-150 | 14900 |\n');
+    fireEvent.click(await screen.findByText('Prices.md'));
+    await screen.findByText(/has tables the editor can.t keep/);
+    expect(editorBox().getAttribute('contenteditable')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'edit anyway' }));
+    await waitFor(() => expect(editorBox().getAttribute('contenteditable')).toBe('true'));
+    expect(client.db.texts.get(id)).toContain('| F-150 | 14900 |'); // nothing saved just by opening
+  });
+
+  it('Undo after typing in a pasted doc asks first', async () => {
+    const { client } = mount();
+    await screen.findByText('Titles');
+    await act(async () => { pasteText(document.body, 'Pasted note'); });
+    await waitFor(() => expect(editorBox()).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Checklist' })); // an edit
+    await waitFor(() => expect(client.db.texts.get(client.db.files.find((f) => f.name === 'Pasted note.md').id)).toMatch(/- \[ \]/), { timeout: 3000 });
+    fireEvent.click(within(screen.getByText(/Made a doc from your pasted text/)).getByRole('button', { name: 'Undo' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Remove this doc?')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Move to trash' }));
+    await screen.findByText('Titles');
+  });
+
   it('pasting into the search box stays text', async () => {
     const { client } = mount();
     await screen.findByText('Titles');
@@ -154,6 +187,15 @@ describe('doc names', () => {
     expect(docNameFromText('   ')).toBe('Pasted text');
     expect(docNameFromText('x'.repeat(100)).length).toBeLessThanOrEqual(60);
     expect(docNameFromText('...hidden')).toBe('hidden');
+  });
+  it('docUnsupported finds what the editor would drop, ignoring code', () => {
+    expect(docUnsupported('# Hi\n\n- [ ] x\n**b** [l](https://x.com)')).toEqual([]);
+    expect(docUnsupported('|a|b|\n|---|---|\n|1|2|')).toEqual(['tables']);
+    expect(docUnsupported('![car](a.png)')).toEqual(['images']);
+    expect(docUnsupported('a <u>b</u>')).toEqual(['HTML']);
+    expect(docUnsupported('note[^1]')).toEqual(['footnotes']);
+    expect(docUnsupported('```\n<div>|a|\n|---|\n```\nand `<b>`')).toEqual([]);
+    expect(docUnsupported('2 < 3 and 5 > 4')).toEqual([]);
   });
   it('docTitleOf drops .md', () => {
     expect(docTitleOf('Notes.md')).toBe('Notes');
