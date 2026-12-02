@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { StrictMode } from 'react';
 import { render } from '@testing-library/react';
-import { pageTitle, usePageTitle, TITLE_STATUS } from '../src/index.js';
+import { pageTitle, usePageTitle, TITLE_STATUS, TITLE_DOT, PageTitleProvider, useFavicon } from '../src/index.js';
 
 describe('pageTitle', () => {
   it('puts the app first, then the parts in order', () => {
@@ -43,5 +44,91 @@ describe('usePageTitle', () => {
     render(<Page parts={['Outer']}><span /></Page>);
     render(<Page parts={['Inner']} />);
     expect(document.title).toBe('Inner');
+  });
+});
+
+describe('PageTitleProvider', () => {
+  beforeEach(() => {
+    document.title = 'Project Hub';
+    document.head.querySelectorAll('link[rel~="icon"]').forEach((l) => l.remove());
+  });
+  it('shows just the app name until a page sets a title, then puts the old title back', () => {
+    const { unmount } = render(<PageTitleProvider app="Hub"><span /></PageTitleProvider>);
+    expect(document.title).toBe('Hub');
+    unmount();
+    expect(document.title).toBe('Project Hub');
+  });
+  it('gives pages the app, and leaving a page goes back to the app name', () => {
+    const { rerender } = render(<PageTitleProvider app="Hub"><Page parts={['FB imports']} /></PageTitleProvider>);
+    expect(document.title).toBe('Hub · FB imports');
+    rerender(<PageTitleProvider app="Hub"><Page parts={['Files']} opts={{ status: 'attention' }} /></PageTitleProvider>);
+    expect(document.title).toBe('⚠ Hub · Files');
+    rerender(<PageTitleProvider app="Hub"><span /></PageTitleProvider>);
+    expect(document.title).toBe('Hub');
+  });
+  it('a page still loading (no parts) leaves the app name', () => {
+    render(<PageTitleProvider app="Hub"><Page parts={[null]} /></PageTitleProvider>);
+    expect(document.title).toBe('Hub');
+  });
+  it('an explicit app wins over the provider', () => {
+    render(<PageTitleProvider app="Hub"><Page parts={['Projects']} opts={{ app: 'Guest' }} /></PageTitleProvider>);
+    expect(document.title).toBe('Guest · Projects');
+  });
+  it('sets the tab icon and removes it again', () => {
+    const { unmount } = render(<PageTitleProvider app="Hub" icon="/icon-192.png"><span /></PageTitleProvider>);
+    expect(document.head.querySelector('link[rel~="icon"]').getAttribute('href')).toBe('/icon-192.png');
+    unmount();
+    expect(document.head.querySelector('link[rel~="icon"]')).toBeNull();
+  });
+});
+
+function Icon({ href, dot }) { useFavicon(href, { dot }); return null; }
+
+describe('useFavicon', () => {
+  it('puts the page\'s own icon back on unmount', () => {
+    document.head.querySelectorAll('link[rel~="icon"]').forEach((l) => l.remove());
+    const own = document.createElement('link');
+    own.rel = 'icon'; own.setAttribute('href', '/favicon.svg'); own.setAttribute('type', 'image/svg+xml');
+    document.head.appendChild(own);
+    const { unmount } = render(<Icon href="/icon-192.png" dot={TITLE_DOT.attention} />);
+    expect(own.getAttribute('href')).toBe('/icon-192.png'); // jsdom has no canvas: plain icon, no dot
+    unmount();
+    expect(own.getAttribute('href')).toBe('/favicon.svg');
+    expect(own.getAttribute('type')).toBe('image/svg+xml');
+  });
+  it('has a dot colour for each status word', () => {
+    expect(Object.keys(TITLE_DOT).sort()).toEqual(Object.keys(TITLE_STATUS).sort());
+  });
+});
+
+function Nest({ outer, inner, status }) { usePageTitle(outer, { status }); return inner ? <Page parts={inner} /> : null; }
+
+describe('PageTitleProvider edge cases', () => {
+  beforeEach(() => { document.title = 'Orig'; });
+  it('unmounting with a page showing restores the original title', () => {
+    const { unmount } = render(<PageTitleProvider app="Hub"><Page parts={['A']} /></PageTitleProvider>);
+    expect(document.title).toBe('Hub · A');
+    unmount();
+    expect(document.title).toBe('Orig');
+  });
+  it('same in StrictMode', () => {
+    const { unmount } = render(<StrictMode><PageTitleProvider app="Hub"><Page parts={['A']} opts={{ status: 'busy' }} /></PageTitleProvider></StrictMode>);
+    expect(document.title).toBe(`${TITLE_STATUS.busy} Hub · A`);
+    unmount();
+    expect(document.title).toBe('Orig');
+  });
+  it('without an app, leaving a page restores the original title', () => {
+    const { rerender } = render(<PageTitleProvider icon="/i.png"><Page parts={['A']} /></PageTitleProvider>);
+    expect(document.title).toBe('A');
+    rerender(<PageTitleProvider icon="/i.png"><span /></PageTitleProvider>);
+    expect(document.title).toBe('Orig');
+  });
+  it('the deeper page wins over a nested parent, also when the parent\'s status changes', () => {
+    const { rerender } = render(<PageTitleProvider app="Hub"><Nest outer={['Proj']} inner={['Proj', 'Story']} /></PageTitleProvider>);
+    expect(document.title).toBe('Hub · Proj · Story');
+    rerender(<PageTitleProvider app="Hub"><Nest outer={['Proj']} inner={['Proj', 'Story']} status="busy" /></PageTitleProvider>);
+    expect(document.title).toBe('Hub · Proj · Story');
+    rerender(<PageTitleProvider app="Hub"><Nest outer={['Proj']} status="busy" /></PageTitleProvider>);
+    expect(document.title).toBe(`${TITLE_STATUS.busy} Hub · Proj`);
   });
 });

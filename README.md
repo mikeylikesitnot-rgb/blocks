@@ -491,6 +491,11 @@ the picked item moved from the options strip to the Format tab. Choices are kept
 Chrome cuts tab titles from the right, so the old order hid the app name and a page like "Facebook imports" read as a
 Facebook tab. Pass parts broad to specific (page, then record). Apps that assert titles in tests need the new order.
 
+**v0.78.0 PageTitleProvider, tab icon dots, naming rules.** No breaking changes. `<PageTitleProvider app icon>` names
+the app once: `usePageTitle` takes `app` from it, the tab reads just the app name while no page sets a title, and a page
+unmounting goes back to the page underneath. With `icon` the tab icon gets a dot for the showing page's status
+(`TITLE_DOT`); `useFavicon(href, { dot })` does that on its own. Rules for naming tabs: [docs/tab-titles.md](docs/tab-titles.md).
+
 ## Work on the kit
 
 ```bash

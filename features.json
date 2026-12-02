@@ -988,6 +988,18 @@
       "spec": "docs/specs/drive-docs.md",
       "mockup": "https://claude.ai/artifact/9oSYNXVcsrXPqFndcbBdMR",
       "fromRequest": null
+    },
+    {
+      "id": "BLK-083",
+      "name": "Tab names: app set once, icon status dot, naming rules",
+      "area": "Layout",
+      "status": "live",
+      "since": "2026-12-02",
+      "description": "PageTitleProvider names the app and tab icon once for every page (app name alone while no page sets a title); the icon gets a red, blue, amber or green dot for the showing page's status (useFavicon, TITLE_DOT). docs/tab-titles.md holds the naming rules.",
+      "branch": "title-provider",
+      "spec": "docs/tab-titles.md",
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }
