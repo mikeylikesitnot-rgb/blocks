@@ -17,7 +17,8 @@
 # With a build command (the rest of the line, run by sh in the repo), the whole repo is
 # cloned, the version is read from the repo's root manifest.json, and only when it changed
 # is the command run and <folder> (the build output) copied in. A failed build keeps the
-# copy in use. Build tools must be on PATH (launchd gets /opt/homebrew/bin:/usr/local/bin).
+# copy in use. Build tools must be on PATH (launchd gets /opt/homebrew/bin:/usr/local/bin);
+# when node isn't, a build adds the default node of nvm, fnm, Volta, mise or asdf (find_node).
 #
 # Each extension lands in ~/.mn-extensions/<name> (MN_EXT_ROOT overrides). Load that folder
 # once with "Load unpacked"; keep "key" in its manifest so the ID never changes. A new
@@ -31,6 +32,35 @@ ROOT=${MN_EXT_ROOT:-$HOME/.mn-extensions}
 LABEL=com.mn.ext-update
 # A headless scheduled run can't answer corepack's "download pnpm?" prompt.
 export COREPACK_ENABLE_DOWNLOAD_PROMPT=${COREPACK_ENABLE_DOWNLOAD_PROMPT:-0}
+
+# launchd starts the job with a bare PATH, and node from a version manager lives in the home
+# folder, so a build command can't find node, npx or corepack. When node isn't on PATH, put the
+# version manager's default node first. Resolved on every run, so a Node upgrade
+# (`nvm alias default 24`) is picked up without reinstalling the schedule.
+NODE_FOUND=""
+find_node() {
+  [ -z "$NODE_FOUND" ] || return 0
+  NODE_FOUND=1
+  command -v node >/dev/null 2>&1 && return 0
+  local dir="" v d nvm=${NVM_DIR:-$HOME/.nvm}
+  if [ -s "$nvm/nvm.sh" ]; then
+    # nvm's own alias lookup (default -> 24 -> v24.x.y); nvm.sh isn't safe under set -eu.
+    v=$(set +eu; NVM_DIR=$nvm; . "$nvm/nvm.sh" --no-use >/dev/null 2>&1; nvm_version default 2>/dev/null) || v=""
+    if [ -n "$v" ] && [ -x "$nvm/versions/node/$v/bin/node" ]; then dir="$nvm/versions/node/$v/bin"; fi
+  fi
+  if [ -z "$dir" ] && [ -d "$nvm/versions/node" ]; then
+    v=$(ls "$nvm/versions/node" | sed -n 's/^v\([0-9][0-9.]*\)$/\1/p' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
+    if [ -n "$v" ] && [ -x "$nvm/versions/node/v$v/bin/node" ]; then dir="$nvm/versions/node/v$v/bin"; fi
+  fi
+  for d in "${FNM_DIR:-$HOME/Library/Application Support/fnm}/aliases/default/bin" \
+           "$HOME/.local/share/fnm/aliases/default/bin" "${VOLTA_HOME:-$HOME/.volta}/bin" \
+           "$HOME/.local/share/mise/shims" "${ASDF_DATA_DIR:-$HOME/.asdf}/shims"; do
+    [ -z "$dir" ] || break
+    if [ -x "$d/node" ]; then dir=$d; fi
+  done
+  if [ -n "$dir" ]; then export PATH="$dir:$PATH"
+  else echo "node is not on PATH or in nvm, fnm, Volta, mise or asdf; a build that needs it will fail" >&2; fi
+}
 
 version_of() { [ -f "$1" ] && sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" | head -1 || true; }
 
@@ -66,6 +96,7 @@ sync_one() {
   if [ -n "$ov" ] && [ "$nv" = "$ov" ]; then echo "$name: $ov (current)"; return 0; fi
   if [ -n "$build" ]; then
     echo "$name: building $nv"
+    find_node
     (cd "$src" && sh -c "$build") || { echo "$name: build failed; kept ${ov:-nothing}" >&2; return 1; }
     [ "$(version_of "$new/manifest.json")" = "$nv" ] || { echo "$name: build left no $sub/manifest.json at $nv; kept ${ov:-nothing}" >&2; return 1; }
   fi

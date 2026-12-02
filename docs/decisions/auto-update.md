@@ -58,3 +58,9 @@
   (e.g. `dist corepack pnpm install --frozen-lockfile && corepack pnpm build`). The helper
   reads the version from the repo's root `manifest.json` and builds only when it changed; a
   failed build keeps the copy in use. Each machine needs node (corepack brings pnpm).
+- launchd runs the job with a bare PATH (`/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin`), and
+  node usually comes from nvm in the home folder, so before a build the helper adds the default
+  node of nvm (its `default` alias, else the newest install), fnm, Volta, mise or asdf when node
+  isn't already on PATH. It is looked up on every run rather than written into the plist, so a
+  Node upgrade needs no reinstall. Without it every scheduled build failed with `npx: command
+  not found` and only hand runs from a shell got through.

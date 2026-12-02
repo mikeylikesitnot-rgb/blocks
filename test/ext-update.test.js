@@ -168,6 +168,39 @@ describe('ops/ext-update.sh', () => {
     expect(() => readFileSync(join(root, '.lock'))).toThrow();
   });
 
+  it('finds the nvm default node for a build when PATH has none (launchd), else the newest nvm node', () => {
+    const d = mkdtempSync(join(tmpdir(), 'extup-'));
+    const home = join(d, 'home');
+    const fakeNode = (v) => {
+      mkdirSync(join(home, `.nvm/versions/node/${v}/bin`), { recursive: true });
+      writeFileSync(join(home, `.nvm/versions/node/${v}/bin/node`), `#!/bin/sh\necho ${v}\n`, { mode: 0o755 });
+    };
+    fakeNode('v9.0.0'); fakeNode('v10.1.0'); fakeNode('v24.2.0');
+    const repo = join(d, 'repo');
+    mkdirSync(repo, { recursive: true });
+    const manifest = (v) => writeFileSync(join(repo, 'manifest.json'), `{ "name": "x", "version": "${v}" }`);
+    manifest('1.0.0');
+    writeFileSync(join(repo, 'build.sh'), 'mkdir -p dist && cp manifest.json dist/ && node > dist/node.txt\n');
+    git(repo, 'init', '-q', '-b', 'main'); git(repo, 'add', '.'); git(repo, 'commit', '-qm', 'one');
+    const conf = join(d, 'conf');
+    writeFileSync(conf, `n file://${repo} main dist sh build.sh\n`);
+    const env = { ...process.env, HOME: home, PATH: '/usr/bin:/bin', MN_EXT_ROOT: join(d, 'root') };
+    for (const k of ['NVM_DIR', 'NVM_BIN', 'FNM_DIR', 'VOLTA_HOME', 'ASDF_DATA_DIR']) delete env[k];
+    const run = () => execFileSync('bash', [script, 'run', conf], { env, encoding: 'utf8', stdio: 'pipe' });
+    const used = () => readFileSync(join(d, 'root/n/node.txt'), 'utf8').trim();
+
+    // nvm.sh present: its default alias wins over the newest install.
+    writeFileSync(join(home, '.nvm/nvm.sh'), 'nvm_version() { [ "$1" = default ] && echo v10.1.0; }\n');
+    expect(run()).toContain('n: none -> 1.0.0');
+    expect(used()).toBe('v10.1.0');
+
+    // No usable nvm.sh: the newest version (numeric order, so 24 beats 9 and 10).
+    rmSync(join(home, '.nvm/nvm.sh'));
+    manifest('1.1.0'); git(repo, 'add', '.'); git(repo, 'commit', '-qm', 'two');
+    expect(run()).toContain('n: 1.0.0 -> 1.1.0');
+    expect(used()).toBe('v24.2.0');
+  });
+
   it('rejects unsafe names', () => {
     const d = mkdtempSync(join(tmpdir(), 'extup-'));
     writeFileSync(join(d, 'conf'), '../evil file:///nope main .\n');
