@@ -27,7 +27,7 @@ describe('apps manifest', () => {
     expect(apps.find((a) => a.name === 'Vitals')).toMatchObject({ kind: 'script-repo', platforms: ['win32', 'darwin'], hook: { win32: 'scripts/apps-hook.ps1', darwin: 'scripts/apps-hook.sh' } });
     expect(apps.find((a) => a.name === 'claude-skills').hook).toEqual({ darwin: 'scripts/apps-hook.sh', win32: 'scripts/apps-hook.ps1' });
     const code = apps.filter((a) => a.kind === 'code-repo').map((a) => a.name);
-    expect(code).toEqual(['AutoDealer', 'TuroApp', 'webmail', 'learning', 'auction', 'BigLoveInstall', 'mungercompany', 'llmlocal']);
+    expect(code).toEqual(['AutoDealer', 'TuroApp', 'webmail', 'learning', 'auction', 'BigLoveInstall', 'mungercompany', 'llmlocal', 'ProjectHub', 'blocks', 'PhoneDeck', 'RustDesk', 'TuroApp-API', 'GVoice']);
     for (const a of apps.filter((x) => x.kind === 'code-repo')) expect(a.hook, `${a.name} needs no hook`).toBeUndefined();
     // Project Hub's agent refuses names outside this pattern.
     for (const a of apps) expect(a.name).toMatch(/^(?=.{1,64}$)[A-Za-z0-9._-]+(?: [A-Za-z0-9._-]+)*$/);
