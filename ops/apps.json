@@ -184,6 +184,58 @@
       "branch": "main",
       "platforms": ["darwin", "win32"],
       "about": "Local LLM experiments (code kept current, not deployed)"
+    },
+    {
+      "name": "ProjectHub",
+      "kind": "code-repo",
+      "repo": "mikeylikesitnot-rgb/projecthub",
+      "branch": "main",
+      "folder": "ProjectHub",
+      "platforms": ["darwin", "win32"],
+      "needs": { "darwin": ["node"], "win32": ["node"] },
+      "about": "Project Hub, this page (code kept current, not built or restarted)"
+    },
+    {
+      "name": "blocks",
+      "kind": "code-repo",
+      "repo": "mikeylikesitnot-rgb/blocks",
+      "branch": "main",
+      "platforms": ["darwin", "win32"],
+      "needs": { "darwin": ["node"], "win32": ["node"] },
+      "about": "Shared UI and server kit, and this installer (code kept current)"
+    },
+    {
+      "name": "PhoneDeck",
+      "kind": "code-repo",
+      "repo": "mikeylikesitnot-rgb/PhoneDeck",
+      "branch": "main",
+      "platforms": ["darwin"],
+      "about": "Mac app to control Android phones over adb (code kept current, not built)"
+    },
+    {
+      "name": "RustDesk",
+      "kind": "code-repo",
+      "repo": "mikeylikesitnot-rgb/RustDesk",
+      "branch": "main",
+      "platforms": ["darwin", "win32"],
+      "about": "Self-hosted RustDesk web client build, Docker (code kept current, not deployed)"
+    },
+    {
+      "name": "TuroApp-API",
+      "kind": "code-repo",
+      "repo": "mikeylikesitnot-rgb/TuroApp-API",
+      "branch": "master",
+      "platforms": ["darwin", "win32"],
+      "about": "Turo fleet API, .NET (code kept current, not deployed)"
+    },
+    {
+      "name": "GVoice",
+      "kind": "code-repo",
+      "repo": "mikeylikesitnot-rgb/GVoice",
+      "branch": "master",
+      "platforms": ["darwin", "win32"],
+      "needs": { "darwin": ["python"], "win32": ["python"] },
+      "about": "Send texts from your Google Voice number, Python (code kept current, not deployed)"
     }
   ]
 }
