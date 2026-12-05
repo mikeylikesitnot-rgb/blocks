@@ -17,7 +17,7 @@ modals, a login screen, sign-in sessions or emails again.
 - **DataTable:** sortable columns, sticky header, drag-to-reorder columns, auto right-aligned numbers, built-in loading/empty/filtered states, and a card list on phones. Pass `singleLayout` when cells hold inputs, selects or buttons: only the layout for the current width is rendered, so each control exists once.
 - **States:** EmptyState (empty / filtered / error), Skeleton, SkeletonRows, SkeletonStats, Banner.
 - **Overlays:** Modal (bottom sheet on phones), plus `useConfirm`, `useAlert` and `useToast` to replace `window.confirm`/`alert`.
-- **Login:** `LoginPage` (password, Google, emailed code, and sign-up when the server allows it), `SessionProvider`, `useSession`, `AuthGate`.
+- **Login:** `LoginPage` (password, Google, emailed code, and sign-up when the server allows it; with Google on it also shows Google One Tap, the "Sign in as …" card in the top right, unless `oneTap={false}`), `SessionProvider`, `useSession`, `AuthGate`.
 - **Rich text editor (`@mn/blocks/editor`, optional):** `RichTextEditor` (Tiptap), `RichText` viewer, lazy `RichTextField`. See below.
 - **Helpers:** `matchesQuery` (forgiving search), `useUrlState` (state kept in `?key=`), `useUrlList` (a list kept as `?key=a,b`), `useTheme` (light/dark/system), and inline SVG icons.
 

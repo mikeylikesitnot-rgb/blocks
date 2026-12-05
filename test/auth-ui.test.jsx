@@ -113,4 +113,55 @@ describe('LoginPage + AuthGate', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByRole('heading', { name: 'Sign in to Test' })).toBeTruthy();
   });
+
+  describe('Google One Tap', () => {
+    function stubGoogle() {
+      const g = { initialize: vi.fn(), renderButton: vi.fn(), prompt: vi.fn(), cancel: vi.fn() };
+      vi.stubGlobal('google', { accounts: { id: g } });
+      window.google = { accounts: { id: g } };
+      return g;
+    }
+    afterEach(() => { delete window.google; });
+
+    it('shows One Tap without auto sign-in, and signs in when the credential arrives', async () => {
+      const g = stubGoogle();
+      const calls = mockServer({ password: true, code: false, google: 'cid.apps.googleusercontent.com' });
+      ui();
+      await waitFor(() => expect(g.prompt).toHaveBeenCalledTimes(1));
+      const opts = g.initialize.mock.calls[0][0];
+      expect(opts.client_id).toBe('cid.apps.googleusercontent.com');
+      expect(opts.auto_select).toBe(false);
+      expect(g.renderButton).toHaveBeenCalled();
+      expect(calls.some(([u]) => u.endsWith('/google'))).toBe(false);
+      opts.callback({ credential: 'tok' });
+      await waitFor(() => expect(calls.some(([u, b]) => u.endsWith('/google') && b.credential === 'tok')).toBe(true));
+    });
+
+    it('oneTap={false} renders only the button', async () => {
+      const g = stubGoogle();
+      mockServer({ password: true, code: false, google: 'cid' });
+      render(<SessionProvider><AuthGate login={{ appName: 'Test', oneTap: false }}><App /></AuthGate></SessionProvider>);
+      await waitFor(() => expect(g.renderButton).toHaveBeenCalled());
+      expect(g.prompt).not.toHaveBeenCalled();
+    });
+
+    it('closes the prompt when the page goes away', async () => {
+      const g = stubGoogle();
+      mockServer({ password: true, code: false, google: 'cid' });
+      const { unmount } = ui();
+      await waitFor(() => expect(g.prompt).toHaveBeenCalled());
+      unmount();
+      expect(g.cancel).toHaveBeenCalled();
+    });
+
+    it('keeps the email form when One Tap is unavailable', async () => {
+      const g = stubGoogle();
+      g.prompt.mockImplementation(() => { throw new Error('blocked'); });
+      mockServer({ password: true, code: false, google: 'cid' });
+      const { container } = ui();
+      expect(await screen.findByLabelText('Email')).toBeTruthy();
+      await waitFor(() => expect(g.prompt).toHaveBeenCalled());
+      expect(container.querySelector('.mk-auth-google')).toBeTruthy();
+    });
+  });
 });

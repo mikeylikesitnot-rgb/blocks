@@ -86,7 +86,7 @@ function loadGoogle() {
   return gsiPromise;
 }
 
-function GoogleButton({ clientId, onCredential }) {
+function GoogleButton({ clientId, onCredential, oneTap = true }) {
   const el = useRef(null);
   const cb = useRef(onCredential);
   cb.current = onCredential;
@@ -95,14 +95,27 @@ function GoogleButton({ clientId, onCredential }) {
     let live = true;
     loadGoogle().then((google) => {
       if (!live || !el.current) return;
-      google.accounts.id.initialize({ client_id: clientId, callback: (r) => cb.current(r.credential) });
+      google.accounts.id.initialize({
+        client_id: clientId,
+        callback: (r) => cb.current(r.credential),
+        // One Tap never signs in by itself: it shows "Sign in as <you>" and waits for the click.
+        auto_select: false,
+        cancel_on_tap_outside: false,
+        use_fedcm_for_prompt: true,
+      });
       google.accounts.id.renderButton(el.current, {
         theme: document.documentElement.dataset.theme === 'dark' ? 'filled_black' : 'outline',
         size: 'large', text: 'continue_with', shape: 'rectangular', width: Math.min(el.current.offsetWidth || 320, 400),
       });
+      // One Tap: Google's own card in the top right when this browser has a Google session.
+      // Dismissed, blocked or unavailable, it does nothing and the button below still works.
+      if (oneTap) { try { google.accounts.id.prompt(); } catch { /* the button and form remain */ } }
     }).catch(() => live && setFailed(true));
-    return () => { live = false; };
-  }, [clientId]);
+    return () => {
+      live = false;
+      if (oneTap) window.google?.accounts?.id?.cancel?.();
+    };
+  }, [clientId, oneTap]);
   if (failed) return null;
   return <div ref={el} className="mk-auth-google" />;
 }
@@ -114,8 +127,10 @@ function GoogleButton({ clientId, onCredential }) {
  * then the emailed code signs them in and creates the account.
  *   <LoginPage appName="NextGen" logo="/logo.svg" subtitle="Staff sign-in" />
  * Inside a SessionProvider it signs the app in by itself; otherwise pass onSignedIn(user).
+ * With Google on it also shows Google One Tap (the "Sign in as …" card, top right) for anyone already
+ * signed in to Google; pass oneTap={false} to show only the button.
  */
-export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedIn, footer }) {
+export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedIn, footer, oneTap = true }) {
   const session = useContext(SessionCtx);
   const apiBase = apiProp || session?.apiBase || '/api/auth';
   const [config, setConfig] = useState(null);
@@ -212,7 +227,7 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
           <>
             {config.google && (
               <>
-                <GoogleButton clientId={config.google} onCredential={google} />
+                <GoogleButton clientId={config.google} onCredential={google} oneTap={oneTap} />
                 {hasForm && <div className="mk-auth-divider"><span>or</span></div>}
               </>
             )}

@@ -136,7 +136,7 @@ const AREAS = [
     { name: 'SessionProvider', does: 'Holds the signed-in user from the server kit\'s /api/auth router.', props: 'apiBase (/api/auth)' },
     { name: 'useSession', does: 'Current session.', props: 'returns {user, loading, refresh, signOut, setUser, apiBase}' },
     { name: 'AuthGate', does: 'Renders children when signed in, the LoginPage when not.', props: 'login (LoginPage props), loading' },
-    { name: 'LoginPage', does: 'Password, Google, emailed code and sign-up, as the server allows.', props: 'appName, logo, subtitle, apiBase, onSignedIn, footer' },
+    { name: 'LoginPage', does: 'Password, Google, emailed code and sign-up, as the server allows.', props: 'appName, logo, subtitle, apiBase, onSignedIn, footer, oneTap (Google One Tap card, default true)' },
   ] },
   { title: 'Editor', sub: '/editor', items: [
     { name: 'RichTextEditor', also: ['DEFAULT_TOOLBAR', 'LINK_PROTOCOLS'], does: 'Tiptap rich text editor that saves the same HTML AutoDealer and TuroApp stored.', props: 'value, onChange(html), toolbar (also heading1, heading2, taskList: shown only when their extension is loaded), disable [extension names], minRows, minHeight, storageKey, resizable, ariaLabel, disabled, extensions (extra Tiptap extensions), format (\'html\' | \'markdown\': use MarkdownEditor), autoFocus (true | \'start\')' },
