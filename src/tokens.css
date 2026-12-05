@@ -92,6 +92,7 @@
   --mk-sidebar-hover: #e5e7eb;
   --mk-sidebar-active: #e1effe;
   --mk-sidebar-w: 248px;
+  --mk-rail-w: 64px;
 
   color-scheme: light;
 }

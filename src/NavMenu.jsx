@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cx } from './cx.js';
 import { Button } from './Button.jsx';
 import { SearchInput } from './Inputs.jsx';
@@ -7,7 +7,8 @@ import { highlight } from './highlight.jsx';
 import { NavCount } from './NavCount.jsx';
 import { useSavedPref } from './savedPref.js';
 import { orderColumns } from './ColumnOrder.jsx';
-import { ArrowUpIcon, ArrowDownIcon, GripIcon, StarIcon, EyeIcon, EyeOffIcon } from './icons.jsx';
+import { ArrowUpIcon, ArrowDownIcon, GripIcon, StarIcon, EyeIcon, EyeOffIcon, ChevronDownIcon, SearchIcon } from './icons.jsx';
+import { useShell } from './shellContext.js';
 
 /** Tells SidebarLayout to open its phone menu (NavMenu sends it for its search shortcut). */
 export const SHELL_OPEN_EVENT = 'mk:shell-open';
@@ -24,9 +25,14 @@ const cleanOrder = (o) => {
   }
   return out;
 };
-const cleanNavPrefs = (v) => ({ fav: strings(v?.fav), order: cleanOrder(v?.order), hidden: strings(v?.hidden) });
+// `folded` (foldable menus) is left out while empty, so older saved choices keep their shape.
+const cleanNavPrefs = (v) => {
+  const p = { fav: strings(v?.fav), order: cleanOrder(v?.order), hidden: strings(v?.hidden) };
+  const folded = strings(v?.folded);
+  return folded.length ? { ...p, folded } : p;
+};
 const EMPTY = { fav: [], order: {}, hidden: [] };
-const isEmpty = (p) => !p.fav.length && !p.hidden.length && !Object.keys(p.order).length;
+const isEmpty = (p) => !p.fav.length && !p.hidden.length && !p.folded?.length && !Object.keys(p.order).length;
 
 /** `keys` in the saved order; unknown keys dropped, new ones slotted after the key they follow by default. */
 export function orderKeys(keys, saved) {
@@ -37,6 +43,7 @@ export function orderKeys(keys, saved) {
 const textOf = (it) => (it.text != null ? String(it.text) : typeof it.label === 'string' ? it.label : '');
 const keywordsOf = (it) => (Array.isArray(it.keywords) ? it.keywords.join(' ') : it.keywords || '');
 /** A page's key: its value. An action item with no value (Sign out) gets one from its text; it is shown but never starred, moved or hidden. */
+const foldKey = (group) => String(group); // Favorites folds under FAV, which no real section name can equal
 const keyOf = (it) => (it.value != null ? String(it.value) : `\u0000${textOf(it)}`);
 const isPage = (it) => it.value != null;
 
@@ -82,6 +89,27 @@ export function arrangeNav(items, prefs, { editing = false } = {}) {
   return out;
 }
 
+/**
+ * What a folded section shows in place of its pages: the sum of their numeric
+ * counts, and whether any counted page is hot. { total: 0 } when nothing counts.
+ */
+export function foldTotal(items) {
+  let total = 0; let hot = false;
+  for (const it of items) {
+    const n = typeof it.count === 'number' ? it.count : /^\d+$/.test(String(it.count ?? '').trim()) ? Number(it.count) : NaN;
+    if (Number.isFinite(n) && n > 0) { total += n; if (it.hot) hot = true; }
+  }
+  return { total, hot };
+}
+
+/** On the icon rail a count is a badge: numbers over 99 read 99+, words ("2 building") become a dot; the full text stays for screen readers. */
+const railCount = (it) => {
+  if (it.count == null || it.count === '') return it;
+  const n = Number(it.count);
+  const short = Number.isFinite(n) && /^\d+$/.test(String(it.count).trim()) ? (n > 99 ? '99+' : String(n)) : '•';
+  return short === String(it.count) ? it : { ...it, count: short, note: it.note || String(it.count) };
+};
+
 /** Pages matching `query` (by text or keywords), hidden ones included so nothing is ever lost. Text matches first. */
 export function searchNav(items, query) {
   const q = String(query || '').trim();
@@ -118,6 +146,13 @@ export function useNavMenu(prefKey, { load, save } = {}) {
     isHidden: (v) => prefs.hidden.includes(String(v)),
     toggleFavorite: (v) => commit({ ...prefs, fav: flip(prefs.fav, String(v)) }),
     toggleHidden: (v) => commit({ ...prefs, hidden: flip(prefs.hidden, String(v)) }),
+    /** Folded sections (foldable menus), by group key (the section name). */
+    isFolded: (group) => (prefs.folded || []).includes(foldKey(group)),
+    toggleFolded: (group) => {
+      const folded = flip(prefs.folded || [], foldKey(group));
+      const { folded: _old, ...rest } = prefs;
+      commit(folded.length ? { ...rest, folded } : rest);
+    },
     /** Put `value` at index `to` of `keys` (the group's current order) and save. */
     moveTo: (group, keys, value, to) => {
       const k = String(value);
@@ -185,8 +220,11 @@ export function NavMenu({
   placeholder = 'Search menu', favoritesLabel = 'Favorites', shortcut = true, className = '',
   editing: editingProp, onEditingChange, editButton = true, hint = true,
   searchExtra, searchMin = 2, searchDelay = 200,
+  foldable = false, currentLabel = 'current page',
 }) {
   const nav = useNavMenu(prefKey, { load, save });
+  const { rail } = useShell();
+  const uid = useId();
   const [query, setQuery] = useState('');
   // Edit mode can be driven from outside (editing + onEditingChange), e.g. an
   // "Edit menu" link in the app's account footer with editButton={false}.
@@ -197,6 +235,13 @@ export function NavMenu({
   const [over, setOver] = useState(null); // { group, key, after }
   const inputRef = useRef(null);
   const navRef = useRef(null);
+
+  // Asks SidebarLayout to slide its menu out (phone, hidden or icon rail), then
+  // focuses the search box once it is visible (and focusable) on the next frame.
+  const openSearch = () => {
+    window.dispatchEvent(new Event(SHELL_OPEN_EVENT));
+    setTimeout(() => { inputRef.current?.focus(); inputRef.current?.select(); }, 30);
+  };
 
   useEffect(() => {
     if (!shortcut) return undefined;
@@ -210,9 +255,7 @@ export function NavMenu({
       const slash = shortcut === true && key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(document.activeElement);
       if (!combo && !slash) return;
       e.preventDefault();
-      window.dispatchEvent(new Event(SHELL_OPEN_EVENT));
-      // The phone menu becomes visible (and focusable) on the next frame.
-      setTimeout(() => { inputRef.current?.focus(); inputRef.current?.select(); }, 30);
+      openSearch();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -293,12 +336,12 @@ export function NavMenu({
     const isOver = over && over.group === group && over.key === k;
     const content = (
       <>
-        {it.icon}
+        {it.icon ?? (rail ? <span className="mk-nav-initials" aria-hidden>{text.slice(0, 2)}</span> : null)}
         <span className="mk-nav-label">
           {searching && typeof it.label === 'string' ? highlight(it.label, query) : it.label}
           {via && <span className="mk-nav-via"> · {highlight(via, query)}</span>}
         </span>
-        <NavCount it={it} />
+        <NavCount it={rail ? railCount(it) : it} />
       </>
     );
     return (
@@ -331,6 +374,7 @@ export function NavMenu({
           type={Tag === 'button' ? 'button' : undefined}
           href={Tag === 'a' ? it.href : undefined}
           className="mk-nav-item"
+          title={rail ? text : undefined}
           aria-current={!canEdit && group !== FAV && it.value === value ? 'page' : undefined}
           onClick={canEdit ? undefined : (e) => pick(it, e)}
         >
@@ -353,7 +397,8 @@ export function NavMenu({
   };
 
   return (
-    <div className={cx('mk-navmenu', editing && 'mk-navmenu-editing', className)}>
+    <div className={cx('mk-navmenu', editing && 'mk-navmenu-editing', rail && 'mk-navmenu-rail', className)}>
+      {rail && <Button variant="ghost" size="sm" className="mk-navmenu-railsearch" icon={SearchIcon} label={placeholder} onClick={openSearch} />}
       <SearchInput
         ref={inputRef}
         className="mk-navmenu-search"
@@ -389,17 +434,35 @@ export function NavMenu({
             {extra.loading && <p className="mk-nav-empty">Searching…</p>}
             {extra.error && <p className="mk-nav-empty">Couldn't search records. Try again.</p>}
           </>
-        ) : groups.map((g) => {
+        ) : groups.map((g, gi) => {
           const keys = g.items.filter(isPage).map(keyOf);
+          const name = g.favorites ? favoritesLabel : g.section;
+          const headed = g.favorites || g.section != null;
+          // Foldable: the heading is a button. The section with the current page
+          // stays open even when folded; the icon rail and Edit menu show everything.
+          const canFold = foldable && headed && !editing && !rail;
+          const folded = canFold && nav.isFolded(g.key);
+          const holdsCurrent = !g.favorites && value != null && g.items.some((it) => it.value === value);
+          const open = !folded || holdsCurrent;
+          const sum = folded && !holdsCurrent && (g.count == null || g.count === '') ? foldTotal(g.items) : null;
+          const listId = `${uid}-grp${gi}`;
           return (
-            <div key={`g:${g.key}`} data-nav-group={g.key} className="mk-nav-group" role="group" aria-label={g.favorites ? favoritesLabel : (typeof g.section === 'string' ? g.section : undefined)}>
-              {(g.favorites || g.section != null) && (
+            <div key={`g:${g.key}`} data-nav-group={g.key} className={cx('mk-nav-group', folded && !open && 'mk-nav-group-folded')} role="group" aria-label={typeof name === 'string' ? name : undefined}>
+              {headed && (canFold ? (
+                <button type="button" className="mk-nav-section mk-nav-fold" aria-expanded={open} aria-controls={open ? listId : undefined} onClick={() => nav.toggleFolded(g.key)}>
+                  <ChevronDownIcon className="mk-nav-fold-icon" />
+                  <span>{name}</span>
+                  {folded && holdsCurrent && <span className="mk-nav-fold-note">{currentLabel}</span>}
+                  {g.count != null && g.count !== '' ? <span className="mk-tabular">{g.count}</span>
+                    : sum && sum.total > 0 ? <span className={cx('mk-nav-fold-total mk-tabular', sum.hot && 'mk-nav-fold-total-hot')}>{sum.total}</span> : null}
+                </button>
+              ) : (
                 <div className="mk-nav-section">
-                  <span>{g.favorites ? favoritesLabel : g.section}</span>
+                  <span>{name}</span>
                   {g.count != null && g.count !== '' && <span className="mk-tabular">{g.count}</span>}
                 </div>
-              )}
-              {g.items.map((it) => row(it, g.key, keys.indexOf(keyOf(it)), keys))}
+              ))}
+              {open && <div id={canFold ? listId : undefined} className="mk-nav-group-items">{g.items.map((it) => row(it, g.key, keys.indexOf(keyOf(it)), keys))}</div>}
             </div>
           );
         })}

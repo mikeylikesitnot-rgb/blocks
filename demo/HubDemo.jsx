@@ -90,9 +90,10 @@ export function HubDemo() {
     <SidebarLayout
       brand="Project Hub"
       collapsible
+      rail
       resizable
       style={{ '--mk-shell-h': '760px' }}
-      sidebar={<NavMenu prefKey="demo.hub.menu" label="Projects" items={nav} value={project} onChange={(v) => { setProject(v); setArea([]); }}
+      sidebar={<NavMenu prefKey="demo.hub.menu" label="Projects" foldable items={nav} value={project} onChange={(v) => { setProject(v); setArea([]); }}
         editing={editingMenu} onEditingChange={setEditingMenu} editButton={false} hint={false}
         searchExtra={demoRecordSearch} placeholder="Search (⌘K)" />}
       footer={<div style={{ display: 'grid', gap: 4 }}>

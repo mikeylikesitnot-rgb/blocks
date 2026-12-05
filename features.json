@@ -1012,6 +1012,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-085",
+      "name": "Foldable menu sections and icon rail",
+      "area": "Layout",
+      "status": "live",
+      "since": "2026-12-05",
+      "description": "NavMenu foldable: click a section name to fold it; a folded section shows the total of its counts (warning colour when any counted page is hot); the section with the current page stays open; folds saved with the other menu choices; search and Edit menu show everything. SidebarLayout rail (with collapsible): the collapse button shrinks the sidebar to an icons-only strip with names as tooltips and counts as badges; the search icon or ⌘K slides the full menu out.",
+      "branch": "menu-fold",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

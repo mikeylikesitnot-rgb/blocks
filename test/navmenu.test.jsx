@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { useState } from 'react';
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
-import { NavMenu, SidebarLayout, arrangeNav, searchNav, navGroups, orderKeys, SHELL_OPEN_EVENT } from '../src/index.js';
+import { NavMenu, SidebarLayout, arrangeNav, searchNav, navGroups, orderKeys, foldTotal, SHELL_OPEN_EVENT } from '../src/index.js';
 
 afterEach(() => { cleanup(); try { localStorage.clear(); } catch { /* */ } });
 
@@ -309,5 +309,127 @@ describe('NavMenu searchExtra', () => {
       await act(async () => { vi.advanceTimersByTime(250); });
       expect(container.textContent).toContain("Couldn't search records");
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('NavMenu foldable', () => {
+  const FOLD_ITEMS = [
+    { section: 'Daily' },
+    { value: 'inbox', label: 'Inbox', count: 4, hot: true, icon: <i>i</i> },
+    { value: 'tasks', label: 'Tasks', count: '206', icon: <i>t</i> },
+    { value: 'qa', label: 'Q&A', count: '2 new', icon: <i>q</i> },
+    { section: 'Admin' },
+    { value: 'upload', label: 'Upload', icon: <i>u</i> },
+    { value: 'users', label: 'Users', count: 0, icon: <i>s</i> },
+  ];
+  function Fold({ value = 'upload', ...p }) {
+    const [v, setV] = useState(value);
+    return <NavMenu prefKey="f.menu" items={FOLD_ITEMS} value={v} onChange={setV} foldable {...p} />;
+  }
+
+  it('sums numeric counts, hot only when a counted page is hot', () => {
+    expect(foldTotal(FOLD_ITEMS.slice(1, 4))).toEqual({ total: 210, hot: true });
+    expect(foldTotal([{ count: 0, hot: true }, { count: 'x' }])).toEqual({ total: 0, hot: false });
+  });
+
+  it('folds a section, shows its total, and remembers it', () => {
+    const { container, unmount } = render(<Fold />);
+    const daily = screen.getByRole('button', { name: 'Daily' });
+    expect(daily.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(daily);
+    expect(daily.getAttribute('aria-expanded')).toBe('false');
+    expect(labels(container)).toEqual(['Upload', 'Users']);
+    const total = container.querySelector('.mk-nav-fold-total');
+    expect(total.textContent).toBe('210');
+    expect(total.className).toContain('mk-nav-fold-total-hot');
+    expect(JSON.parse(localStorage.getItem('f.menu')).folded).toEqual(['Daily']);
+    unmount();
+    const again = render(<Fold />);
+    expect(labels(again.container)).toEqual(['Upload', 'Users']);
+  });
+
+  it('keeps the section with the current page open, with no total, and says why', () => {
+    const { container } = render(<Fold />);
+    fireEvent.click(screen.getByRole('button', { name: 'Admin' }));
+    const admin = screen.getByRole('button', { name: /Admin/ });
+    expect(admin.getAttribute('aria-expanded')).toBe('true');
+    expect(admin.textContent).toContain('current page');
+    expect(labels(container)).toContain('Upload');
+  });
+
+  it('search and Edit menu ignore folds', () => {
+    const { container } = render(<Fold editButton />);
+    fireEvent.click(screen.getByRole('button', { name: 'Daily' }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'task' } });
+    expect(labels(container)).toEqual(['Tasks']);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit menu' }));
+    expect(container.querySelectorAll('.mk-nav-row').length).toBe(5);
+    expect(screen.queryByRole('button', { name: 'Daily' })).toBeNull();
+  });
+
+  it('not foldable: headings stay plain text', () => {
+    render(<Fold foldable={false} />);
+    expect(screen.queryByRole('button', { name: 'Daily' })).toBeNull();
+  });
+});
+
+describe('SidebarLayout rail', () => {
+  function Shell(props) {
+    return (
+      <SidebarLayout collapsible rail brand="App" footer={<p>Footer</p>} {...props}
+        sidebar={<NavMenu prefKey="r.menu" foldable value="upload" items={[
+          { section: 'Daily' }, { value: 'inbox', label: 'Inbox', count: 4, icon: <i>i</i>, onClick: () => {} },
+          { section: 'Admin' }, { value: 'upload', label: 'Upload', icon: <i>u</i>, onClick: () => {} },
+        ]} />}>
+        <p>Page</p>
+      </SidebarLayout>
+    );
+  }
+
+  it('shrinks to icons with names as tooltips, shows every page, and comes back', () => {
+    const changes = [];
+    const { container } = render(<Shell onPinnedChange={(p) => changes.push(p)} />);
+    const shell = container.querySelector('.mk-shell');
+    fireEvent.click(screen.getByRole('button', { name: 'Daily' })); // folded before shrinking
+    fireEvent.click(screen.getByRole('button', { name: 'Shrink menu to icons' }));
+    expect(changes).toEqual([false]);
+    expect(shell.className).toContain('mk-shell-rail');
+    expect(shell.className).toContain('mk-shell-railed');
+    expect(shell.className).not.toContain('mk-shell-unpinned');
+    expect(container.querySelector('.mk-navmenu-rail')).not.toBeNull();
+    // Folds are ignored on the rail: every page has its icon, named by a tooltip.
+    expect(screen.getByRole('button', { name: /Inbox 4/ }).getAttribute('title')).toBe('Inbox');
+    expect(screen.queryByRole('button', { name: 'Daily' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show full menu' }));
+    expect(shell.className).not.toContain('mk-shell-rail');
+    expect(changes).toEqual([false, true]);
+  });
+
+  it('the search icon slides the full menu out over the page', () => {
+    const { container } = render(<Shell pinned={false} />);
+    const shell = container.querySelector('.mk-shell');
+    fireEvent.click(screen.getByRole('button', { name: 'Search menu' }));
+    expect(shell.className).toContain('mk-shell-open');
+    expect(shell.className).not.toContain('mk-shell-railed');
+    expect(screen.getByRole('searchbox')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Inbox 4/ }));
+    expect(shell.className).not.toContain('mk-shell-open');
+    expect(shell.className).toContain('mk-shell-railed');
+  });
+
+  it('Esc closes the opened rail and hands focus to the rail button, not the hidden ☰', () => {
+    const { container } = render(<Shell pinned={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Search menu' }));
+    screen.getByRole('searchbox').focus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(container.querySelector('.mk-shell').className).toContain('mk-shell-railed');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show full menu' }));
+  });
+
+  it('without rail, collapsing still hides the menu', () => {
+    const { container } = render(<Shell rail={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide menu' }));
+    expect(container.querySelector('.mk-shell').className).toContain('mk-shell-unpinned');
   });
 });

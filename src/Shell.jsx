@@ -6,6 +6,7 @@ import { MenuIcon, XIcon, SunIcon, MoonIcon, PanelLeftIcon } from './icons.jsx';
 
 import { SHELL_OPEN_EVENT as SHELL_OPEN } from './NavMenu.jsx';
 import { NavCount } from './NavCount.jsx';
+import { ShellContext } from './shellContext.js';
 
 /**
  * App frame with a sidebar on the left (desktop) that becomes a slide-out
@@ -27,6 +28,12 @@ import { NavCount } from './NavCount.jsx';
  * `sidebarWidth` + `onSidebarWidthChange` to save it (null = the default
  * --mk-sidebar-w); it is reported once per drag, when the drag ends.
  *
+ * `rail` (with `collapsible`): on desktop the collapse button shrinks the
+ * sidebar to an icons-only strip instead of hiding it (pinned=false is the
+ * rail). Page names show as tooltips, counts as small badges, brand and footer
+ * are hidden; NavMenu's search icon (or ⌘K) slides the full menu out over the
+ * page. Phones keep the normal slide-out menu. Items need icons to read well.
+ *
  * A "Skip to content" link comes first in the tab order and jumps past the
  * menu to the page. `skipLabel` renames it; `skipLabel={null}` removes it.
  */
@@ -34,7 +41,7 @@ export function SidebarLayout({
   brand, sidebar, footer, children, label = 'Main', className = '', style,
   collapsible = false, pinned: pinnedProp, defaultPinned = true, onPinnedChange,
   resizable = false, sidebarWidth: widthProp, defaultSidebarWidth = null, onSidebarWidthChange,
-  minWidth = 200, maxWidth = 400, skipLabel = 'Skip to content',
+  minWidth = 200, maxWidth = 400, skipLabel = 'Skip to content', rail = false,
 }) {
   const mainId = useId();
   const [widthState, setWidthState] = useState(defaultSidebarWidth);
@@ -50,12 +57,16 @@ export function SidebarLayout({
   const [open, setOpen] = useState(false);
   const [pinnedState, setPinnedState] = useState(defaultPinned);
   const pinned = !collapsible || (pinnedProp ?? pinnedState);
+  const railMode = collapsible && rail && !pinned;
+  const desktop = useDesktop();
+  const railed = railMode && desktop && !open;
   const setPinned = (next) => {
     if (pinnedProp === undefined) setPinnedState(next);
     onPinnedChange?.(next);
     setOpen(false);
-    // Hiding takes the sidebar away: hand focus to ☰. Pinning keeps the button where it is.
-    if (!next) setTimeout(() => menuBtn.current?.focus(), 0);
+    // Hiding takes the sidebar away: hand focus to ☰. Pinning (or the rail,
+    // which keeps this button on screen) leaves focus where it is.
+    if (!next && !rail) setTimeout(() => menuBtn.current?.focus(), 0);
   };
   // `pinned` turned true from outside while the slide-out was open (a saved
   // choice arriving late): close it, or inert would stay on the page.
@@ -67,6 +78,9 @@ export function SidebarLayout({
   const isDrawer = () => !pinned || window.matchMedia?.('(max-width: 859px)').matches;
   const sideRef = useRef(null);
   const menuBtn = useRef(null);
+  const pinBtn = useRef(null);
+  const railRef = useRef(false);
+  railRef.current = railMode && desktop;
 
   const barRef = useRef(null);
   const mainRef = useRef(null);
@@ -86,8 +100,9 @@ export function SidebarLayout({
       document.removeEventListener('keydown', onKey);
       behind.forEach((el) => el.removeAttribute('inert'));
       // Focus was in the drawer, which is now hidden: hand it back to the menu button.
+      // On the icon rail ☰ is hidden: the rail's own button takes focus instead.
       const a = document.activeElement;
-      if (!a || a === document.body || sideRef.current?.contains(a)) menuBtn.current?.focus();
+      if (!a || a === document.body || sideRef.current?.contains(a)) (railRef.current ? pinBtn.current : menuBtn.current)?.focus();
     };
   }, [open]);
 
@@ -169,11 +184,13 @@ export function SidebarLayout({
   }, [resizable, width, pinned]);
   const shellStyle = width != null ? { ...style, '--mk-sidebar-w': `${width}px` } : style;
 
+  const pinLabel = rail ? (pinned ? 'Shrink menu to icons' : 'Show full menu') : (pinned ? 'Hide menu' : 'Keep menu open');
   // Any nav item click closes the slide-out menu; a pinned desktop sidebar ignores `open`.
   const onSideClick = (e) => { if (open && e.target.closest?.('.mk-nav-item')) setOpen(false); };
 
   return (
-    <div className={cx('mk-shell', open && 'mk-shell-open', !pinned && 'mk-shell-unpinned', resizable && 'mk-shell-resizable', className)} style={shellStyle}>
+    <ShellContext.Provider value={railed ? RAILED : NOT_RAILED}>
+    <div className={cx('mk-shell', open && 'mk-shell-open', !pinned && (railMode ? 'mk-shell-rail' : 'mk-shell-unpinned'), railed && 'mk-shell-railed', resizable && 'mk-shell-resizable', className)} style={shellStyle}>
       {skipLabel && (
         <a
           href={`#${mainId}`}
@@ -195,10 +212,11 @@ export function SidebarLayout({
           {brand && <div className="mk-shell-brand">{brand}</div>}
           {collapsible && (
             <button
+              ref={pinBtn}
               type="button"
               className="mk-shell-pin"
-              aria-label={pinned ? 'Hide menu' : 'Keep menu open'}
-              title={pinned ? 'Hide menu' : 'Keep menu open'}
+              aria-label={pinLabel}
+              title={pinLabel}
               onClick={() => setPinned(!pinned)}
             >
               <PanelLeftIcon />
@@ -229,7 +247,26 @@ export function SidebarLayout({
       )}
       <main ref={mainRef} id={mainId} tabIndex={-1} className="mk-shell-main">{children}</main>
     </div>
+    </ShellContext.Provider>
   );
+}
+
+const RAILED = { rail: true };
+const NOT_RAILED = { rail: false };
+
+/** True at the desktop layout (860px and wider), following window resizes. */
+function useDesktop() {
+  const query = '(min-width: 860px)';
+  const [on, setOn] = useState(() => typeof window === 'undefined' || !window.matchMedia || window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(query);
+    if (!mq) return undefined;
+    const onChange = () => setOn(mq.matches);
+    onChange();
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+  return on;
 }
 
 /**

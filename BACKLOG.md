@@ -8,6 +8,7 @@
 
 ## Done
 
+- 2026-12-05: v0.81.0 Foldable menu and icon rail (BLK-085): NavMenu `foldable` (section headings fold, folded ones show the total of their counts, hot in the warning colour; the current page's section stays open with a "current page" note; saved as `folded` in the menu prefs; search, Edit menu and the rail ignore folds; `foldTotal` exported). SidebarLayout `rail` (with `collapsible`): unpinned on desktop becomes a 64px icon strip (`--mk-rail-w`), names as tooltips, counts as badges, brand and footer hidden; NavMenu's search icon or ⌘K slides the full menu out over the page; phones unchanged. `useShell()` tells a menu it is on the rail. For TuroApp TA-109.
 - 2026-12-05: v0.80.0 Debug captures (BLK-084): `@mn/blocks/server/capture` (`saveCapture`, `readCapture`, `listCaptures`, `redactCapture`): keep what an outside source sent, newest 5 per name, secrets blanked, size-capped, never throws; replay it in a test instead of re-running by hand. For Project Hub Sync FB.
 - 2026-12-02: v0.78.0 Tab names (BLK-083): `PageTitleProvider` (app and icon set once; app name while no page title; leaving a page goes back to the one underneath), `useFavicon` + `TITLE_DOT` (status dot on the tab icon), naming rules in docs/tab-titles.md. For Project Hub, AutoDealer admin, TuroApp.
 - 2026-12-01: v0.77.0 Tab titles app first (BLK-062): `pageTitle` / `usePageTitle` put `app` first ("⏳ Hub · ImageViewer · IV-015…") so a cut-short tab still names its app. Output change only; apps update title tests. For Project Hub, AutoDealer admin, TuroApp.
