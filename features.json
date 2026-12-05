@@ -1024,6 +1024,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-086",
+      "name": "Blocks version check",
+      "area": "Ops",
+      "status": "live",
+      "since": "2026-12-05",
+      "description": "ops/blocks-pins.mjs: run node node_modules/@mn/blocks/ops/blocks-pins.mjs in an app. It fails when the app's package.json files (a client/ folder makes two) pin different Blocks versions, when a lockfile or install is behind its pin, or when the CLAUDE.md blocks: line is stale. Put it in the app's verify so a half-done bump cannot ship the old UI (TuroApp's One Tap shipped on Blocks 0.78 that way).",
+      "branch": "blocks-pins",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }
