@@ -42,6 +42,7 @@ const ENTRIES = [
   { sub: '/browser', file: 'server/browser.js' },
   { sub: '/siteapi', file: 'server/siteapi.js' },
   { sub: '/server/spam', file: 'server/spam.js' },
+  { sub: '/server/capture', file: 'server/capture.js' },
   { sub: '/desktop-update', file: 'server/desktopUpdate.js' },
   { sub: '/ext-update', file: 'src/extUpdate.js' },
   { sub: '/email', file: 'server/email.js', subsetOf: '/server',
@@ -225,6 +226,9 @@ const AREAS = [
     { name: 'spamCheck', also: ['botReason', 'contentReason', 'SPAM_MAYBE_HUMAN'], does: 'Every check in order: bots (filled honeypot, no time-to-fill value, under minMs) then content (fake 555-01xx phone, off-site link, sales pitch); returns the reason and the phrase groups the message hit, or null. The app decides what a hit does (keep as spam, skip alerts, show a fix-it page).', props: '({honeypot, elapsedMs, name, phone, message}, {minMs 3000, allowHosts [], phrases}) -> {reason honeypot|no-timing|too-fast|fake-phone|link|sales-pitch, groups} | null' },
     { name: 'isSalesPitch', also: ['pitchGroups', 'SPAM_PHRASES'], does: 'Vendor-pitch check on message wording: at least 2 different phrase groups (call, opt-out, money, marketing, ai, target, partner, intro), one of them strong. The list is server/spamPhrases.json, PCRE-compatible so PHP sites read the same file.', props: '(text, {phrases}) -> bool; pitchGroups(text) -> [group]' },
     { name: 'hasLink', also: ['isFakePhone'], does: 'Link check (http(s)://, www., [url, <a ) that lets links to your own hosts and their subdomains through; isFakePhone flags the fictional 555-0100..0199 range in any format.', props: '(text, {allowHosts []}); isFakePhone(phone)' },
+  ] },
+  { title: 'Server: debug captures (no deps)', sub: '/server/capture', items: [
+    { name: 'saveCapture', also: ['readCapture', 'listCaptures', 'redactCapture', 'CAPTURE_KEEP', 'CAPTURE_MAX_BYTES', 'CAPTURE_REDACTED'], does: 'Keeps exactly what an outside source sent (a page an extension read, an API reply, a job log) as <dir>/<name>-<time>.json, newest `keep` only, secret-looking keys blanked, cut to maxBytes; never throws. readCapture gets it back for a replay test, so a failed run is debugged from real input instead of re-run by hand.', props: "(dir, name a-z0-9-, data, {keep 5, maxBytes 2 MB}) -> path | null; readCapture(dir, name, {index 0}) -> {at, name, data, truncated?} | null" },
   ] },
   { title: 'Server: siteapi (any website to an API; no deps, captureHar needs playwright-core)', sub: '/siteapi', items: [
     { name: 'siteFetch', also: ['SiteApiError'], does: 'Polite JSON client for one site\'s internal API: one request at a time with minGap between, cookie/token from ~/.config/siteapi/<site>.env, SiteApiError with .expired on 401/403 or an HTML page (logged out, bot wall).', props: '({base, site, minGap 1000, headers (object or (env) => object), timeoutMs, env}) -> {get(path, params), post(path, body, params), call(method, path, {params, body, headers}), env}' },

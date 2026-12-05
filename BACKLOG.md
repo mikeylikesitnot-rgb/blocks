@@ -8,6 +8,7 @@
 
 ## Done
 
+- 2026-12-05: v0.80.0 Debug captures (BLK-084): `@mn/blocks/server/capture` (`saveCapture`, `readCapture`, `listCaptures`, `redactCapture`): keep what an outside source sent, newest 5 per name, secrets blanked, size-capped, never throws; replay it in a test instead of re-running by hand. For Project Hub Sync FB.
 - 2026-12-02: v0.78.0 Tab names (BLK-083): `PageTitleProvider` (app and icon set once; app name while no page title; leaving a page goes back to the one underneath), `useFavicon` + `TITLE_DOT` (status dot on the tab icon), naming rules in docs/tab-titles.md. For Project Hub, AutoDealer admin, TuroApp.
 - 2026-12-01: v0.77.0 Tab titles app first (BLK-062): `pageTitle` / `usePageTitle` put `app` first ("⏳ Hub · ImageViewer · IV-015…") so a cut-short tab still names its app. Output change only; apps update title tests. For Project Hub, AutoDealer admin, TuroApp.
 - 2026-12-01: v0.76.0 Drive docs (BLK-082): `<Drive docEditor>` adds New doc, opens .md files in a Markdown editor (`?doc=<id>`, autosave, rename, Share link, Download, trash, "changed somewhere else" on a stale save) and turns plain text pasted onto the drive into a doc with Undo; `GET/PUT /files/:id/text` on driveRouter (2 MB, temp file + rename, mtime version, 409); `@mn/blocks/editor/markdown` (`MarkdownEditor`: headings, checklists, Markdown in and out; new optional peers `@tiptap/markdown`, `@tiptap/extension-list`); RichTextEditor `extensions`, `format`, `autoFocus` and heading1/heading2/taskList toolbar keys; `usePasteFiles` `onText`. For Project Hub PH-250.

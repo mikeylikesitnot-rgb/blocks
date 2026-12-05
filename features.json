@@ -1000,6 +1000,18 @@
       "spec": "docs/tab-titles.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-084",
+      "name": "Debug captures",
+      "area": "Server",
+      "status": "live",
+      "since": "2026-12-05",
+      "description": "saveCapture keeps what an outside source sent (a page an extension read, an API reply, a job log) on the computer, newest 5 per name, secret-looking keys blanked and size-capped; readCapture gets it back for a replay test. @mn/blocks/server/capture. First used by Project Hub's Sync FB.",
+      "branch": "save-capture",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

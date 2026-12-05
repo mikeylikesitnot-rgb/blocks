@@ -314,6 +314,25 @@ const report = await withPage('https://example.com/reports', async (page) => {
 Headed Chrome binds loopback by default (`--remote-debugging-address` is only honoured headless). While a job is connected, manual downloads in that profile go to Playwright's temp folder.
 Rules (127.0.0.1 only, Mac not VPS, site terms): `docs/decisions/browser.md`.
 
+## Debug captures
+
+When a bug depends on something outside the app (a page an extension read, an
+API reply, a job's log), keep what came in and debug from that instead of
+asking someone to click again:
+
+```js
+import { saveCapture, readCapture } from '@mn/blocks/server/capture';
+
+// In the route, before any checks, so a rejected input is kept too:
+saveCapture(join(DATA_DIR, 'captures'), 'fb-sync', req.body);   // newest 5 kept, secrets blanked, never throws
+
+// In a test or a scratch script, replay the real thing:
+const { data } = readCapture(dir, 'fb-sync');
+```
+
+Copy a capture into `test/fixtures/` to turn it into a regression test. Captures
+stay on the computer: keep their folder out of git.
+
 ## PDF workbench
 
 `import { PdfWorkbench } from '@mn/blocks/pdf'` (needs pdfjs-dist, pdf-lib and fflate, and an `OverlayProvider`).
