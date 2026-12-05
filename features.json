@@ -1036,6 +1036,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-087",
+      "name": "Facebook Marketplace manager",
+      "area": "Components",
+      "status": "live",
+      "since": "2026-12-05",
+      "description": "MarketplaceManager + marketplaceRouter (promoted from AutoDealer and Project Hub): items and app subjects like cars, Facebook state and figures, List / Relist / Take down / Sync in Chrome through the extension, sync review, Facebook profiles, bulk actions; Postgres, SQLite or memory stores.",
+      "branch": null,
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

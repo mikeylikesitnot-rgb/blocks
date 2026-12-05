@@ -207,6 +207,47 @@ Writes are rate-limited per person and per kind (`limits: {posts, votes, comment
 The view and filters live in the URL (`?qa=12`, `?qa=ask`, `qaSort`, `qaTag`, `qaQ`, `qaPage`).
 The demo's Q&A tab runs the board in the browser; `npm run example` serves the real API at `/api/qa`.
 
+## Facebook Marketplace manager
+
+One page for everything listed on Facebook Marketplace (promoted from AutoDealer's Marketplace
+tab and Project Hub's FB items, which ran the same rules twice). The Project Hub Chrome extension
+does the Facebook part in the person's own Chrome; this only records what it reports. It never
+publishes or deletes. Server:
+
+```js
+import { marketplaceRouter, pgMarketplaceStore, marketplaceSchemaSql, carFit } from '@mn/blocks/server/marketplace';
+const opts = { subjects: { vehicle: 'vehicle_id' } };   // a column per extra kind; items are built in
+await pool.query(marketplaceSchemaSql(opts));            // idempotent; safe on AutoDealer's marketplace_* tables
+app.use('/api/marketplace', requireAuth, marketplaceRouter({
+  store: pgMarketplaceStore(pool, opts),                // or sqliteMarketplaceStore(db, opts) / memoryMarketplaceStore()
+  photosDir: path.join(dataDir, 'marketplace-photos'),
+  subjects: { vehicle: { label: 'Car', plural: 'Cars', list, get, listing: (car, { description }) => buildListing(car, description), fit: carFit } },
+  owners: ['dealership', 'personal'],                    // optional
+  user: (req) => req.admin?.username,
+  debugDir,                                              // optional: sync captures and job logs
+}));
+```
+
+Screen (needs `OverlayProvider`):
+
+```jsx
+import { MarketplaceManager } from '@mn/blocks/marketplace';
+<MarketplaceManager apiBase="/api/marketplace" beforeList={async (row) => row.kind === 'vehicle' ? openAdPreview(row) : undefined} />
+```
+
+- **Profiles**: one per Facebook account (AutoDealer: `tables: { profiles: 'fb_profiles' }`).
+  "Acting as" picks the one this Chrome is signed in to; every listing and sync records it. A thing
+  can be live on several profiles (`posts` per row). A sync finds a post by its Facebook id on any
+  profile but matches titles only within its own; a profile linked to an account refuses to run
+  when the extension reports a different login. `followItemPrice: true` lets Facebook's price
+  overwrite an item's (Project Hub).
+- **Bulk**: tick rows to take several down in Chrome one after another, or record "FB price
+  updated", "Renewed" or "Taken down by hand" for all of them.
+- **Relist**: a fresh post linked to the old listing; the old one shows as "Older post still up"
+  until it is taken down.
+
+The demo's Marketplace tab runs the real page on a fake client and a pretend extension.
+
 ## Add sign-in to an app
 
 Server (Express + Postgres):
