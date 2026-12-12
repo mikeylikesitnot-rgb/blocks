@@ -570,4 +570,8 @@ npm run catalog   # rewrite CATALOG.md after adding or changing an export
 read instead of the source. It is generated from `scripts/catalog.mjs`: a new export
 needs a line there, or `npm test` fails.
 
+Tests run on Node 22 to 26. Node 25+ has its own global `localStorage` that hides jsdom's, so
+`vite.config.js` starts the test workers with `--no-experimental-webstorage` (only where
+that Node knows the flag); keep vitest on the `forks` pool.
+
 Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-guide.md).

@@ -1048,6 +1048,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-088",
+      "name": "Tests pass on Node 26",
+      "area": "Foundation",
+      "status": "live",
+      "since": "2026-12-12",
+      "description": "vite.config.js runs the vitest workers with --no-experimental-webstorage (only where the running Node knows the flag), so Node 25+'s own global localStorage, undefined without --localstorage-file, no longer hides jsdom's. npm run verify passes on Node 22, 24 and 26; test/web-storage.test.js guards it.",
+      "branch": null,
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }
