@@ -1060,6 +1060,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-089",
+      "name": "Mail bridge",
+      "area": "Components",
+      "status": "live",
+      "since": "2026-12-12",
+      "description": "MailBridge + mailBridgeRouter: copies any IMAP mailbox (DreamHost, Yahoo, iCloud, Zoho, cPanel hosts…) into Gmail with the Gmail API's messages.import, replacing Gmail's retired \"Check mail from other accounts\"; provider presets, Connect Gmail, Test connection, dedupe and resume, back-off, activity, Send mail as settings; Postgres, SQLite or memory stores.",
+      "branch": null,
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

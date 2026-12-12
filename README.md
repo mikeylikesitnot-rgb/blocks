@@ -248,6 +248,53 @@ import { MarketplaceManager } from '@mn/blocks/marketplace';
 
 The demo's Marketplace tab runs the real page on a fake client and a pretend extension.
 
+## Mail bridge (any mailbox into Gmail)
+
+Gmail stopped fetching mail from other accounts in 2026 (POP "Check mail from other accounts" and
+Gmailify). The mail bridge does it on the app's server instead: every few minutes it reads each
+mailbox over IMAP (DreamHost, Yahoo, iCloud, Zoho, Fastmail, GoDaddy, a cPanel host, any IMAP
+server) and adds new mail to Gmail with the Gmail API's `messages.import`. Mail lands like
+delivered mail (Inbox, label, spam filter, original sender and date) and, unlike forwarding, is
+never rejected for failing SPF/DMARC. Replies go out through Gmail's own "Send mail as"; the page
+shows the SMTP settings to paste. Outlook.com/Microsoft 365 and Proton are listed but refused:
+they no longer allow password sign-in over IMAP. Server (needs the optional peer `imapflow`):
+
+```js
+import { mailBridgeEngine, mailBridgeRouter, pgMailBridgeStore, mailBridgeSchemaSql } from '@mn/blocks/server/mail-bridge';
+await pool.query(mailBridgeSchemaSql());                 // idempotent
+const bridge = mailBridgeEngine({
+  store: pgMailBridgeStore(pool),                       // or sqliteMailBridgeStore(db) / memoryMailBridgeStore()
+  secret: process.env.SESSION_SECRET,                   // encrypts mailbox passwords and Gmail tokens at rest
+  google: { clientId, clientSecret, redirectUri: 'https://admin.example.com/api/mail-bridge/google/callback' },
+});
+app.use('/api/mail-bridge', requireRole('admin'), mailBridgeRouter({ engine: bridge, returnTo: '/mail-bridge' }));
+bridge.start();                                          // every account every 5 minutes (everyMs)
+```
+
+Screen (needs `OverlayProvider`):
+
+```jsx
+import { MailBridge } from '@mn/blocks/mail-bridge';
+<MailBridge apiBase="/api/mail-bridge" />
+```
+
+**Google setup, once per app:** in Google Cloud, enable the Gmail API, set the OAuth consent
+screen to External and **publish it** (in "Testing", Google expires the tokens after 7 days), and
+create a *Web application* client whose redirect URI is the router's `/google/callback`. The
+bridge asks only for `gmail.insert` and `gmail.labels`: it can add mail and labels, never read or
+delete. An unverified app works for your own accounts after one "Advanced → Go to …" click.
+
+- **Safe by default:** the first check copies only mail that arrives after it (or everything / the
+  last N days, chosen per mailbox); mail stays in the mailbox unless *after copying* says mark
+  read, move or delete; the place is saved after every message and Message-IDs already copied are
+  skipped, so a failure part-way or a server-side mailbox rebuild never loses or doubles mail.
+- **Failures:** shown on the row in plain words ("use an app password"); a failing mailbox backs off
+  1, 2, 4… minutes up to an hour so a wrong password doesn't get the address locked. Check now always runs.
+- **One process:** the timer and the Gmail sign-in state live in the engine, so run one instance
+  (the usual single VPS process). See [docs/decisions/mail-bridge.md](docs/decisions/mail-bridge.md).
+
+The demo's Mail bridge tab runs the real page on a fake client.
+
 ## Add sign-in to an app
 
 Server (Express + Postgres):
