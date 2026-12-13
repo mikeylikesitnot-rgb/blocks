@@ -1087,15 +1087,24 @@
     },
     {
       "id": "BLK-091",
-      "name": "Verifier browser checks (Claude in Chrome)",
+      "name": "Verifier browser checks",
       "area": "Foundation",
       "status": "planned",
       "since": "2026-12-12",
-      "description": "Let the verifier run browser try-it steps with Claude in Chrome (load pages, click through, read the console) instead of returning them as human-only.",
+      "description": "When the verifier checks a change, I want it to open my local pages in Chrome, click through the try-it steps and read the console itself, so I only get the steps that truly need me. If Chrome isn't connected, those steps still come back as mine to do.",
       "branch": null,
       "spec": null,
       "mockup": null,
-      "fromRequest": null
+      "fromRequest": null,
+      "story": "As the owner, I want the verifier to run browser try-it steps with Claude in Chrome, so I only do the steps that need my login or a real account.",
+      "acceptance": [
+        "With Chrome connected, the verifier loads the local pages, clicks through the try-it steps and attaches the result of each step, including any console errors, as evidence.",
+        "Without Chrome connected, browser steps come back as HUMAN-ONLY with exact steps, and are never marked PASS.",
+        "A page that logs a console error, or a click that doesn't do what the step says, comes back as FAIL with the steps to reproduce it.",
+        "The verifier only types into forms on localhost. It never sends, posts, publishes, buys or signs in, and never types into outside sites.",
+        "On a login or checkpoint page it stops and returns the step as a QUESTION or HUMAN-ONLY, without entering credentials.",
+        "The verifier handoff doc and the verifier's own rules say it has a browser when Chrome is connected, so the old 'no browser tools' line is gone."
+      ]
     }
   ]
 }
