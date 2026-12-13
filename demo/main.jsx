@@ -19,6 +19,7 @@ import { DriveDemo } from './DriveDemo.jsx';
 import { SectionTabDemo } from './SectionTabDemo.jsx';
 import { PdfDemo } from './PdfDemo.jsx';
 import { MarketplaceDemo } from './MarketplaceDemo.jsx';
+import { MailBridgeDemo } from './MailBridgeDemo.jsx';
 
 const TRIPS = Array.from({ length: 40 }, (_, i) => ({
   id: i + 1,
@@ -96,7 +97,7 @@ function Demo() {
         }
       >
         <Tabs value={tab} onChange={setTab} label="Sections"
-          items={[{ value: 'components', label: 'Components' }, { value: 'list', label: 'List page', count: rows.length }, { value: 'table', label: 'Table' }, { value: 'filters', label: 'Filters' }, { value: 'states', label: 'States' }, { value: 'hub', label: 'Project hub' }, { value: 'editor', label: 'Editor' }, { value: 'attachments', label: 'Attachments' }, { value: 'changelog', label: 'Changelog' }, { value: 'autosave', label: 'Autosave' }, { value: 'sections', label: 'Long page' }, { value: 'qa', label: 'Q&A' }, { value: 'drive', label: 'Files' }, { value: 'marketplace', label: 'Marketplace' }, { value: 'pdf', label: 'PDF' }, { value: 'login', label: 'Login' }]} />
+          items={[{ value: 'components', label: 'Components' }, { value: 'list', label: 'List page', count: rows.length }, { value: 'table', label: 'Table' }, { value: 'filters', label: 'Filters' }, { value: 'states', label: 'States' }, { value: 'hub', label: 'Project hub' }, { value: 'editor', label: 'Editor' }, { value: 'attachments', label: 'Attachments' }, { value: 'changelog', label: 'Changelog' }, { value: 'autosave', label: 'Autosave' }, { value: 'sections', label: 'Long page' }, { value: 'qa', label: 'Q&A' }, { value: 'drive', label: 'Files' }, { value: 'marketplace', label: 'Marketplace' }, { value: 'mail-bridge', label: 'Mail bridge' }, { value: 'pdf', label: 'PDF' }, { value: 'login', label: 'Login' }]} />
       </PageHeader>
 
       {tab === 'components' && (
@@ -253,6 +254,7 @@ function Demo() {
       {tab === 'qa' && <QaDemo />}
       {tab === 'drive' && <DriveDemo />}
       {tab === 'marketplace' && <MarketplaceDemo />}
+      {tab === 'mail-bridge' && <MailBridgeDemo />}
 
       {tab === 'login' && (
         <Panel flush>
