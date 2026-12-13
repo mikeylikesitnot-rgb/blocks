@@ -1096,6 +1096,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-092",
+      "name": "Stage cards",
+      "area": "Components",
+      "status": "live",
+      "since": "2026-12-13",
+      "description": "StageCards: a pipeline's stages as one row of clickable KPI tiles, the active one outlined; StatCard gains pressed and disabled.",
+      "branch": null,
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }
