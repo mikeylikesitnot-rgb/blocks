@@ -1072,6 +1072,30 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-090",
+      "name": "Verifier handoff",
+      "area": "Foundation",
+      "status": "live",
+      "since": "2026-12-12",
+      "description": "agents/verifier.md + docs/decisions/handoff.md: the agent that builds a change hands its acceptance criteria and try-it steps to a second agent, which reports pass, fail, question or human-only per step. Fails go back to the builder (2 rounds max); questions go to the user.",
+      "branch": null,
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
+    },
+    {
+      "id": "BLK-091",
+      "name": "Verifier browser checks (Claude in Chrome)",
+      "area": "Foundation",
+      "status": "planned",
+      "since": "2026-12-12",
+      "description": "Let the verifier run browser try-it steps with Claude in Chrome (load pages, click through, read the console) instead of returning them as human-only.",
+      "branch": null,
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }
