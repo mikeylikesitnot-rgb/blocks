@@ -50,6 +50,37 @@ IMAP exists only through Proton Mail Bridge on a desktop. The preset list lives 
 in the engine's memory. Admin apps run one Node process on one VPS, so that is enough; an app that
 scales out runs `engine.start()` on one instance only and keeps the Google callback sticky.
 
+**Where it runs (2026-12-13).** The module is a library: it copies mail only while some Node
+process runs `engine.start()`, and Connect Gmail needs that process to serve an HTTPS callback.
+The DFW Techies site is static HTML on DreamHost shared hosting (no Node, no sign-in, no
+database), so it cannot mount it. For the one DFW Techies mailbox we chose the standalone Python
+script (stdlib only, the same rules: UIDVALIDITY + last UID, Message-ID dedupe, `messages.import`)
+run by DreamHost cron every 5 minutes, kept in the dfwtechies repo: nothing new to host, patch or
+pay for, and setup is a one-time SSH job. The cost is no settings page (the log and Gmail's
+"Mail bridge" label show it works) and a second implementation outside Blocks.
+
+Move to this module, run as a small service, when several mailboxes or people need it, or setup
+should not need SSH. The plan for that day:
+
+- **Service.** A small repo (e.g. `mail-bridge-service`): Express with Blocks sign-in, `engine.start()`
+  with `sqliteMailBridgeStore`, `mailBridgeRouter` under `/api/mail-bridge`, a page with `<MailBridge>`.
+- **Host: GCP Compute Engine e2-micro** (always-free tier in us-central1, us-east1 or us-west1;
+  30 GB standard disk). An always-on VM fits: the engine's timer, run guard and OAuth `state` live
+  in memory, SQLite needs a lasting disk, and there are no cold starts. Debian, Node LTS, a
+  systemd unit (`Restart=always`), Caddy in front for automatic HTTPS. Upkeep: unattended-upgrades
+  for OS patches, a nightly copy of the SQLite file (Blocks `ops/` backup script or a snapshot
+  schedule).
+- **Domain.** A subdomain such as `mail.dfwtechies.com`: an A record at DreamHost DNS to the VM's
+  static IP. Google needs `https://mail.dfwtechies.com/api/mail-bridge/google/callback` as an
+  authorised redirect URI on the OAuth client (Web application), with the consent screen in
+  production.
+- **Not Cloud Run.** It scales to zero, so a scheduler would have to wake it every 5 minutes, and
+  its disk does not last, so SQLite would become Cloud SQL (billed hourly). More parts and money
+  for one small loop.
+- **Moving over.** Connect Gmail and re-add each mailbox in the page (passwords are not carried
+  across); set its first check to `new` so nothing is copied twice (the Message-ID records do not
+  move either), then remove the DreamHost cron line.
+
 **IMAP library.** `imapflow` as an optional peer (Blocks' rule: server libraries are optional peers
 so client installs stay small). The engine only uses a seven-method adapter (`imapflowAdapter`),
 which is what the tests fake; a real-server smoke test ran it against a local IMAP server.
