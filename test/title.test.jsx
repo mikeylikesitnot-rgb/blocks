@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { StrictMode } from 'react';
 import { render } from '@testing-library/react';
-import { pageTitle, usePageTitle, TITLE_STATUS, TITLE_DOT, PageTitleProvider, useFavicon } from '../src/index.js';
+import { pageTitle, usePageTitle, TITLE_STATUS, TITLE_DOT, PageTitleProvider, useFavicon, titleParts } from '../src/index.js';
 
 describe('pageTitle', () => {
   it('puts the app first, then the parts in order', () => {
@@ -130,5 +130,25 @@ describe('PageTitleProvider edge cases', () => {
     expect(document.title).toBe('Hub · Proj · Story');
     rerender(<PageTitleProvider app="Hub"><Nest outer={['Proj']} status="busy" /></PageTitleProvider>);
     expect(document.title).toBe(`${TITLE_STATUS.busy} Hub · Proj`);
+  });
+});
+
+describe('titleParts', () => {
+  const t = (parts) => pageTitle(parts, { app: 'Admin' });
+  it('names the common pages the same way in every app', () => {
+    expect(t(titleParts.list('Vehicles'))).toBe('Admin · Vehicles');
+    expect(t(titleParts.list('Vehicles', 'Sold'))).toBe('Admin · Vehicles · Sold');
+    expect(t(titleParts.record('Vehicles', '2021 Toyota Camry SE'))).toBe('Admin · Vehicles · 2021 Toyota Camry SE');
+    expect(t(titleParts.edit('Vehicles', '2021 Toyota Camry SE'))).toBe('Admin · Vehicles · Edit 2021 Toyota Camry SE');
+    expect(t(titleParts.create('Vehicles', 'vehicle'))).toBe('Admin · Vehicles · New vehicle');
+    expect(t(titleParts.search(null, 'camry'))).toBe('Admin · Search · “camry”');
+    expect(t(titleParts.settings('Users'))).toBe('Admin · Settings · Users');
+    expect(t(titleParts.signIn())).toBe('Admin · Sign in');
+    expect(t(titleParts.notFound('Vehicle'))).toBe('Admin · Vehicle not found');
+    expect(t(titleParts.error())).toBe('Admin · Error');
+  });
+  it('drops a name that is still loading', () => {
+    expect(t(titleParts.record('Vehicles', null))).toBe('Admin · Vehicles');
+    expect(t(titleParts.edit('Vehicles', undefined))).toBe('Admin · Vehicles · Edit');
   });
 });

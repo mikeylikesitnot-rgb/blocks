@@ -5,7 +5,7 @@ import premiumCss from '../src/premium.css?inline';
 import {
   Button, CopyButton, Badge, PageHeader, Panel, StageCards, StatCard, StatGrid, Tabs, Segmented, Toolbar,
   Input, Textarea, SearchInput, Select, Field, EmptyState, SkeletonRows, SkeletonStats, Banner,
-  DataTable, Modal, OverlayProvider, useConfirm, useToast, useUrlState, useTheme, matchesQuery, usePageTitle,
+  DataTable, Modal, OverlayProvider, useConfirm, useToast, useUrlState, useTheme, matchesQuery, usePageTitle, PageTitleProvider, titleParts,
   PlusIcon, TrashIcon, XIcon, SunIcon, MoonIcon, LoginPage,
 } from '../src/index.js';
 import { HubDemo } from './HubDemo.jsx';
@@ -78,7 +78,7 @@ function Demo() {
   const toast = useToast();
   const rows = ROWS.filter((r) => matchesQuery(q, [r.name, r.phone, r.status]));
   // Tab title follows the demo tab; a status mark shows while the table is loading.
-  usePageTitle([tab[0].toUpperCase() + tab.slice(1), q && `“${q}”`], { app: 'Blocks', status: tableLoading ? 'busy' : null });
+  usePageTitle(q ? titleParts.search(tab[0].toUpperCase() + tab.slice(1), q) : titleParts.list(tab[0].toUpperCase() + tab.slice(1)), { status: tableLoading ? 'busy' : null });
 
   return (
     <main style={{ maxWidth: 1100, margin: '0 auto', padding: '24px 16px 96px' }}>
@@ -291,5 +291,5 @@ function Demo() {
 }
 
 createRoot(document.getElementById('root')).render(
-  <StrictMode><OverlayProvider><Demo /></OverlayProvider></StrictMode>,
+  <StrictMode><PageTitleProvider app="Blocks"><OverlayProvider><Demo /></OverlayProvider></PageTitleProvider></StrictMode>,
 );

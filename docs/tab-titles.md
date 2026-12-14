@@ -21,6 +21,38 @@ like another site's tab.
 7. **Customer-facing sites are different.** Public pages that search engines index keep
    `<page> | <Business name>`; this kit's order is for apps you work in.
 
+## Standard names for common pages (`titleParts`)
+
+Use these instead of inventing a shape per app. `section` is the sidebar label.
+
+| Page | Call | Tab |
+|---|---|---|
+| List / board | `titleParts.list('Vehicles', 'Sold')` | Admin · Vehicles · Sold |
+| One record | `titleParts.record('Vehicles', car.label)` | Admin · Vehicles · 2021 Toyota Camry SE |
+| Editing it | `titleParts.edit('Vehicles', car.label)` | Admin · Vehicles · Edit 2021 Toyota Camry SE |
+| New | `titleParts.create('Vehicles', 'vehicle')` | Admin · Vehicles · New vehicle |
+| Search | `titleParts.search('Vehicles', q)` | Admin · Vehicles · “camry” |
+| Settings | `titleParts.settings('Users')` | Admin · Settings · Users |
+| Sign in | `titleParts.signIn()` | Admin · Sign in |
+| Not found | `titleParts.notFound('Vehicle')` | Admin · Vehicle not found |
+| Failed to load | `titleParts.error()` | Admin · Error |
+
+A name still loading (`null`) is dropped, so the tab reads `Admin · Vehicles` until it arrives.
+
+## Check it in a test
+
+```js
+import { readFileSync } from 'node:fs';
+import { checkTabSetup } from '@mn/blocks/tab-check';
+
+it('tab title and icon', () => {
+  expect(checkTabSetup({ html: readFileSync('index.html', 'utf8'), app: 'Hub', publicDir: 'public' })).toEqual([]);
+});
+```
+
+It fails when there's no `<link rel="icon">`, the icon file is missing, the static `<title>` isn't the
+app name (`title: false` for a public site), or the app name is over 6 characters.
+
 ## Code
 
 ```jsx

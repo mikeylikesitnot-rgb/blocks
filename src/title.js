@@ -37,6 +37,34 @@ export function pageTitle(parts, { app, status, sep = ' · ', max = 40 } = {}) {
   return mark ? `${mark} ${text}` : text;
 }
 
+/**
+ * The standard tab names for common pages, so every app names the same kind of
+ * page the same way. Each returns parts for usePageTitle / pageTitle.
+ *   usePageTitle(titleParts.record('Vehicles', '2021 Toyota Camry SE'))  // "Admin · Vehicles · 2021 Toyota Camry SE"
+ *   usePageTitle(titleParts.edit('Vehicles', car?.label))               // "Admin · Vehicles · Edit 2021 Toyota Camry SE"
+ * section is the sidebar label. A missing name (still loading) drops that part.
+ */
+export const titleParts = {
+  /** A list or board, with an optional saved view / filter: "Vehicles · Sold". */
+  list: (section, view) => [section, view],
+  /** One record: "Vehicles · 2021 Toyota Camry SE". */
+  record: (section, name) => [section, name],
+  /** Editing a record: "Vehicles · Edit 2021 Toyota Camry SE". */
+  edit: (section, name) => [section, name ? `Edit ${name}` : 'Edit'],
+  /** Making a new one (pass what in lower case): "Vehicles · New vehicle". */
+  create: (section, what) => [section, what ? `New ${what}` : 'New'],
+  /** Search results: "Search · “camry”" or "Vehicles · “camry”". */
+  search: (section, query) => [section || 'Search', query ? `“${query}”` : null],
+  /** Settings, with an optional area: "Settings · Users". */
+  settings: (area) => ['Settings', area],
+  /** The sign-in screen. */
+  signIn: () => ['Sign in'],
+  /** A missing page or record: "Not found" / "Vehicle not found". */
+  notFound: (what) => [what ? `${what} not found` : 'Not found'],
+  /** A screen that failed to load. */
+  error: () => ['Error'],
+};
+
 const TitleContext = createContext(null);
 
 /**
