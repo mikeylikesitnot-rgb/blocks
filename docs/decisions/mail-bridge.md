@@ -59,6 +59,16 @@ run by DreamHost cron every 5 minutes, kept in the dfwtechies repo: nothing new 
 pay for, and setup is a one-time SSH job. The cost is no settings page (the log and Gmail's
 "Mail bridge" label show it works) and a second implementation outside Blocks.
 
+**dfwtechies retired its Python copy (2026-12-14).** It went live for `support@dfwtechies.com` on
+2026-12-13 and worked, but Google is ending Gmail's "Send mail as" for non-Google addresses
+(<https://support.google.com/mail/answer/17101213>), so Gmail cannot reply as the DreamHost address:
+replies go out as the Gmail address. Copying mail into Gmail is then only half a mail client, so
+dfwtechies removed the script (dfwtechies DFW-024; the code is in its git history, commit `b99ea47`)
+and reads that mailbox in DreamHost webmail until Postbox (mikeylikesitnot-rgb/webmail) handles it.
+This module is unchanged and still the way to copy IMAP mail into Gmail. The same limit applies to
+it: it fits when Gmail is only for reading (an archive, a backup, a shared view), or when replies
+are sent from somewhere else, not as the main client for a mailbox whose address you reply from.
+
 Move to this module, run as a small service, when several mailboxes or people need it, or setup
 should not need SSH. The plan for that day:
 
