@@ -611,6 +611,10 @@ common pages (list, record, edit, create, search, settings, signIn, notFound, er
 key pinned; deploy scripts run `check` first. `ops/bump-blocks.mjs vX.Y.Z` moves an app to a release with a minimal
 lockfile diff and prints the notes for every release skipped.
 
+**v0.88.0 Verifier browser checks.** No breaking changes. The `verifier` agent gets Claude in Chrome tools: with Chrome
+connected it runs browser try-it steps on localhost and reports the console output; without Chrome those steps are
+HUMAN-ONLY. It types only into localhost forms and stops at login pages. See docs/decisions/handoff.md.
+
 ## Work on the kit
 
 ```bash
