@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, act, within } from '@testing-library/react';
 import {
   Button, Badge, toneFor, Field, Skeleton, Input, SearchInput, Modal, OverlayProvider, useConfirm, useToast,
-  matchesQuery, StatCard, PlusIcon, XIcon, DataTable, Segmented,
+  matchesQuery, StageCards, StatCard, PlusIcon, XIcon, DataTable, Segmented,
 } from '../src/index.js';
 
 afterEach(cleanup);
@@ -116,6 +116,35 @@ describe('StatCard', () => {
     render(<StatCard label="YTD" value="$9" note="Split by days rented" title="Long explanation" />);
     expect(screen.getByText('Split by days rented').className).toBe('mk-stat-note');
     expect(document.querySelector('.mk-stat').getAttribute('title')).toBe('Long explanation');
+  });
+});
+
+describe('StageCards', () => {
+  const stages = [
+    { key: 'new', label: 'Not started', value: 2, sub: '30 photos' },
+    { key: 'review', label: 'To review', value: 0, sub: '0 edits' },
+    { key: 'done', label: 'Done', value: 1, sub: '1 sent' },
+  ];
+  it('calls onPick with the key, outlines the active stage and names the group', () => {
+    const picked = [];
+    render(<StageCards label="Stages" stages={stages} active="done" onPick={(k) => picked.push(k)} />);
+    expect(screen.getByRole('group', { name: 'Stages' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Not started/ }));
+    expect(picked).toEqual(['new']);
+    expect(screen.getByRole('button', { name: /Done/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: /Not started/ }).getAttribute('aria-pressed')).toBe('false');
+  });
+  it('stages at 0 are not clickable unless emptyClickable', () => {
+    const picked = [];
+    const { rerender } = render(<StageCards stages={stages} onPick={(k) => picked.push(k)} />);
+    expect(screen.getByRole('button', { name: /To review/ }).disabled).toBe(true);
+    rerender(<StageCards stages={stages} onPick={(k) => picked.push(k)} emptyClickable />);
+    fireEvent.click(screen.getByRole('button', { name: /To review/ }));
+    expect(picked).toEqual(['review']);
+  });
+  it('without onPick the tiles are plain', () => {
+    render(<StageCards stages={stages} />);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 });
 

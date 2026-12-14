@@ -3,9 +3,9 @@ import { createRoot } from 'react-dom/client';
 import '../src/kit.css';
 import premiumCss from '../src/premium.css?inline';
 import {
-  Button, CopyButton, Badge, PageHeader, Panel, StatCard, StatGrid, Tabs, Segmented, Toolbar,
+  Button, CopyButton, Badge, PageHeader, Panel, StageCards, StatCard, StatGrid, Tabs, Segmented, Toolbar,
   Input, Textarea, SearchInput, Select, Field, EmptyState, SkeletonRows, SkeletonStats, Banner,
-  DataTable, Modal, OverlayProvider, useConfirm, useToast, useUrlState, useTheme, matchesQuery, usePageTitle,
+  DataTable, Modal, OverlayProvider, useConfirm, useToast, useUrlState, useTheme, matchesQuery, usePageTitle, PageTitleProvider, titleParts,
   PlusIcon, TrashIcon, XIcon, SunIcon, MoonIcon, LoginPage,
 } from '../src/index.js';
 import { HubDemo } from './HubDemo.jsx';
@@ -73,11 +73,12 @@ function Demo() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [email, setEmail] = useState('');
   const [revenue, setRevenue] = useState(48210);
+  const [stage, setStage] = useState(null);
   const confirm = useConfirm();
   const toast = useToast();
   const rows = ROWS.filter((r) => matchesQuery(q, [r.name, r.phone, r.status]));
   // Tab title follows the demo tab; a status mark shows while the table is loading.
-  usePageTitle([tab[0].toUpperCase() + tab.slice(1), q && `“${q}”`], { app: 'Blocks', status: tableLoading ? 'busy' : null });
+  usePageTitle(q ? titleParts.search(tab[0].toUpperCase() + tab.slice(1), q) : titleParts.list(tab[0].toUpperCase() + tab.slice(1)), { status: tableLoading ? 'busy' : null });
 
   return (
     <main style={{ maxWidth: 1100, margin: '0 auto', padding: '24px 16px 96px' }}>
@@ -108,6 +109,14 @@ function Demo() {
             <StatCard label="Open leads" value="37" sub="9 new today" note="Leads not yet contacted" title="Counts leads with no logged call or email." />
             <StatCard label="Overdue" value="5" onClick={() => toast.info('Clickable stat')} />
           </StatGrid>
+
+          <StageCards label="Photo stages" active={stage} onPick={(k) => setStage((s) => (s === k ? null : k))} stages={[
+            { key: 'new', label: 'Not started', value: 2, sub: '31 photos' },
+            { key: 'editing', label: 'Editing', value: 1, sub: <>9/14 edited · <span style={{ color: 'var(--mk-tint-danger-fg)' }}>2 edits failed</span></> },
+            { key: 'review', label: 'To review', value: 0, sub: '0 edits to approve' },
+            { key: 'ready', label: 'Ready to send', value: 1, sub: '16 photos approved' },
+            { key: 'done', label: 'Done', value: 3, sub: '2 sent · 1 exported' },
+          ]} />
 
           <Panel title="Buttons" subtitle="Solid commits; soft is a row action.">
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
@@ -282,5 +291,5 @@ function Demo() {
 }
 
 createRoot(document.getElementById('root')).render(
-  <StrictMode><OverlayProvider><Demo /></OverlayProvider></StrictMode>,
+  <StrictMode><PageTitleProvider app="Blocks"><OverlayProvider><Demo /></OverlayProvider></PageTitleProvider></StrictMode>,
 );

@@ -604,6 +604,17 @@ the app once: `usePageTitle` takes `app` from it, the tab reads just the app nam
 unmounting goes back to the page underneath. With `icon` the tab icon gets a dot for the showing page's status
 (`TITLE_DOT`); `useFavicon(href, { dot })` does that on its own. Rules for naming tabs: [docs/tab-titles.md](docs/tab-titles.md).
 
+**v0.87.0 Tab names, tab check, VPS SSH, bump script.** No breaking changes. `titleParts` gives the standard tab names for
+common pages (list, record, edit, create, search, settings, signIn, notFound, error; see docs/tab-titles.md).
+`@mn/blocks/tab-check` (`checkTabSetup`) is a Node check an app runs from one test: tab icon present and on disk, static
+`<title>` equal to the short app name. `ops/vps-ssh.sh` sets up and checks SSH to the VPS (`debian-208`) with the server
+key pinned; deploy scripts run `check` first. `ops/bump-blocks.mjs vX.Y.Z` moves an app to a release with a minimal
+lockfile diff and prints the notes for every release skipped.
+
+**v0.88.0 Verifier browser checks.** No breaking changes. The `verifier` agent gets Claude in Chrome tools: with Chrome
+connected it runs browser try-it steps on localhost and reports the console output; without Chrome those steps are
+HUMAN-ONLY. It types only into localhost forms and stops at login pages. See docs/decisions/handoff.md.
+
 ## Work on the kit
 
 ```bash

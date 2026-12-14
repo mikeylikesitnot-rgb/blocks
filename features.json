@@ -1105,6 +1105,30 @@
         "On a login or checkpoint page it stops and returns the step as a QUESTION or HUMAN-ONLY, without entering credentials.",
         "The verifier handoff doc and the verifier's own rules say it has a browser when Chrome is connected, so the old 'no browser tools' line is gone."
       ]
+    },
+    {
+      "id": "BLK-092",
+      "name": "Stage cards",
+      "area": "Components",
+      "status": "live",
+      "since": "2026-12-13",
+      "description": "StageCards: a pipeline's stages as one row of clickable KPI tiles, the active one outlined; StatCard gains pressed and disabled.",
+      "branch": null,
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
+    },
+    {
+      "id": "BLK-093",
+      "name": "Tab names and deploy kit",
+      "area": "Ops",
+      "status": "live",
+      "since": "2026-12-14",
+      "description": "titleParts: standard tab names for list, record, edit, new, search, settings, sign-in, not-found and error pages. checkTabSetup (@mn/blocks/tab-check) for an app test. ops/vps-ssh.sh sets up and checks VPS SSH with a pinned host key. ops/bump-blocks.mjs moves an app to a Blocks release.",
+      "branch": "deploy-kit-release",
+      "spec": "docs/tab-titles.md",
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

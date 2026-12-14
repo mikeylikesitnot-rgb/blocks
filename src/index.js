@@ -1,7 +1,7 @@
 export { Button, BUTTON_VARIANTS } from './Button.jsx';
 export { CopyButton, copyText } from './CopyButton.jsx';
 export { Badge, toneFor, TONES, STATUS_TONE } from './Badge.jsx';
-export { PageHeader, Panel, StatCard, StatGrid, Tabs, Segmented, Toolbar } from './Layout.jsx';
+export { PageHeader, Panel, StageCards, StatCard, StatGrid, Tabs, Segmented, Toolbar } from './Layout.jsx';
 export { Input, Textarea, SearchInput, Select, Field } from './Inputs.jsx';
 export { EmptyState, Skeleton, SkeletonRows, SkeletonStats, Banner, ErrorBanner } from './States.jsx';
 export { DataTable } from './DataTable.jsx';
@@ -21,7 +21,7 @@ export { SectionTab, useCurrentSection } from './SectionTab.jsx';
 export { FilterMenu, filterSummary } from './FilterMenu.jsx';
 export { GroupedList } from './GroupedList.jsx';
 export { useTheme } from './theme.js';
-export { pageTitle, usePageTitle, TITLE_STATUS, TITLE_DOT, PageTitleProvider, useFavicon } from './title.js';
+export { pageTitle, usePageTitle, TITLE_STATUS, TITLE_DOT, PageTitleProvider, useFavicon, titleParts } from './title.js';
 export { cx } from './cx.js';
 export * from './icons.jsx';
 export { SessionProvider, useSession, AuthGate, LoginPage } from './auth.jsx';

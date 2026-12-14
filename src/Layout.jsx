@@ -55,9 +55,11 @@ export function Panel({ title, subtitle, actions, children, flush = false, class
  * `count` (a number) instead of `value` ticks to each new figure instead of
  * jumping; `format` turns it into text (default: rounded, with thousands commas).
  *   <StatCard label="Revenue" count={48210} format={(n) => money(n)} />
+ * With onClick, `pressed` (true/false) marks it as an on/off filter (outlined when on, aria-pressed) and
+ * `disabled` stops clicks.
  */
 const defaultCountFormat = (n) => Math.round(n).toLocaleString();
-export function StatCard({ label, value, count, format = defaultCountFormat, sub, note, title, delta, deltaSuffix = '%', deltaLabel, invert = false, onClick, className = '' }) {
+export function StatCard({ label, value, count, format = defaultCountFormat, sub, note, title, delta, deltaSuffix = '%', deltaLabel, invert = false, onClick, pressed, disabled = false, className = '' }) {
   const hasDelta = typeof delta === 'number' && Number.isFinite(delta);
   const good = hasDelta && (invert ? delta < 0 : delta > 0);
   const bad = hasDelta && (invert ? delta > 0 : delta < 0);
@@ -65,7 +67,8 @@ export function StatCard({ label, value, count, format = defaultCountFormat, sub
   const counting = typeof count === 'number' && Number.isFinite(count);
   const shown = useCountUp(counting ? count : NaN);
   return (
-    <Tag type={onClick ? 'button' : undefined} onClick={onClick} title={title} className={cx('mk-stat', className)}>
+    <Tag type={onClick ? 'button' : undefined} onClick={onClick} title={title} className={cx('mk-stat', className)}
+      aria-pressed={onClick && typeof pressed === 'boolean' ? pressed : undefined} disabled={onClick ? disabled : undefined}>
       <p className="mk-eyebrow mk-eyebrow-trunc">{label}</p>
       <p className="mk-stat-value mk-tabular">{counting ? format(Number.isFinite(shown) ? shown : count) : value}</p>
       {(hasDelta || sub) && (
@@ -84,9 +87,38 @@ export function StatCard({ label, value, count, format = defaultCountFormat, sub
   );
 }
 
-/** 2 columns on phones, `cols` on desktop. */
-export function StatGrid({ children, cols = 4, className = '' }) {
-  return <div className={cx('mk-stat-grid', className)} style={{ '--mk-cols': cols }}>{children}</div>;
+/** 2 columns on phones, `cols` on desktop. `label` names the group for screen readers. */
+export function StatGrid({ children, cols = 4, className = '', label }) {
+  return (
+    <div className={cx('mk-stat-grid', className)} style={{ '--mk-cols': cols }} role={label ? 'group' : undefined} aria-label={label}>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The stages a pipeline moves through, as one row of StatCards: how many are in each stage, with a line under it.
+ * Clicking a stage calls onPick(key): the app filters to it, or opens the first item in it. The `active` stage is
+ * outlined (aria-pressed). Stages at 0 can't be clicked unless `emptyClickable`.
+ *   <StageCards label="PhotoPrep stages" active={stage} onPick={setStage} stages={[
+ *     { key: 'review', label: 'To review', value: 3, sub: '12 edits to approve', title: 'Click to open the first one' },
+ *   ]} />
+ * Each stage: key, label, value (a number, or text), count (a number that ticks, instead of value), sub, title.
+ */
+export function StageCards({ stages, active = null, onPick, emptyClickable = false, label, cols, className = '' }) {
+  return (
+    <StatGrid cols={cols ?? stages.length} className={className} label={label}>
+      {stages.map((s) => {
+        const n = typeof s.count === 'number' ? s.count : Number(s.value);
+        const empty = Number.isFinite(n) && n === 0;
+        return (
+          <StatCard key={s.key} label={s.label} value={s.value} count={s.count} sub={s.sub} title={s.title}
+            onClick={onPick ? () => onPick(s.key) : undefined} pressed={onPick ? s.key === active : undefined}
+            disabled={empty && !emptyClickable} />
+        );
+      })}
+    </StatGrid>
+  );
 }
 
 /**
