@@ -33,6 +33,8 @@ describe('verifier agent browser rules', () => {
   it('fails on a console error or a click that does not do what the step says, with repro steps', () => {
     expect(rules).toMatch(/Any console error is a FAIL, with the console line and the steps to reproduce it/);
     expect(rules).toMatch(/A click that does not do what the step says is a FAIL too/);
+    expect(rules).toMatch(/steps to reproduce it, on a login page too/);
+    expect(rules).toMatch(/read the console once, reload, then read it again/);
   });
 
   it('types only into localhost forms and never sends, posts, buys or signs in', () => {
@@ -45,6 +47,7 @@ describe('verifier agent browser rules', () => {
   it('stops on a login or checkpoint page without entering credentials', () => {
     expect(rules).toMatch(/On a login, checkpoint, CAPTCHA or 2FA page, stop and never enter credentials\. Return HUMAN-ONLY .* or QUESTION/);
     expect(rules).toMatch(/"needs signed-in session" that lands on a login page is HUMAN-ONLY/);
+    expect(rules).toMatch(/you may look at it, with no typing and no signing in/);
   });
 
   it('says it has a browser when Chrome is connected, and the old no-browser line is gone', () => {

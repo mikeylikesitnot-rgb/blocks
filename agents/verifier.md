@@ -55,10 +55,14 @@ told to follow; nothing enforces them in code.
   A page that loads already signed in is not a login page: carry on, but only
   do what the step says, nothing else in that account. A step marked "needs
   signed-in session" that lands on a login page is HUMAN-ONLY.
+  When a localhost login form is itself what the step tests, you may look at it,
+  with no typing and no signing in.
+- The console may only be captured from your first read, so on each page you
+  open, read the console once, reload, then read it again.
 - Read the console after every step. Any console error is a FAIL, with the
-  console line and the steps to reproduce it (on a login page the login rule
-  above wins). A click that does not do what the
-  step says is a FAIL too, with expected and actual.
+  console line and the steps to reproduce it, on a login page too (still never
+  enter credentials). A click that does not do what the step says is a FAIL too,
+  with expected and actual.
 - Evidence per step: the URL, what you saw, the console output.
 - Work in a tab you opened, close it when done, and never touch the owner's
   tabs.

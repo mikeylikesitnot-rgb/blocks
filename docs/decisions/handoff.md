@@ -44,7 +44,8 @@ Keep one copy, here in blocks. Do not edit a project's copy.
 - The verifier has a browser when Claude in Chrome is connected. Without it,
   browser steps come back as HUMAN-ONLY, never PASS. It only types into
   localhost forms, never sends, posts, buys or signs in, and stops at login and
-  checkpoint pages without entering credentials. If you sign in yourself once in
+  checkpoint pages without entering credentials (a console error there is still
+  a FAIL). If you sign in yourself once in
   the connected Chrome, it sees the pages behind that session until it ends.
 - Read-only is enforced for the Edit and Write tools only. For Bash it is a rule
   the agent is told to follow. So are the browser rules (localhost only, no
