@@ -1087,11 +1087,11 @@
     },
     {
       "id": "BLK-091",
-      "name": "Verifier browser checks (Claude in Chrome)",
+      "name": "Verifier browser checks",
       "area": "Foundation",
       "status": "live",
       "since": "2026-12-14",
-      "description": "Let the verifier run browser try-it steps with Claude in Chrome (load pages, click through, read the console) instead of returning them as human-only.",
+      "description": "When the verifier checks a change, I want it to open my local pages in Chrome, click through the try-it steps and read the console itself, so I only get the steps that truly need me. If Chrome isn't connected, those steps still come back as mine to do.",
       "branch": null,
       "spec": null,
       "mockup": null,
