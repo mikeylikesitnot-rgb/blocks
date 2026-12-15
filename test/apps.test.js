@@ -19,7 +19,7 @@ describe('apps manifest', () => {
     for (const a of apps.filter((x) => x.kind === 'script-repo')) {
       for (const p of a.platforms) expect(a.hook?.[p], `${a.name} hook for ${p}`).toBeTruthy();
     }
-    expect(apps.find((a) => a.name === 'Mac Explorer').folder).toBe('mac explorer');
+    expect(apps.find((a) => a.name === 'Mac Explorer').folder).toBe('macexplorer');
     expect(apps.find((a) => a.name === 'edge-workspace-switcher').branch).toBe('master');
   });
   it('ships FinePrint, Vitals, claude-skills and the web projects as code-repos', () => {

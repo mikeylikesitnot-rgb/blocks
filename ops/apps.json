@@ -57,7 +57,7 @@
       "kind": "script-repo",
       "repo": "mikeylikesitnot-rgb/macexplorer",
       "branch": "main",
-      "folder": "mac explorer",
+      "folder": "macexplorer",
       "platforms": ["darwin"],
       "hook": { "darwin": "scripts/install-app.sh" },
       "needs": { "darwin": ["swift"] },
