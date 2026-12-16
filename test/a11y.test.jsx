@@ -110,6 +110,42 @@ describe('Toasts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByText('Saved!')).toBeNull();
   });
+
+  function Shout({ args }) {
+    const toast = useToast();
+    return <button onClick={() => toast(...args)}>go</button>;
+  }
+  it('an action button runs onClick and closes the toast', () => {
+    const onClick = vi.fn();
+    render(<OverlayProvider><Shout args={['Task created', { action: { label: 'Edit', onClick } }]} /></OverlayProvider>);
+    fireEvent.click(screen.getByText('go'));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Task created')).toBeNull();
+  });
+  it('a toast with an action stays at least 6s; an explicit ms wins', () => {
+    vi.useFakeTimers();
+    render(<OverlayProvider><Shout args={['Archived', { action: { label: 'Undo', onClick: () => {} } }]} /></OverlayProvider>);
+    fireEvent.click(screen.getByText('go'));
+    act(() => { vi.advanceTimersByTime(4000); });
+    expect(screen.queryByText('Archived')).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(2500); });
+    expect(screen.queryByText('Archived')).toBeNull();
+    cleanup();
+
+    render(<OverlayProvider><Shout args={['Kept', { ms: 0, action: { label: 'Undo', onClick: () => {} } }]} /></OverlayProvider>);
+    fireEvent.click(screen.getByText('go'));
+    act(() => { vi.advanceTimersByTime(60000); });
+    expect(screen.queryByText('Kept')).toBeTruthy();
+  });
+  it('a number second argument still sets how long it stays', () => {
+    vi.useFakeTimers();
+    render(<OverlayProvider><Shout args={['Quick', 1000]} /></OverlayProvider>);
+    fireEvent.click(screen.getByText('go'));
+    act(() => { vi.advanceTimersByTime(1500); });
+    expect(screen.queryByText('Quick')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
 });
 
 describe('DataTable clickable rows', () => {

@@ -1141,6 +1141,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-095",
+      "name": "Toast action button",
+      "area": "UI",
+      "status": "live",
+      "since": "2026-12-16",
+      "description": "useToast's second argument can be { ms, action: { label, onClick } }: one text button on the toast (Undo, Edit) that runs onClick and closes it; a toast with an action stays at least 6s. A number still sets ms. First used by TuroApp's \"Task created · Edit\".",
+      "branch": "toast-action",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

@@ -180,6 +180,7 @@ function Demo() {
               <div style={{ marginTop: 16, display: 'flex', gap: 8 }}>
                 <Button type="submit">Save</Button>
                 <Button variant="secondary" onClick={() => toast.error('Couldn’t reach the server')}>Error toast</Button>
+                <Button variant="secondary" onClick={() => toast('Task created', { action: { label: 'Edit', onClick: () => toast.info('Opening the task') } })}>Toast with action</Button>
                 <Button variant="soft" onClick={() => ['Saved car 37', 'Lead assigned', 'Photo added', 'Price updated', 'Email sent'].forEach((m, i) => setTimeout(() => toast(m, 8000), i * 150))}>5 toasts</Button>
               </div>
             </form>

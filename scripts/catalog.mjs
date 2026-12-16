@@ -137,7 +137,7 @@ const AREAS = [
     { name: 'OverlayProvider', does: 'Wrap the app once so confirm, alert and toasts render.' },
     { name: 'useConfirm', does: 'Promise-based confirm instead of window.confirm.', props: 'await confirm({title, body, confirmLabel, danger})' },
     { name: 'useAlert', does: 'Promise-based alert instead of window.alert.', props: 'await alert({title, body})' },
-    { name: 'useToast', does: 'Toasts: slide in and out, more than 3 collapse to the newest 3 plus "+N more" (hover, focus or the chip expands), swipe sideways to dismiss on touch.', props: "toast('Saved'), toast.error(msg), toast.info(msg); second arg = ms on screen (0 = until dismissed)" },
+    { name: 'useToast', does: 'Toasts: slide in and out, more than 3 collapse to the newest 3 plus "+N more" (hover, focus or the chip expands), swipe sideways to dismiss on touch.', props: "toast('Saved'), toast.error(msg), toast.info(msg); second arg = ms on screen (0 = until dismissed), or { ms, action: { label, onClick } } for one button on the toast (Undo, Edit; clicking runs onClick and closes it; stays at least 6s)" },
   ] },
   { title: 'Sign-in UI', sub: '', items: [
     { name: 'SessionProvider', does: 'Holds the signed-in user from the server kit\'s /api/auth router.', props: 'apiBase (/api/auth)' },

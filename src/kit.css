@@ -321,6 +321,13 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-toast-close:hover { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
 .mk-toast-close:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; opacity: 1; }
 .mk-toast-close .mk-icon { font-size: 14px; }
+/* The toast's one action (Undo, Edit…): a text button in the toast's own colour, bold and underlined. */
+.mk-toast-action {
+  flex: none; margin: -4px 0; padding: 4px 6px; background: none; border: 0; border-radius: var(--mk-radius-sm);
+  color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
+.mk-toast-action:hover { background: color-mix(in srgb, currentColor 14%, transparent); text-decoration: none; }
+.mk-toast-action:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 @media (min-width: 1024px) { .mk-toasts { bottom: var(--mk-space-6); align-items: flex-end; padding-right: var(--mk-space-6); } }
 
 /* ───────── Save status (useAutosave) ───────── */
@@ -850,11 +857,11 @@ a.mk-att-name:hover { text-decoration: underline; }
    No double-tap zoom delay on controls; scrolling a menu or modal never scrolls the page
    behind it. On touch screens, small controls get a 44px hit area (an invisible ::after,
    so nothing moves): xs/sm buttons, the search clear, sort headers, link buttons, toast ×. */
-:where(.mk-btn, .mk-icon-btn, .mk-link-btn, .mk-tab, .mk-seg-btn, .mk-filter-btn, .mk-filter-option, .mk-dt-sort, .mk-nav-item, .mk-toast-close) { touch-action: manipulation; }
+:where(.mk-btn, .mk-icon-btn, .mk-link-btn, .mk-tab, .mk-seg-btn, .mk-filter-btn, .mk-filter-option, .mk-dt-sort, .mk-nav-item, .mk-toast-close, .mk-toast-action) { touch-action: manipulation; }
 .mk-filter-menu { overscroll-behavior: contain; }
 @media (pointer: coarse) {
-  .mk-btn-xs, .mk-btn-sm, .mk-dt-sort, .mk-link-btn, .mk-toast-close { position: relative; }
-  .mk-btn-xs::after, .mk-btn-sm::after, .mk-icon-btn::after, .mk-dt-sort::after, .mk-link-btn::after, .mk-toast-close::after {
+  .mk-btn-xs, .mk-btn-sm, .mk-dt-sort, .mk-link-btn, .mk-toast-close, .mk-toast-action { position: relative; }
+  .mk-btn-xs::after, .mk-btn-sm::after, .mk-icon-btn::after, .mk-dt-sort::after, .mk-link-btn::after, .mk-toast-close::after, .mk-toast-action::after {
     content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
     width: max(100%, 44px); height: max(100%, 44px);
   }

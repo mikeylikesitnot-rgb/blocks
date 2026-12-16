@@ -12,6 +12,7 @@
 
 ## Done
 
+- 2026-12-16: v0.91.0 toast action (BLK-095): `toast(msg, { action: { label, onClick } })` puts one text button on the toast (Undo, Edit); clicking runs onClick and closes it, and an action toast stays at least 6s. A number second argument still means ms. First used by TuroApp's "Task created · Edit"
 - 2026-12-16: v0.90.1 tree menu fixes: top pages above Favorites, tree styling off while searching, default-folded section saved as folded opens in one click.
 - 2026-12-16: v0.90.0 Tree menu look (BLK-094): `NavMenu look="tree"` (section `icon`, big headings with the fold arrow on the right, plain indented pages, current page in `--mk-nav-accent`, no pill) and `defaultFolded` (saved as `opened` once opened). Rail, search and the default look unchanged. For TuroApp TA-115.
 - 2026-12-14: v0.88.0 Verifier browser checks (BLK-091): the `verifier` agent gets Claude in Chrome tools (`mcp__claude-in-chrome__*`, no JavaScript tool, no Edit or Write). With Chrome connected it loads localhost pages, clicks through the try-it steps and attaches URL, what it saw and console output; a console error or a wrong click is a FAIL with repro steps. Without Chrome, browser steps are HUMAN-ONLY, never PASS. It types only into localhost forms, never touches real outside services or leaves localhost, and stops at login and checkpoint pages without entering credentials (a signed-in session is carried on; "needs signed-in session" steps go HUMAN-ONLY at a login page). `docs/decisions/handoff.md` updated; `test/verifier-agent.test.js`.

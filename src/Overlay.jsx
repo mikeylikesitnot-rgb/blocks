@@ -146,9 +146,14 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
      if (!(await confirm({ title: 'Delete task?', body: '…', confirmLabel: 'Delete', danger: true }))) return;
      const toast = useToast();  toast('Saved');  toast.error('Couldn’t save');
      The second argument is how long it stays, in ms; 0 keeps it until dismissed:
-     toast.error('SMTP said: 550 …', 0).   */
+     toast.error('SMTP said: 550 …', 0).
+     Or an options object, for a button on the toast (clicking it runs onClick and
+     closes the toast; a toast with an action stays at least 6s):
+     toast('Task created', { action: { label: 'Edit', onClick: openTask } })
+     toast.info('Archived', { ms: 0, action: { label: 'Undo', onClick: undo } })   */
 const Ctx = createContext(null);
 const TOAST_ICON = { success: CheckCircleIcon, error: AlertIcon, info: InfoIcon };
+const ACTION_MS = 6000;
 
 export function OverlayProvider({ children }) {
   const [dialog, setDialog] = useState(null);
@@ -172,17 +177,22 @@ export function OverlayProvider({ children }) {
       setToasts((t) => t.filter((x) => x.id !== id));
     }, 200));
   }, []);
-  const push = useCallback((message, tone, ms) => {
+  // opts: ms (number), or { ms, action: { label, onClick } }. Unset ms takes the tone's
+  // default; a toast with an action stays at least ACTION_MS so there's time to reach it.
+  const push = useCallback((message, tone, opts, defaultMs) => {
+    const o = opts !== null && typeof opts === 'object' ? opts : { ms: opts };
+    const action = o.action?.label ? o.action : undefined;
+    const ms = o.ms === undefined ? (action ? Math.max(defaultMs, ACTION_MS) : defaultMs) : o.ms;
     const id = Math.random().toString(36).slice(2);
-    setToasts((t) => [...t, { id, message, tone, ms }]);
+    setToasts((t) => [...t, { id, message, tone, ms, action }]);
   }, []);
 
   const value = useMemo(() => ({
     confirm,
-    toast: Object.assign((m, ms = 3500) => push(m, 'success', ms), {
-      success: (m, ms = 3500) => push(m, 'success', ms),
-      error: (m, ms = 6000) => push(m, 'error', ms),
-      info: (m, ms = 3500) => push(m, 'info', ms),
+    toast: Object.assign((m, o) => push(m, 'success', o, 3500), {
+      success: (m, o) => push(m, 'success', o, 3500),
+      error: (m, o) => push(m, 'error', o, 6000),
+      info: (m, o) => push(m, 'info', o, 3500),
     }),
   }), [confirm, push]);
 
@@ -231,7 +241,7 @@ export function useAlert() {
     : async (o) => window.alert(typeof o === 'string' ? o : o.title);
 }
 
-/** toast('Saved'), toast.error('…'), toast.info('…'). */
+/** toast('Saved'), toast.error('…'), toast.info('…'); second arg ms or { ms, action: { label, onClick } }. */
 export function useToast() {
   const c = useContext(Ctx);
   return c ? c.toast : Object.assign((m) => console.info(m), { success: console.info, error: console.error, info: console.info });
@@ -277,7 +287,7 @@ function ToastStack({ toasts, dismiss, expanded, setExpanded }) {
    focus is inside it (reading it, reaching for Undo), and its × closes it at once.
    On touch screens a sideways swipe past 80px (or a flick) dismisses it. */
 function Toast({ toast, hidden, onDismiss }) {
-  const { id, message, tone, ms, leaving } = toast;
+  const { id, message, tone, ms, action, leaving } = toast;
   const el = useRef(null);
   const swipe = useMemo(() => dragHandlers({
     accept: (e) => e.pointerType !== 'mouse' && !e.target.closest(NO_DRAG),
@@ -325,6 +335,11 @@ function Toast({ toast, hidden, onDismiss }) {
     >
       <Icon />
       <span style={{ minWidth: 0, flex: 1 }}>{message}</span>
+      {action && (
+        <button type="button" className="mk-toast-action" onClick={() => { onDismiss(id); action.onClick?.(); }}>
+          {action.label}
+        </button>
+      )}
       <button type="button" className="mk-toast-close" aria-label="Dismiss" onClick={() => onDismiss(id)}><XIcon /></button>
     </div>
   );
