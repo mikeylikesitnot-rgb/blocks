@@ -415,6 +415,25 @@ describe('NavMenu look="tree"', () => {
     expect(localStorage.getItem('t.menu')).toBeNull();
   });
 
+  it('top pages stay above Favorites', () => {
+    const { container } = render(<Tree />);
+    fireEvent.click(screen.getByRole('button', { name: 'Favorite Messages' }));
+    expect(labels(container).slice(0, 2)).toEqual(['Operations', 'Messages']);
+  });
+
+  it('a section saved as folded before it was folded by default opens in one click', () => {
+    localStorage.setItem('t.menu', JSON.stringify({ fav: [], order: {}, hidden: [], folded: ['More'] }));
+    const { container } = render(<Tree />);
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(labels(container)).toContain('Upload');
+  });
+
+  it('while searching the tree look is off, so record results look as before', () => {
+    const { container } = render(<Tree />);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'task' } });
+    expect(container.querySelector('.mk-navmenu-tree')).toBeNull();
+  });
+
   it('search results keep their icons', () => {
     const { container } = render(<Tree />);
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'task' } });

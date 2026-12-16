@@ -159,7 +159,8 @@ export function useNavMenu(prefKey, { load, save, defaultFolded } = {}) {
       const k = foldKey(group);
       const folded = prefs.folded || [];
       const opened = prefs.opened || [];
-      if (folded.includes(k)) commit(withList(prefs, 'folded', folded.filter((x) => x !== k)));
+      // Saved as folded before it was folded by default: opening it must clear both.
+      if (folded.includes(k)) commit(withList(withList(prefs, 'folded', folded.filter((x) => x !== k)), 'opened', byDefault(group) ? [...opened.filter((x) => x !== k), k] : opened));
       else if (isFolded(group)) commit(withList(prefs, 'opened', [...opened, k]));
       else if (byDefault(group)) commit(withList(prefs, 'opened', opened.filter((x) => x !== k)));
       else commit(withList(prefs, 'folded', [...folded, k]));
@@ -277,7 +278,11 @@ export function NavMenu({
     return () => document.removeEventListener('keydown', onKey);
   }, [shortcut]);
 
-  const groups = useMemo(() => arrangeNav(items, nav.prefs, { editing }), [items, nav.prefs, editing]);
+  // Tree look: pages before the first section (Operations) stay at the top, above Favorites.
+  const groups = useMemo(() => {
+    const gs = arrangeNav(items, nav.prefs, { editing });
+    return tree ? [...gs.filter((g) => g.key === ''), ...gs.filter((g) => g.key !== '')] : gs;
+  }, [items, nav.prefs, editing, tree]);
   const hits = useMemo(() => searchNav(items, query), [items, query]);
   const searching = query.trim() !== '';
   const extra = useExtraSearch(searchExtra, query, searchMin, searchDelay);
@@ -414,7 +419,7 @@ export function NavMenu({
   };
 
   return (
-    <div className={cx('mk-navmenu', editing && 'mk-navmenu-editing', rail && 'mk-navmenu-rail', tree && 'mk-navmenu-tree', className)}>
+    <div className={cx('mk-navmenu', editing && 'mk-navmenu-editing', rail && 'mk-navmenu-rail', tree && !searching && 'mk-navmenu-tree', className)}>
       {rail && <Button variant="ghost" size="sm" className="mk-navmenu-railsearch" icon={SearchIcon} label={placeholder} onClick={openSearch} />}
       <SearchInput
         ref={inputRef}
