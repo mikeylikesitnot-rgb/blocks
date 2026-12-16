@@ -1129,6 +1129,18 @@
       "spec": "docs/tab-titles.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-094",
+      "name": "Tree menu look",
+      "area": "Components",
+      "status": "live",
+      "since": "2026-12-16",
+      "description": "NavMenu look=\"tree\": big section headings with their own icon that fold, plain indented pages under them, current page in --mk-nav-accent with no pill; defaultFolded starts chosen sections folded until opened. For TuroApp's Turo-style menu (TA-111).",
+      "branch": "nav-tree",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

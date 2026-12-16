@@ -611,6 +611,8 @@ common pages (list, record, edit, create, search, settings, signIn, notFound, er
 key pinned; deploy scripts run `check` first. `ops/bump-blocks.mjs vX.Y.Z` moves an app to a release with a minimal
 lockfile diff and prints the notes for every release skipped.
 
+**v0.90.0 tree menu.** `NavMenu look="tree"` draws sections as big headings with their own icon (`{ section, icon }`) and a fold arrow on the right, pages under them as plain indented text with no icon, and the current page in `--mk-nav-accent` (default `--mk-primary`) with no pill. Pages before the first section are heading-size links. `defaultFolded={['More']}` starts sections folded until the person opens them (saved as `opened`). The icon rail, search and the default look are unchanged.
+
 **v0.89.0 longer sign-in sessions.** `createAuth` now defaults to a day idle (`idleMinutes` 1440) and 30 days
 at most (`maxHours` 720), instead of 30 minutes and 8 hours. Apps that pass their own values are unchanged; an app
 with customers or shared devices should pass shorter ones.

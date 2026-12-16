@@ -756,6 +756,31 @@ a.mk-att-name:hover { text-decoration: underline; }
 .mk-nav-fold-total { padding: 0 6px; border-radius: 999px; background: var(--mk-sidebar-hover); color: var(--mk-text); font-weight: 600; }
 .mk-nav-fold-total-hot { background: var(--mk-tint-warning-bg); color: var(--mk-tint-warning-fg); }
 @media (prefers-reduced-motion: reduce) { .mk-nav-fold-icon { transition: none; } }
+/* look="tree": big headings with an icon, fold arrow on the right, plain
+   indented pages, the current page in --mk-nav-accent with no pill. */
+.mk-navmenu-tree .mk-nav { gap: var(--mk-space-1); }
+.mk-navmenu-tree .mk-nav-section, .mk-navmenu-tree .mk-nav-group-top .mk-nav-item {
+  gap: 14px; min-height: 48px; padding: 0 var(--mk-space-3);
+  font-size: 17px; font-weight: 500; color: var(--mk-heading);
+}
+.mk-navmenu-tree .mk-nav-section > span:nth-of-type(1) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-navmenu-tree :is(.mk-nav-section, .mk-nav-group-top .mk-nav-item) > :is(svg, .mk-icon):not(.mk-nav-fold-icon) { flex: none; width: 24px; height: 24px; font-size: 24px; }
+.mk-navmenu-tree .mk-nav-fold-icon { order: 9; font-size: 16px; color: var(--mk-muted); }
+.mk-navmenu-tree .mk-nav-fold[aria-expanded='true'] .mk-nav-fold-icon { transform: rotate(180deg); }
+.mk-navmenu-tree .mk-nav-fold[aria-expanded='false'] .mk-nav-fold-icon { transform: none; }
+.mk-navmenu-tree .mk-nav-fold-note { font-size: var(--mk-text-xs); }
+.mk-navmenu-tree .mk-nav-section-current { color: var(--mk-nav-accent, var(--mk-primary)); }
+.mk-navmenu-tree .mk-nav-group:not(.mk-nav-group-top) .mk-nav-item {
+  min-height: 44px; padding-left: calc(var(--mk-space-3) + 38px); font-size: 15px; color: var(--mk-text);
+}
+.mk-navmenu-tree .mk-nav-group .mk-nav-item[aria-current='page'] { background: none; color: var(--mk-nav-accent, var(--mk-primary)); font-weight: 600; }
+.mk-navmenu-tree .mk-nav-group .mk-nav-item[aria-current='page']:hover { background: var(--mk-sidebar-hover); }
+.mk-navmenu-tree :is(.mk-nav-count, .mk-nav-fold-total) {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box;
+  border-radius: 999px; background: var(--mk-sidebar-hover); color: var(--mk-text); font-size: var(--mk-text-xs); font-weight: 600;
+}
+.mk-navmenu-tree :is(.mk-nav-count-hot, .mk-nav-fold-total-hot) { background: var(--mk-danger); color: #fff; }
+.mk-navmenu-tree .mk-nav-group-items { gap: 0; padding-bottom: var(--mk-space-1); }
 .mk-nav-row { display: flex; align-items: center; gap: 2px; border-radius: var(--mk-radius-sm); }
 .mk-nav-row .mk-nav-item { flex: 1; min-width: 0; }
 .mk-nav-via { color: var(--mk-muted); font-weight: 400; font-size: var(--mk-text-xs); }

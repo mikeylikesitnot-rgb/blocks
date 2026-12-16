@@ -6,8 +6,25 @@ import {
   Button, CopyButton, Badge, PageHeader, Panel, StageCards, StatCard, StatGrid, Tabs, Segmented, Toolbar,
   Input, Textarea, SearchInput, Select, Field, EmptyState, SkeletonRows, SkeletonStats, Banner,
   DataTable, Modal, OverlayProvider, useConfirm, useToast, useUrlState, useTheme, matchesQuery, usePageTitle, PageTitleProvider, titleParts,
-  PlusIcon, TrashIcon, XIcon, SunIcon, MoonIcon, LoginPage,
+  PlusIcon, TrashIcon, XIcon, SunIcon, MoonIcon, LoginPage, NavMenu, InboxIcon, FileTextIcon, MenuIcon, SearchIcon,
 } from '../src/index.js';
+
+// NavMenu look="tree": big headings with icons that fold, plain pages under them.
+const TREE_NAV = [
+  { value: 'ops', label: 'Operations', icon: <SearchIcon />, count: 3 },
+  { section: 'Inbox', icon: <InboxIcon /> },
+  { value: 'messages', label: 'Messages', icon: <InboxIcon />, count: 1, hot: true },
+  { value: 'tasks', label: 'Tasks', icon: <FileTextIcon />, count: 4 },
+  { section: 'Reports', icon: <FileTextIcon /> },
+  { value: 'status', label: 'Fleet status', icon: <FileTextIcon /> },
+  { value: 'insurance', label: 'Insurance expiring', icon: <FileTextIcon /> },
+  { section: 'More', icon: <MenuIcon /> },
+  { value: 'settings', label: 'Settings', icon: <MenuIcon /> },
+];
+function TreeNavDemo() {
+  const [v, setV] = useState('tasks');
+  return <div style={{ maxWidth: 280 }}><NavMenu prefKey="demo.tree.menu" items={TREE_NAV} value={v} onChange={setV} foldable look="tree" defaultFolded={['More']} hint={false} editButton={false} /></div>;
+}
 import { HubDemo } from './HubDemo.jsx';
 import { EditorDemo } from './EditorDemo.jsx';
 import { FiltersDemo } from './FiltersDemo.jsx';
@@ -137,6 +154,10 @@ function Demo() {
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 12 }}>
               <Button size="xs">xs</Button><Button size="sm">sm</Button><Button>md</Button><Button size="lg">lg</Button>
             </div>
+          </Panel>
+
+          <Panel title="Menu: tree look" subtitle="Headings with icons fold; More starts folded.">
+            <TreeNavDemo />
           </Panel>
 
           <Panel title="Badges">

@@ -374,6 +374,61 @@ describe('NavMenu foldable', () => {
   });
 });
 
+describe('NavMenu look="tree"', () => {
+  const TREE = [
+    { value: 'ops', label: 'Operations', icon: <i aria-hidden>o</i>, count: 3 },
+    { section: 'Inbox', icon: <i aria-hidden>h</i> },
+    { value: 'inbox', label: 'Messages', count: 1, hot: true, icon: <i aria-hidden>m</i> },
+    { value: 'tasks', label: 'Tasks', count: 2, icon: <i aria-hidden>t</i> },
+    { section: 'More', icon: <i aria-hidden>x</i> },
+    { value: 'upload', label: 'Upload', icon: <i aria-hidden>u</i> },
+  ];
+  function Tree({ value = 'tasks', ...p }) {
+    const [v, setV] = useState(value);
+    return <NavMenu prefKey="t.menu" items={TREE} value={v} onChange={setV} foldable look="tree" defaultFolded={['More']} {...p} />;
+  }
+
+  it('headings carry their icon; pages under them have none; top pages keep theirs', () => {
+    const { container } = render(<Tree />);
+    expect(container.querySelector('.mk-navmenu-tree')).not.toBeNull();
+    const inbox = screen.getByRole('button', { name: /^Inbox/ });
+    expect(inbox.querySelector('i').textContent).toBe('h');
+    expect(inbox.className).toContain('mk-nav-section-current');
+    expect(screen.getByRole('button', { name: /^Tasks/ }).querySelector('i')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Operations/ }).querySelector('i').textContent).toBe('o');
+    expect(container.querySelector('.mk-nav-group-top')).not.toBeNull();
+  });
+
+  it('defaultFolded starts folded, and opening it is remembered', () => {
+    const { container, unmount } = render(<Tree />);
+    const more = screen.getByRole('button', { name: 'More' });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(labels(container)).not.toContain('Upload');
+    fireEvent.click(more);
+    expect(labels(container)).toContain('Upload');
+    expect(JSON.parse(localStorage.getItem('t.menu')).opened).toEqual(['More']);
+    unmount();
+    const again = render(<Tree />);
+    expect(labels(again.container)).toContain('Upload');
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(labels(again.container)).not.toContain('Upload');
+    expect(localStorage.getItem('t.menu')).toBeNull();
+  });
+
+  it('search results keep their icons', () => {
+    const { container } = render(<Tree />);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'task' } });
+    expect(labels(container)).toEqual(['Tasks']);
+    expect(container.querySelector('.mk-nav-item i').textContent).toBe('t');
+  });
+
+  it('the default look is unchanged: page icons, no tree class', () => {
+    const { container } = render(<Tree look={undefined} />);
+    expect(container.querySelector('.mk-navmenu-tree')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Tasks/ }).querySelector('i').textContent).toBe('t');
+  });
+});
+
 describe('SidebarLayout rail', () => {
   function Shell(props) {
     return (
