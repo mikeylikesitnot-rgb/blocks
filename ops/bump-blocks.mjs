@@ -51,6 +51,16 @@ export function notesBetween(readme, from, to) {
 const sameJson = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
 
 /**
+ * The environment for the npm install. npm 12 refuses git dependencies (Blocks is one) unless allow-git is set;
+ * as an env setting older npm ignores it, where an --allow-git flag would make them warn. A value the caller
+ * already set (npm_config_allow_git or NPM_CONFIG_ALLOW_GIT) is kept.
+ */
+export function installEnv(env) {
+  if (env.npm_config_allow_git || env.NPM_CONFIG_ALLOW_GIT) return env;
+  return { ...env, npm_config_allow_git: 'all' };
+}
+
+/**
  * The old lockfile with only the Blocks entries taken from the new one, or null when
  * Blocks' own dependencies or peers changed (then npm's whole new lockfile is needed).
  */
@@ -112,7 +122,7 @@ function main(argv) {
     const oldLock = existsSync(lockPath) ? JSON.parse(readFileSync(lockPath, 'utf8')) : null;
     console.log(`== ${where}: ${old} -> ${spec}`);
     try {
-      execFileSync(npm, ['install', '--no-audit', '--no-fund', `${NAME}@${spec}`], { cwd: dir, stdio: 'inherit', shell: process.platform === 'win32' });
+      execFileSync(npm, ['install', '--no-audit', '--no-fund', `${NAME}@${spec}`], { cwd: dir, env: installEnv(process.env), stdio: 'inherit', shell: process.platform === 'win32' });
     } catch {
       console.error(`bump-blocks: npm install failed in ${where}. If npm names a peer (e.g. @tiptap/*), raise that package to the version it asks for and run this again.`);
       process.exit(1);

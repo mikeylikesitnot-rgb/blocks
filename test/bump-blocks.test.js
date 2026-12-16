@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { notesBetween, parseVersion, setClaudeBlocks, spliceLock } from '../ops/bump-blocks.mjs';
+import { installEnv, notesBetween, parseVersion, setClaudeBlocks, spliceLock } from '../ops/bump-blocks.mjs';
 
 describe('bump-blocks', () => {
+  it('lets npm 12 install the git dependency, keeping a value already set', () => {
+    expect(installEnv({ PATH: '/bin' })).toEqual({ PATH: '/bin', npm_config_allow_git: 'all' });
+    expect(installEnv({ npm_config_allow_git: 'root' }).npm_config_allow_git).toBe('root');
+    expect(installEnv({ NPM_CONFIG_ALLOW_GIT: 'none' })).toEqual({ NPM_CONFIG_ALLOW_GIT: 'none' });
+  });
   it('reads versions from tags and git specs', () => {
     expect(parseVersion('github:mikeylikesitnot-rgb/blocks#v0.57.1')).toEqual([0, 57, 1]);
     expect(parseVersion('v0.78.0')).toEqual([0, 78, 0]);

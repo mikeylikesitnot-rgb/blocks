@@ -611,6 +611,9 @@ common pages (list, record, edit, create, search, settings, signIn, notFound, er
 key pinned; deploy scripts run `check` first. `ops/bump-blocks.mjs vX.Y.Z` moves an app to a release with a minimal
 lockfile diff and prints the notes for every release skipped.
 
+**v0.88.2 bump-blocks on npm 12.** No breaking changes. `ops/bump-blocks.mjs` runs its npm install with
+`npm_config_allow_git=all` (unless you set it), so npm 12 no longer refuses the Blocks git dependency.
+
 **v0.88.0 Verifier browser checks.** No breaking changes. The `verifier` agent gets Claude in Chrome tools: with Chrome
 connected it runs browser try-it steps on localhost and reports the console output; without Chrome those steps are
 HUMAN-ONLY. It types only into localhost forms and stops at login pages. See docs/decisions/handoff.md.
