@@ -611,6 +611,10 @@ common pages (list, record, edit, create, search, settings, signIn, notFound, er
 key pinned; deploy scripts run `check` first. `ops/bump-blocks.mjs vX.Y.Z` moves an app to a release with a minimal
 lockfile diff and prints the notes for every release skipped.
 
+**v0.89.0 longer sign-in sessions.** `createAuth` now defaults to a day idle (`idleMinutes` 1440) and 30 days
+at most (`maxHours` 720), instead of 30 minutes and 8 hours. Apps that pass their own values are unchanged; an app
+with customers or shared devices should pass shorter ones.
+
 **v0.88.2 bump-blocks on npm 12.** No breaking changes. `ops/bump-blocks.mjs` runs its npm install with
 `npm_config_allow_git=all` (unless you set it), so npm 12 no longer refuses the Blocks git dependency.
 

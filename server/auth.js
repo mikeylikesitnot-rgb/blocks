@@ -60,8 +60,9 @@ export function createAuth(options) {
     secret,
     users,
     cookieName = 'session',
-    idleMinutes = 30,
-    maxHours = 8,
+    // A day idle, 30 days at most (Postbox's values). Public or shared-device apps should pass shorter ones.
+    idleMinutes = 24 * 60,
+    maxHours = 30 * 24,
     secureCookie = process.env.NODE_ENV === 'production',
     google = null,
     // false = no password sign-in (e.g. Google-only): /login and /password answer 404, the login page hides the form.

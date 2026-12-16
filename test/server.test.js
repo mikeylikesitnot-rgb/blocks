@@ -99,9 +99,26 @@ describe('password sign-in', () => {
 describe('timeouts', () => {
   afterEach(() => vi.useRealTimers());
 
-  it('idle timeout ends the session; background polls do not renew it', async () => {
+  it('defaults: a day idle, 30 days at most, and the cookie outlives the browser', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const ctx = await setup();
+    const login = await request(ctx.app).post('/api/auth/login').send({ email: 'ana@example.com', password: 'correct horse' });
+    expect(login.headers['set-cookie'][0]).toMatch(/Max-Age=86400/);
+    let c = cookieOf(login);
+    // 23 hours later the session is still alive, and each real request renews it, for 29 days.
+    for (let day = 0; day < 29; day++) {
+      vi.setSystemTime(Date.now() + 23 * 60 * 60 * 1000);
+      const r = await request(ctx.app).get('/api/private').set('Cookie', c);
+      expect(r.status).toBe(200);
+      c = cookieOf(r) || c;
+    }
+    vi.setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+    expect((await request(ctx.app).get('/api/private').set('Cookie', c)).status).toBe(401);
+  });
+
+  it('idle timeout ends the session; background polls do not renew it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const ctx = await setup({ idleMinutes: 30 });
     const login = await request(ctx.app).post('/api/auth/login').send({ email: 'ana@example.com', password: 'correct horse' });
     const c = cookieOf(login);
     vi.setSystemTime(Date.now() + 20 * 60 * 1000);

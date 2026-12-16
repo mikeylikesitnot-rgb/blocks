@@ -6,10 +6,14 @@ app-agnostic. These rules are why it is shaped the way it is; keep them.
 **The session is a JWT in an httpOnly cookie.** Never localStorage: page
 script, an XSS or an extension can read localStorage, but it cannot read an httpOnly cookie.
 
-**Two timeouts.** Each token lives `idleMinutes` (30) and every real request
+**Two timeouts.** Each token lives `idleMinutes` (default 1440, a day) and every real request
 re-issues it. A request carrying `X-Background-Request: 1` (polling) is
 authenticated but does not renew, or an unattended tab would never time out.
-Re-issuing stops `maxHours` (8) after sign-in, however active.
+Re-issuing stops `maxHours` (default 720, 30 days) after sign-in, however active.
+The cookie's Max-Age matches the idle timeout, so closing the browser doesn't sign out.
+The defaults were 30 minutes and 8 hours until v0.89.0; the owner chose Postbox's
+values (2026-12-16) for his own apps. An app with customers or shared devices passes
+shorter ones (AutoDealer's customer portal: 15 minutes, 2 hours).
 
 **Logout ends every session on every device.** A JWT can't be cancelled, so
 each carries the user's `token_version` and every request checks it (one

@@ -190,7 +190,7 @@ const AREAS = [
     { name: 'qaClient', does: 'fetch wrapper for qaRouter (list, tags, me, get, ask, update, remove, answer, updateAnswer, removeAnswer, accept, vote, comment, removeComment); errors carry .status and .errors.', props: "(apiBase '/api/qa', {fetch, headers})" },
   ] },
   { title: 'Server: auth', sub: '/server', items: [
-    { name: 'createAuth', does: 'Express sign-in: password, Google, email code, reset, sign-up, idle/hard timeouts, roles.', props: '{secret (32+), users, codeStore, mailer, brand, google:{clientId}, password (false = Google-only), rateLimitKey (req→client id), signup, idleMinutes 30, maxHours 8} -> {router, requireAuth, optionalAuth, requireRole, readSession, startSession}' },
+    { name: 'createAuth', does: 'Express sign-in: password, Google, email code, reset, sign-up, idle/hard timeouts, roles.', props: '{secret (32+), users, codeStore, mailer, brand, google:{clientId}, password (false = Google-only), rateLimitKey (req→client id), signup, idleMinutes 1440, maxHours 720} -> {router, requireAuth, optionalAuth, requireRole, readSession, startSession}' },
     { name: 'pgStores', also: ['authSchemaSql'], does: 'Postgres user and code stores, plus the idempotent CREATE TABLE SQL.', props: '(pool, {users, codes}) -> {userStore, codeStore}' },
     { name: 'memoryUserStore', does: 'In-memory users for tests and prototypes.', props: '(users[])' },
     { name: 'createCodes', also: ['memoryCodeStore'], does: 'One-time 6-digit codes: 10 min, 5 tries, 3 per 15 min, HMAC stored.', props: '(store, secret) -> {issue, verify}' },
