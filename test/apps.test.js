@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
-import { appsDir, classify, launchEnv, createApps, formatTable, firstLine, hookCommand, loadManifest, sameRepo, TOOLS, setupCommands, main, ROW_KEYS, selectApps, shouldAct, toRow } from '../ops/apps.mjs';
+import { appsDir, classify, deviceCode, runSteps, toolPath, launchEnv, createApps, formatTable, firstLine, hookCommand, loadManifest, sameRepo, TOOLS, setupCommands, main, ROW_KEYS, selectApps, shouldAct, toRow } from '../ops/apps.mjs';
 import { vi } from 'vitest';
 
 describe('apps manifest', () => {
@@ -475,7 +475,7 @@ describe('tools each app needs (PH-167)', () => {
   it('reports what is missing with its fix, and refuses to install until it is there', () => {
     const { sh, calls } = shell(['cargo']);
     const apps = createApps({ platform: 'win32', dir: 'C:\\apps', sh, exists: () => false, log: () => {} });
-    expect(apps.status(vitals).missing).toEqual([{ id: 'rust', label: 'Rust', fix: 'winget install Rustlang.Rustup' }]);
+    expect(apps.status(vitals).missing).toEqual([{ id: 'rust', label: 'Rust', fix: 'winget install Rustlang.Rustup', autofix: true }]);
     const r = apps.act(vitals, 'install');
     expect(r).toMatchObject({ action: 'failed', note: 'Needs Rust' });
     expect(calls.some((c) => c.includes('clone'))).toBe(false);
@@ -489,7 +489,7 @@ describe('tools each app needs (PH-167)', () => {
     expect(createApps({ platform: 'darwin', sh: shell([]).sh }).computer()).toEqual({ missing: [] });
     expect(createApps({ platform: 'darwin', sh: shell(['gh auth token --hostname github.com']).sh }).computer().missing.map((m) => m.id)).toEqual(['gh-auth']);
     expect(createApps({ platform: 'darwin', sh: shell(['gh']).sh }).computer().missing.map((m) => m.id)).toEqual(['gh']);
-    expect(createApps({ platform: 'win32', sh: shell(['git']).sh }).computer().missing[0]).toEqual({ id: 'git', label: 'git', fix: 'winget install Git.Git' });
+    expect(createApps({ platform: 'win32', sh: shell(['git']).sh }).computer().missing[0]).toEqual({ id: 'git', label: 'git', fix: 'winget install Git.Git', autofix: false });
     // On a Mac, git and Swift are asked through xcode-select first, never the stubs that pop up a dialog.
     expect(TOOLS.git.check.darwin[1][1]).toMatch(/^xcode-select -p/);
     expect(TOOLS.swift.check.darwin[1][1]).toMatch(/^xcode-select -p/);
@@ -499,6 +499,102 @@ describe('tools each app needs (PH-167)', () => {
     const apps = createApps({ platform: 'darwin', dir: '/apps', sh, exists: () => false });
     expect(apps.status({ name: 'X', kind: 'code-repo', repo: 'o/X' }).missing).toBeUndefined();
     expect(apps.status(vitals)).toMatchObject({ state: 'unsupported' });
+  });
+});
+
+describe('fix <tool> (PH-297)', () => {
+  // A shell where `missing` checks fail until a fix step ran.
+  const setup = (platform, missing) => {
+    let fixed = false;
+    const sh = (cmd, args) => {
+      const line = [cmd, ...args].join(' ');
+      if (!fixed && missing.some((m) => line.startsWith(m))) throw new Error('not found');
+      return '';
+    };
+    const ran = [];
+    const logs = [];
+    const run = async (cmd, args, { onLine }) => {
+      ran.push([cmd, ...args].join(' '));
+      if (cmd === 'gh' && args[1] === 'login') { onLine('! One-time code (F474-A4D2) copied to clipboard'); onLine('Open this URL to continue in your web browser: https://github.com/login/device'); }
+      fixed = true;
+      return { code: 0, lines: [] };
+    };
+    return { apps: createApps({ platform, sh, run, log: (m) => logs.push(m) }), ran, logs };
+  };
+  it('gh sign-in: device login then setup-git, and the last line says the code and where to enter it', async () => {
+    const { apps, ran, logs } = setup('darwin', ['gh auth token']);
+    expect(await apps.fix('gh-auth')).toMatchObject({ name: 'gh-auth', ok: true, action: 'fixed' });
+    expect(ran).toEqual(['gh auth login --web --hostname github.com --git-protocol https', 'gh auth setup-git --hostname github.com']);
+    expect(logs.filter((l) => l.startsWith('Enter code'))).toEqual(['Enter code F474-A4D2 at https://github.com/login/device']);
+    expect(logs.indexOf('Enter code F474-A4D2 at https://github.com/login/device')).toBeGreaterThan(logs.findIndex((l) => l.includes('login/device') && l.startsWith('Open')));
+  });
+  it('rust installs silently, without touching shell profiles', async () => {
+    const { apps, ran } = setup('darwin', ['cargo']);
+    expect(await apps.fix('rust')).toMatchObject({ ok: true, action: 'fixed' });
+    expect(ran[0]).toMatch(/curl .*sh\.rustup\.rs -o "\$f"; sh "\$f" -y --no-modify-path/);
+    const win = setup('win32', ['cargo']);
+    await win.apps.fix('rust');
+    expect(win.ran[0]).toMatch(/^winget install --id Rustlang\.Rustup -e --silent/);
+  });
+  it('gh, node and python fix with Homebrew or winget; git, swift, xcode and msvc have no fix', () => {
+    for (const id of ['gh', 'gh-auth', 'node', 'python', 'rust']) for (const os of ['darwin', 'win32']) expect(TOOLS[id].autofix[os], `${id} ${os}`).toBeTruthy();
+    for (const id of ['git', 'swift', 'xcode', 'msvc']) expect(TOOLS[id].autofix, id).toBeUndefined();
+  });
+  it('refuses unknown tools and ones without a fix, runs nothing when already there, and fails when still missing', async () => {
+    const a = setup('darwin', ['xcodebuild', 'sh -c xcodebuild']);
+    expect(await a.apps.fix('rm -rf')).toMatchObject({ ok: false, action: 'failed' });
+    expect(await a.apps.fix('xcode')).toMatchObject({ ok: false, note: expect.stringMatching(/can't be fixed from here: Install Xcode/) });
+    expect(a.ran).toEqual([]);
+    const b = setup('darwin', []);
+    expect(await b.apps.fix('node')).toMatchObject({ ok: true, action: 'skipped' });
+    expect(b.ran).toEqual([]);
+    const brewOnly = (cmd) => { if (cmd === 'brew') return 'Homebrew 5.0.0'; throw new Error('no'); };
+    const still = createApps({ platform: 'darwin', sh: brewOnly, run: async () => ({ code: 0, lines: [] }), log: () => {} });
+    expect(await still.fix('node')).toMatchObject({ ok: false, note: expect.stringMatching(/still isn't found/) });
+    const broke = createApps({ platform: 'darwin', sh: brewOnly, run: async () => ({ code: 1, lines: ['Error: brew: command not found'] }), log: () => {} });
+    expect(await broke.fix('node')).toMatchObject({ ok: false, note: 'Error: brew: command not found' });
+  });
+  it('ImageViewer needs the Xcode app only on macOS 27 and later', () => {
+    expect(loadManifest().find((a) => a.name === 'ImageViewer').needs.darwin).toContain('xcode');
+    expect(TOOLS.xcode.check.darwin[1][1]).toMatch(/xcodebuild -version .*-lt 27/);
+  });
+  it('a brew fix on a Mac without Homebrew says so, running nothing', async () => {
+    const ran = [];
+    const apps = createApps({ platform: 'darwin', sh: () => { throw new Error('no'); }, run: async (c) => { ran.push(c); return { code: 0, lines: [] }; }, log: () => {} });
+    expect(await apps.fix('node')).toMatchObject({ ok: false, note: expect.stringMatching(/^Needs Homebrew first/) });
+    expect(await apps.fix('constructor')).toMatchObject({ ok: false, note: expect.stringMatching(/^No tool called constructor/) });
+    expect(ran).toEqual([]);
+  });
+  it('toolPath on Windows adds winget\'s install folders', () => {
+    const p = toolPath('C:\\Windows', 'win32', 'C:\\Users\\me', () => true, { ProgramFiles: 'C:\\Program Files', LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' });
+    expect(p.split(';')).toContain(join('C:\\Program Files', 'GitHub CLI'));
+    expect(p.split(';')).toContain(join('C:\\Users\\me\\AppData\\Local', 'Microsoft', 'WinGet', 'Links'));
+  });
+  it('runSteps: lines arrive, the exit code comes back, and a timeout stops a pipeline', async () => {
+    const got = [];
+    const r = await runSteps('sh', ['-c', 'echo one; echo two >&2; exit 3'], { onLine: (l) => got.push(l) });
+    expect(r.code).toBe(3);
+    expect(got.sort()).toEqual(['one', 'two']);
+    const t0 = Date.now();
+    const slow = await runSteps('sh', ['-c', 'sleep 30 | cat'], { timeout: 300 });
+    expect(slow.code).not.toBe(0);
+    expect(Date.now() - t0).toBeLessThan(5_000);
+  });
+  it('deviceCode and toolPath', () => {
+    expect(deviceCode('! First copy your one-time code: AB12-CD34')).toBe('AB12-CD34');
+    expect(deviceCode('nothing here')).toBeNull();
+    expect(toolPath('/usr/bin', 'darwin', '/Users/me', (p) => p !== '/usr/local/bin')).toBe('/usr/bin:/Users/me/.cargo/bin:/opt/homebrew/bin');
+    expect(toolPath('/opt/homebrew/bin', 'darwin', '/h', () => true)).toBe('/opt/homebrew/bin:/h/.cargo/bin:/usr/local/bin');
+  });
+  it('main fix: bad usage is refused, and --json answers one row', async () => {
+    const out = [];
+    const spy = vi.spyOn(console, 'log').mockImplementation((m) => out.push(m));
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(main(['fix', '--json'])).toBe(2);
+      expect(await main(['fix', 'no-such-tool', '--json'])).toBe(1);
+    } finally { spy.mockRestore(); err.mockRestore(); }
+    expect(JSON.parse(out.at(-1)).apps[0]).toMatchObject({ name: 'no-such-tool', ok: false });
   });
 });
 

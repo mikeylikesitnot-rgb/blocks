@@ -25,9 +25,11 @@
  * Tools: each app lists what it needs per OS (`needs`, ids from TOOLS). status reports the missing ones per
  * app (`missing`) and git / gh / a gh sign-in for the whole computer (`computer.missing`); install and update
  * refuse an app whose tools are missing, so a build doesn't fail minutes in. Only quick lookups, nothing installed.
+ * fix <tool>: runs the tool's `autofix` steps from TOOLS (never a command from outside), then checks it again.
+ *   gh-auth runs gh's device sign-in and prints "Enter code XXXX-XXXX at https://github.com/login/device".
  * All GitHub access goes through `gh` (its login reaches private repos). Exit 1 if anything failed.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -38,7 +40,7 @@ import { compareVersions, pickAsset } from '../server/desktopUpdate.js';
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** Env for anything we start: ELECTRON_RUN_AS_NODE (set by VS Code's terminal) makes Electron apps quit silently. */
 export function launchEnv(env = process.env) { const { ELECTRON_RUN_AS_NODE, ...rest } = env; return rest; }
-export const COMMANDS = ['status', 'install', 'update', 'check-folder', 'open'];
+export const COMMANDS = ['status', 'install', 'update', 'check-folder', 'open', 'fix'];
 export const KINDS = ['electron-release', 'script-repo', 'code-repo'];
 
 export function loadManifest(file = join(HERE, 'apps.json')) {
@@ -115,22 +117,89 @@ export const TOOLS = {
   git: { label: 'git', check: { darwin: ['sh', ['-c', 'xcode-select -p >/dev/null 2>&1 || test -x /opt/homebrew/bin/git || test -x /usr/local/bin/git']], win32: ['git', ['--version']] },
     fix: { darwin: 'xcode-select --install', win32: 'winget install Git.Git' } },
   gh: { label: 'GitHub CLI (gh)', check: { darwin: ['gh', ['--version']], win32: ['gh', ['--version']] },
-    fix: { darwin: 'brew install gh', win32: 'winget install GitHub.cli' } },
+    fix: { darwin: 'brew install gh', win32: 'winget install GitHub.cli' },
+    autofix: { darwin: [['brew', ['install', 'gh']]], win32: [['winget', ['install', '--id', 'GitHub.cli', '-e', '--silent', '--accept-source-agreements', '--accept-package-agreements']]] } },
   // gh auth token: no network, and only github.com (auth status fails for any bad host or when offline).
   'gh-auth': { label: 'GitHub CLI sign-in', check: { darwin: ['gh', ['auth', 'token', '--hostname', 'github.com']], win32: ['gh', ['auth', 'token', '--hostname', 'github.com']] },
-    fix: { darwin: 'gh auth login', win32: 'gh auth login' } },
+    fix: { darwin: 'gh auth login', win32: 'gh auth login' },
+    // Device sign-in: gh prints a one-time code and waits until it's entered at github.com/login/device (any device).
+    autofix: Object.fromEntries(['darwin', 'win32'].map((os) => [os, [
+      ['gh', ['auth', 'login', '--web', '--hostname', 'github.com', '--git-protocol', 'https']],
+      ['gh', ['auth', 'setup-git', '--hostname', 'github.com']],
+    ]])) },
   node: { label: 'Node.js', check: { darwin: ['node', ['--version']], win32: ['node', ['--version']] },
-    fix: { darwin: 'brew install node', win32: 'winget install OpenJS.NodeJS.LTS' } },
+    fix: { darwin: 'brew install node', win32: 'winget install OpenJS.NodeJS.LTS' },
+    autofix: { darwin: [['brew', ['install', 'node']]], win32: [['winget', ['install', '--id', 'OpenJS.NodeJS.LTS', '-e', '--silent', '--accept-source-agreements', '--accept-package-agreements']]] } },
   python: { label: 'Python 3', check: { darwin: ['python3', ['--version']], win32: ['python', ['--version']] },
-    fix: { darwin: 'brew install python', win32: 'winget install Python.Python.3.12' } },
+    fix: { darwin: 'brew install python', win32: 'winget install Python.Python.3.12' },
+    autofix: { darwin: [['brew', ['install', 'python']]], win32: [['winget', ['install', '--id', 'Python.Python.3.12', '-e', '--silent', '--accept-source-agreements', '--accept-package-agreements']]] } },
   swift: { label: 'Xcode command-line tools', check: { darwin: ['sh', ['-c', 'xcode-select -p >/dev/null 2>&1 && xcrun --find swift >/dev/null']] },
     fix: { darwin: 'xcode-select --install' } },
+  // macOS 27's SDK makes SwiftUI's @State a macro whose plugin ships only with the Xcode app, so SwiftUI apps don't
+  // build with the command-line tools alone there (ImageViewer on the mini, 2026-12-16). Older macOS doesn't need it.
+  xcode: { label: 'Xcode app (SwiftUI on macOS 27+)',
+    check: { darwin: ['sh', ['-c', 'xcodebuild -version >/dev/null 2>&1 || [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 27 ]']] },
+    fix: { darwin: 'Install Xcode from the App Store, then: sudo xcode-select -s /Applications/Xcode.app' } },
   rust: { label: 'Rust', check: { darwin: ['cargo', ['--version']], win32: ['cargo', ['--version']] },
-    fix: { darwin: 'curl https://sh.rustup.rs -sSf | sh', win32: 'winget install Rustlang.Rustup' } },
+    fix: { darwin: 'curl https://sh.rustup.rs -sSf | sh', win32: 'winget install Rustlang.Rustup' },
+    // -y: no questions; --no-modify-path: cargo stays in ~/.cargo/bin, which the apps agent adds to PATH itself.
+    // Downloaded first (not curl | sh) so a failed download fails the step with curl's own error.
+    autofix: { darwin: [['sh', ['-c', 'set -e; f=$(mktemp); trap \'rm -f "$f"\' EXIT; curl --proto =https --tlsv1.2 -sSf https://sh.rustup.rs -o "$f"; sh "$f" -y --no-modify-path']]], win32: [['winget', ['install', '--id', 'Rustlang.Rustup', '-e', '--silent', '--accept-source-agreements', '--accept-package-agreements']]] } },
   msvc: { label: 'VS C++ Build Tools',
     check: { win32: ['C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe', ['-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath']] },
     fix: { win32: 'winget install Microsoft.VisualStudio.2022.BuildTools --override "--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --quiet"' } },
 };
+/** Folders a tool installed by `fix` lands in, added to PATH (after what's there) for checks and fix steps. */
+export function toolPath(path = '', platform = process.platform, home = homedir(), has = existsSync, env = process.env) {
+  const sep = platform === 'win32' ? ';' : ':';
+  // Windows: winget puts these on the registry PATH, which a running agent doesn't see until it restarts.
+  const pf = env.ProgramFiles || 'C:\\Program Files';
+  const local = env.LOCALAPPDATA || join(home, 'AppData', 'Local');
+  const extra = platform === 'win32'
+    ? [join(home, '.cargo', 'bin'), join(pf, 'GitHub CLI'), join(pf, 'nodejs'), join(local, 'Programs', 'Python', 'Python312'), join(local, 'Microsoft', 'WinGet', 'Links')]
+    : [join(home, '.cargo', 'bin'), '/opt/homebrew/bin', '/usr/local/bin'];
+  const parts = String(path || '').split(sep).filter(Boolean);
+  for (const p of extra) if (has(p) && !parts.includes(p)) parts.push(p);
+  return parts.join(sep);
+}
+
+/** gh's device sign-in code (XXXX-XXXX) in a line it printed, or null. */
+export function deviceCode(line) { return String(line).match(/\b([A-Z0-9]{4}-[A-Z0-9]{4})\b/)?.[1] ?? null; }
+
+/**
+ * Runs one command, calling onLine for each line it prints (stdout and stderr), and resolves with its exit code
+ * and the last lines. Stopped after `timeout` ms. Used by fix, where a step can wait minutes (gh's sign-in).
+ */
+export function runSteps(cmd, args, { onLine = () => {}, env = process.env, timeout = 20 * 60_000 } = {}) {
+  return new Promise((resolve) => {
+    const lines = [];
+    let child;
+    const win = process.platform === 'win32';
+    // Its own process group (not on Windows), so the timeout stops a pipeline's children too.
+    try { child = spawn(cmd, args, { env, stdio: ['ignore', 'pipe', 'pipe'], shell: false, detached: !win }); } catch (e) { resolve({ code: 1, lines: [String(e?.message || e)] }); return; }
+    let done = false;
+    const finish = (code) => { if (done) return; done = true; clearTimeout(timer); resolve({ code, lines }); };
+    const timer = setTimeout(() => {
+      lines.push(`stopped after ${Math.round(timeout / 60_000)} min`);
+      try { if (win) spawn('taskkill', ['/pid', String(child.pid), '/T', '/F']); else process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
+    }, timeout);
+    for (const stream of [child.stdout, child.stderr]) {
+      let rest = '';
+      stream.setEncoding('utf8');
+      stream.on('data', (d) => {
+        const parts = (rest + d).split(/\r?\n/);
+        rest = parts.pop() ?? '';
+        for (const l of parts) if (l.trim()) { lines.push(l); if (lines.length > 200) lines.shift(); onLine(l); }
+      });
+      stream.on('end', () => { if (rest.trim()) { lines.push(rest); onLine(rest); } });
+    }
+    child.on('error', (e) => { lines.push(String(e?.message || e)); finish(1); });
+    child.on('close', (code) => finish(code ?? 1));
+    // A grandchild still holding the pipes would keep 'close' from firing: after exit, give output 2 s to drain.
+    child.on('exit', (code) => { setTimeout(() => finish(code ?? 1), 2_000).unref?.(); });
+  });
+}
+
 /** What every computer needs for script and code apps (clone and pull go through git and gh). */
 export const COMPUTER_TOOLS = ['git', 'gh', 'gh-auth'];
 
@@ -150,6 +219,7 @@ export function createApps({
   sh = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts }),
   exists = existsSync,
   log = (m) => console.error(m),
+  run = runSteps,
   // --progress: what install steps print (clone, pull, hooks, npm) goes to stderr as it happens, so a UI can
   // show it live and keep it as the run's log. Off, it is captured and only its error line is kept.
   stream = false,
@@ -161,12 +231,13 @@ export function createApps({
     if (!seen.has(id)) {
       const c = TOOLS[id]?.check?.[platform];
       let ok = false;
-      if (c) { try { const out = sh(c[0], c[1], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000 }); ok = id !== 'msvc' || String(out ?? '').trim() !== ''; } catch { ok = false; } }
+      if (c) { try { const out = sh(c[0], c[1], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000, env: { ...process.env, PATH: toolPath(process.env.PATH, platform) } }); ok = id !== 'msvc' || String(out ?? '').trim() !== ''; } catch { ok = false; } }
       seen.set(id, ok);
     }
     return seen.get(id);
   };
-  const describe = (id) => ({ id, label: TOOLS[id]?.label ?? id, fix: TOOLS[id]?.fix?.[platform] ?? null });
+  // autofix: the Apps page may offer Fix (apps.mjs fix <id>) for it on this OS.
+  const describe = (id) => ({ id, label: TOOLS[id]?.label ?? id, fix: TOOLS[id]?.fix?.[platform] ?? null, autofix: !!TOOLS[id]?.autofix?.[platform] });
   /** The tools this app needs here that aren't on this computer ([] when none, or none listed). */
   const missingFor = (app) => (app.needs?.[platform] ?? []).filter((id) => !hasTool(id)).map(describe);
   /** git, gh and a gh sign-in: needed by every script and code app, so reported once for the computer. */
@@ -388,7 +459,40 @@ export function createApps({
     }
   }
 
-  return { status, act, checkFolder, openFolder, computer, dir };
+  /**
+   * fix <tool>: runs the tool's autofix steps for this OS (from TOOLS only), then checks the tool again.
+   * Each line a step prints goes to log (stderr with --progress). For gh's device sign-in, once its code and URL
+   * are out, one plain line "Enter code XXXX-XXXX at https://github.com/login/device" follows, so it's the latest step.
+   */
+  async function fix(id) {
+    const tool = Object.hasOwn(TOOLS, id) ? TOOLS[id] : undefined;
+    const base = { name: id, kind: 'tool', about: tool?.label ?? id };
+    if (!tool) return { ...base, ok: false, action: 'failed', note: `No tool called ${id} (have ${Object.keys(TOOLS).join(', ')})` };
+    const steps = tool.autofix?.[platform];
+    if (!steps) return { ...base, ok: false, action: 'failed', note: `${tool.label} can't be fixed from here: ${tool.fix?.[platform] ?? 'install it by hand'}` };
+    if (hasTool(id)) return { ...base, ok: true, action: 'skipped', note: `${tool.label} is already there` };
+    const env = { ...launchEnv(), PATH: toolPath(process.env.PATH, platform) };
+    if (steps.some(([cmd]) => cmd === 'brew') && !tryOut('brew', ['--version'], { env, timeout: 15_000 })) {
+      return { ...base, ok: false, action: 'failed', note: `Needs Homebrew first (https://brew.sh), then Fix ${tool.label} again` };
+    }
+    for (const [cmd, args] of steps) {
+      log(`  running ${[cmd, ...args].join(' ')}`);
+      let code = null, url = false, told = false;
+      const onLine = (line) => {
+        log(line);
+        code = code ?? deviceCode(line);
+        url = url || /github\.com\/login\/device/.test(line);
+        if (code && url && !told) { told = true; log(`Enter code ${code} at https://github.com/login/device`); }
+      };
+      const r = await run(cmd, args, { onLine, env, timeout: 20 * 60_000 });
+      if (r.code !== 0) return { ...base, ok: false, action: 'failed', note: firstLine({ stderr: r.lines.join('\n') }) };
+    }
+    seen.delete(id);
+    if (!hasTool(id)) return { ...base, ok: false, action: 'failed', note: `${tool.label} still isn't found after the fix; restart the apps agent, then Check now` };
+    return { ...base, ok: true, action: 'fixed', note: null };
+  }
+
+  return { status, act, checkFolder, openFolder, computer, fix, dir };
 }
 
 /** The line that says what went wrong: the first one that looks like an error, else the last real one. Never
@@ -431,6 +535,17 @@ export function main(argv = process.argv.slice(2)) {
   const unknown = argv.filter((a) => a.startsWith('--') && !FLAGS.includes(a));
   if (unknown.length) return bad(`unknown option ${unknown.join(' ')} (have ${FLAGS.join(' ')})`);
   if (!COMMANDS.includes(command)) return bad(`say ${COMMANDS.join(', ')}`);
+  if (command === 'fix') {
+    if (!name || words.length !== 2) return bad('fix <tool>');
+    const quietFix = json && !argv.includes('--progress');
+    const tools = createApps({ log: quietFix ? () => {} : undefined });
+    return tools.fix(name).then((r) => {
+      const row = toRow(r);
+      if (json) console.log(JSON.stringify({ platform: process.platform, apps: [row] }, null, 2));
+      else console.log(`${r.about}: ${r.ok ? (r.action === 'skipped' ? 'already there' : 'fixed') : `failed: ${r.note}`}`);
+      return r.ok ? 0 : 1;
+    });
+  }
   if (command === 'install' && !name) return bad('install <name|all>');
   if ((command === 'open' || command === 'check-folder') && (!name || name === 'all')) return bad(`${command} <name>${command === 'check-folder' ? ' <path>' : ''}`);
   if (command === 'check-folder' ? words.length !== 3 : words.length > 2) return bad(`one app at a time, or all (got ${words.slice(1).join(' ')})`);
@@ -458,4 +573,7 @@ export function main(argv = process.argv.slice(2)) {
   return rows.some((r) => r.action === 'failed' || r.ok === false) ? 1 : 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exitCode = main();
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const code = main();
+  if (code instanceof Promise) code.then((c) => { process.exitCode = c; }); else process.exitCode = code;
+}

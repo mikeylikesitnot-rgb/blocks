@@ -81,7 +81,7 @@
       "branch": "main",
       "platforms": ["darwin"],
       "hook": { "darwin": "scripts/apps-hook.sh" },
-      "needs": { "darwin": ["swift"] },
+      "needs": { "darwin": ["swift", "xcode"] },
       "about": "Fast keyboard-driven image viewer and light editor (builds into /Applications)"
     },
     {

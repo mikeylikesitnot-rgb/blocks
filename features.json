@@ -1153,6 +1153,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-096",
+      "name": "apps.mjs fix: install a missing tool",
+      "area": "Ops",
+      "status": "live",
+      "since": "2026-12-16",
+      "description": "ops/apps.mjs fix <tool> runs that tool's autofix steps from TOOLS (never a command from outside) and checks it again: gh-auth (gh device sign-in, then gh auth setup-git; prints \"Enter code XXXX-XXXX at https://github.com/login/device\"), rust (rustup -y --no-modify-path / winget), gh, node, python (Homebrew / winget). Missing tools carry autofix: true|false for the Apps page's Fix button (Project Hub PH-297). New need xcode: the Xcode app, required for SwiftUI on macOS 27+ (ImageViewer).",
+      "branch": "blk096-apps-fix",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }
