@@ -92,7 +92,7 @@
       "folder": "fineprint",
       "platforms": ["darwin"],
       "hook": { "darwin": "scripts/apps-hook.sh" },
-      "needs": { "darwin": ["swift"] },
+      "needs": { "darwin": ["swift", "xcode"] },
       "about": "Print-to-PDF menu bar app and printer (builds into /Applications; printer setup asks once in the app)"
     },
     {

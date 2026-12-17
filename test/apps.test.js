@@ -568,6 +568,7 @@ describe('fix <tool> (PH-297)', () => {
   });
   it('ImageViewer needs the Xcode app only on macOS 27 and later', () => {
     expect(loadManifest().find((a) => a.name === 'ImageViewer').needs.darwin).toContain('xcode');
+    expect(loadManifest().find((a) => a.name === 'FinePrint').needs.darwin).toContain('xcode');
     expect(TOOLS.xcode.check.darwin[1][1]).toMatch(/xcodebuild -version .*-lt 27/);
   });
   it('a brew fix on a Mac without Homebrew says so, running nothing', async () => {
