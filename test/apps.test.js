@@ -494,6 +494,15 @@ describe('tools each app needs (PH-167)', () => {
     expect(TOOLS.git.check.darwin[1][1]).toMatch(/^xcode-select -p/);
     expect(TOOLS.swift.check.darwin[1][1]).toMatch(/^xcode-select -p/);
   });
+  it('an expired or revoked gh token counts as no sign-in; offline it still counts as signed in', () => {
+    const answer = (err) => (cmd, args) => {
+      if (cmd === 'gh' && args[0] === 'api') throw Object.assign(new Error('Command failed'), { stderr: err });
+      return '';
+    };
+    expect(createApps({ platform: 'darwin', sh: answer('gh: Bad credentials (HTTP 401)') }).computer().missing.map((m) => m.id)).toEqual(['gh-auth']);
+    expect(createApps({ platform: 'darwin', sh: answer('{"message": "Requires authentication"}') }).computer().missing.map((m) => m.id)).toEqual(['gh-auth']);
+    expect(createApps({ platform: 'darwin', sh: answer('error connecting to api.github.com') }).computer().missing).toEqual([]);
+  });
   it('apps with no needs, or not for this OS, are never marked', () => {
     const { sh } = shell(['cargo', 'node']);
     const apps = createApps({ platform: 'darwin', dir: '/apps', sh, exists: () => false });

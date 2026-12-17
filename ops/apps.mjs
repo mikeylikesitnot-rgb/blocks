@@ -232,11 +232,20 @@ export function createApps({
       const c = TOOLS[id]?.check?.[platform];
       let ok = false;
       if (c) { try { const out = sh(c[0], c[1], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000, env: { ...process.env, PATH: toolPath(process.env.PATH, platform) } }); ok = id !== 'msvc' || String(out ?? '').trim() !== ''; } catch { ok = false; } }
+      if (ok && id === 'gh-auth') ok = tokenWorks();
       seen.set(id, ok);
     }
     return seen.get(id);
   };
   // autofix: the Apps page may offer Fix (apps.mjs fix <id>) for it on this OS.
+  /**
+   * A stored token can be expired or revoked: `gh auth token` still prints it (2026-12-16, the mini). Ask GitHub;
+   * only its "not signed in" answer (HTTP 401) counts as missing, so being offline never asks for a new sign-in.
+   */
+  const tokenWorks = () => {
+    try { sh('gh', ['api', 'user', '--hostname', 'github.com', '--silent'], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000 }); return true; }
+    catch (e) { return !/HTTP 401|Bad credentials|Requires authentication/i.test(`${e?.stderr ?? ''}${e?.stdout ?? ''}${e?.message ?? ''}`); }
+  };
   const describe = (id) => ({ id, label: TOOLS[id]?.label ?? id, fix: TOOLS[id]?.fix?.[platform] ?? null, autofix: !!TOOLS[id]?.autofix?.[platform] });
   /** The tools this app needs here that aren't on this computer ([] when none, or none listed). */
   const missingFor = (app) => (app.needs?.[platform] ?? []).filter((id) => !hasTool(id)).map(describe);
