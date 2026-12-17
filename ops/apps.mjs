@@ -432,7 +432,10 @@ export function createApps({
       if (app.kind === 'electron-release') installElectron(app, before);
       else installScript(app, before);
     } catch (e) {
-      return { ...before, action: 'failed', note: firstLine(e) };
+      const note = firstLine(e);
+      // The reason goes in the run's log too, so a UI that keeps only the printed steps still has it.
+      log(`  stopped: ${note}`);
+      return { ...before, action: 'failed', note };
     }
     const after = status(app);
     return { ...after, action: before.state === 'missing' ? 'installed' : 'updated', from: before.installed };

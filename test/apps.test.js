@@ -118,9 +118,12 @@ describe('electron-release', () => {
       ['plutil', '1.7.0'],
       ['gh release download', (c, a) => writeFileSync(join(a[a.indexOf('-D') + 1], a[a.indexOf('-p') + 1]), zip)],
     ]);
-    const r = createApps({ platform: 'darwin', arch: 'arm64', sh, exists: () => true, log: () => {} }).act(app, 'update');
+    const logged = [];
+    const r = createApps({ platform: 'darwin', arch: 'arm64', sh, exists: () => true, log: (m) => logged.push(m) }).act(app, 'update');
     expect(r.action).toBe('failed');
     expect(r.note).toMatch(/sha256 mismatch/);
+    // The reason is the run's last logged step, so a UI that keeps only the steps still shows why.
+    expect(logged.at(-1)).toBe(`  stopped: ${r.note}`);
     expect(calls.some((c) => c.startsWith('rm -rf'))).toBe(false);
   });
 
