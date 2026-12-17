@@ -10,6 +10,7 @@ import {
 } from '../src/index.js';
 
 // NavMenu look="tree": big headings with icons that fold, plain pages under them.
+// foldSum="hot": fold Inbox and it reads a red 1 (the urgent Messages), not 5.
 const TREE_NAV = [
   { value: 'ops', label: 'Operations', icon: <SearchIcon />, count: 3 },
   { section: 'Inbox', icon: <InboxIcon /> },
@@ -22,8 +23,8 @@ const TREE_NAV = [
   { value: 'settings', label: 'Settings', icon: <MenuIcon /> },
 ];
 function TreeNavDemo() {
-  const [v, setV] = useState('tasks');
-  return <div style={{ maxWidth: 280 }}><NavMenu prefKey="demo.tree.menu" items={TREE_NAV} value={v} onChange={setV} foldable look="tree" defaultFolded={['More']} hint={false} editButton={false} /></div>;
+  const [v, setV] = useState('ops');
+  return <div style={{ maxWidth: 280 }}><NavMenu prefKey="demo.tree.menu" items={TREE_NAV} value={v} onChange={setV} foldable foldSum="hot" look="tree" defaultFolded={['More']} hint={false} editButton={false} /></div>;
 }
 import { HubDemo } from './HubDemo.jsx';
 import { EditorDemo } from './EditorDemo.jsx';

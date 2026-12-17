@@ -332,6 +332,23 @@ describe('NavMenu foldable', () => {
     expect(foldTotal([{ count: 0, hot: true }, { count: 'x' }])).toEqual({ total: 0, hot: false });
   });
 
+  it('{ hot: true } sums only the hot counts when any is hot, and foldCount: false stays out', () => {
+    const items = [{ count: 177 }, { count: 4, hot: true }, { count: 2, hot: true }, { count: 9, foldCount: false }];
+    expect(foldTotal(items, { hot: true })).toEqual({ total: 6, hot: true, all: 183 });
+    expect(foldTotal(items)).toEqual({ total: 183, hot: true });
+    expect(foldTotal([{ count: 177 }, { count: 3 }], { hot: true })).toEqual({ total: 180, hot: false });
+    expect(foldTotal([{ count: 5, hot: true, foldCount: false }, { count: 2 }], { hot: true })).toEqual({ total: 2, hot: false });
+  });
+
+  it('foldSum="hot": a folded section reads its urgent count in red, the plain sum in the tooltip', () => {
+    const { container } = render(<Fold foldSum="hot" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Daily' }));
+    const total = container.querySelector('.mk-nav-fold-total');
+    expect(total.textContent).toBe('4');
+    expect(total.className).toContain('mk-nav-fold-total-hot');
+    expect(total.getAttribute('title')).toBe('4 urgent, 210 in all');
+  });
+
   it('folds a section, shows its total, and remembers it', () => {
     const { container, unmount } = render(<Fold />);
     const daily = screen.getByRole('button', { name: 'Daily' });

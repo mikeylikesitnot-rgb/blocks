@@ -12,6 +12,7 @@
 
 ## Done
 
+- 2026-12-16: v0.93.0 NavMenu foldSum="hot" (BLK-085): a folded section with any hot page totals only the hot counts, so a red number is all urgent (plain sum in the tooltip); an item with foldCount: false stays out of the folded total. Default unchanged. For AutoDealer's admin menu.
 - 2026-12-16: v0.92.1 gh-auth asks GitHub (an expired or revoked token now counts as no sign-in; offline still counts as signed in). v0.92.0 apps.mjs fix (BLK-096): `apps.mjs fix <tool>` installs a missing tool from TOOLS' own autofix steps (gh sign-in by device code + setup-git, Rust, gh, Node, Python); missing tools carry `autofix`; new `xcode` need (SwiftUI on macOS 27+), added to ImageViewer. Used by Project Hub's Fix button (PH-297)
 - 2026-12-16: v0.91.0 toast action (BLK-095): `toast(msg, { action: { label, onClick } })` puts one text button on the toast (Undo, Edit); clicking runs onClick and closes it, and an action toast stays at least 6s. A number second argument still means ms. First used by TuroApp's "Task created · Edit"
 - 2026-12-16: v0.90.1 tree menu fixes: top pages above Favorites, tree styling off while searching, default-folded section saved as folded opens in one click.

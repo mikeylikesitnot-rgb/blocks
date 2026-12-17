@@ -94,14 +94,20 @@ export function arrangeNav(items, prefs, { editing = false } = {}) {
 /**
  * What a folded section shows in place of its pages: the sum of their numeric
  * counts, and whether any counted page is hot. { total: 0 } when nothing counts.
+ * A page with foldCount: false is left out (a count in other units, e.g. data
+ * fixes beside cars in stock). { hot: true }: when any counted page is hot,
+ * total is the sum of the hot counts only, so a red number is all urgent
+ * (Tasks 4 overdue beside Today 177 open folds to a red 4, not 181); `all`
+ * is then the plain sum. With nothing hot it is the plain sum either way.
  */
-export function foldTotal(items) {
-  let total = 0; let hot = false;
+export function foldTotal(items, { hot: hotOnly = false } = {}) {
+  let total = 0; let hotTotal = 0; let hot = false;
   for (const it of items) {
+    if (it.foldCount === false) continue;
     const n = typeof it.count === 'number' ? it.count : /^\d+$/.test(String(it.count ?? '').trim()) ? Number(it.count) : NaN;
-    if (Number.isFinite(n) && n > 0) { total += n; if (it.hot) hot = true; }
+    if (Number.isFinite(n) && n > 0) { total += n; if (it.hot) { hot = true; hotTotal += n; } }
   }
-  return { total, hot };
+  return hotOnly && hot ? { total: hotTotal, hot, all: total } : { total, hot };
 }
 
 /** On the icon rail a count is a badge: numbers over 99 read 99+, words ("2 building") become a dot; the full text stays for screen readers. */
@@ -222,6 +228,10 @@ const typing = (el) => el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el
  * editing + onEditingChange drive edit mode from outside; editButton={false} drops the
  * built-in "Edit menu" button (Done / Reset menu still show while editing); hint={false}
  * drops the "Tip: star a page" line.
+ * foldable folds a section under its heading; a folded one shows its pages' total
+ * (foldTotal). foldSum="hot" makes that total count only the hot pages when any is
+ * hot, so red always means urgent (the plain sum moves to the tooltip); an item
+ * with foldCount: false stays out of it.
  * searchExtra(query, { signal }) → Promise<[{ section, items: [{ key, label, detail, href, onClick, icon }], more? }]>
  * adds record results (cars, trips…) under the page matches, fetched searchDelay ms (200)
  * after typing stops once the query has searchMin (2) characters; `more` is a
@@ -232,7 +242,7 @@ export function NavMenu({
   placeholder = 'Search menu', favoritesLabel = 'Favorites', shortcut = true, className = '',
   editing: editingProp, onEditingChange, editButton = true, hint = true,
   searchExtra, searchMin = 2, searchDelay = 200,
-  foldable = false, currentLabel = 'current page', defaultFolded,
+  foldable = false, foldSum = 'all', currentLabel = 'current page', defaultFolded,
   look = 'list', favoritesIcon,
 }) {
   const nav = useNavMenu(prefKey, { load, save, defaultFolded });
@@ -466,7 +476,7 @@ export function NavMenu({
           const folded = canFold && nav.isFolded(g.key);
           const holdsCurrent = !g.favorites && value != null && g.items.some((it) => it.value === value);
           const open = !folded || holdsCurrent;
-          const sum = folded && !holdsCurrent && (g.count == null || g.count === '') ? foldTotal(g.items) : null;
+          const sum = folded && !holdsCurrent && (g.count == null || g.count === '') ? foldTotal(g.items, { hot: foldSum === 'hot' }) : null;
           const listId = `${uid}-grp${gi}`;
           const headIcon = tree ? (g.favorites ? (favoritesIcon ?? <StarIcon />) : g.icon) : null;
           const headCls = cx('mk-nav-section', tree && holdsCurrent && 'mk-nav-section-current');
@@ -479,7 +489,7 @@ export function NavMenu({
                   <span>{name}</span>
                   {folded && holdsCurrent && <span className="mk-nav-fold-note">{currentLabel}</span>}
                   {g.count != null && g.count !== '' ? <span className="mk-tabular">{g.count}</span>
-                    : sum && sum.total > 0 ? <span className={cx('mk-nav-fold-total mk-tabular', sum.hot && 'mk-nav-fold-total-hot')}>{sum.total}</span> : null}
+                    : sum && sum.total > 0 ? <span className={cx('mk-nav-fold-total mk-tabular', sum.hot && 'mk-nav-fold-total-hot')} title={sum.all != null && sum.all !== sum.total ? `${sum.total} urgent, ${sum.all} in all` : undefined}>{sum.total}</span> : null}
                 </button>
               ) : (
                 <div className={headCls}>
