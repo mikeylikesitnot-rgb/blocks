@@ -52,8 +52,9 @@ missing, so `npm run build` works on any computer and never makes a second key.
 (`AppRelease.php`). It reads the same `version.json` and answers the same `{ build, android }`
 shape, so `<AppUpdateBar fetchVersion>` works against either.
 
-**Not in the kit yet:** push alerts (Firebase), Google sign-in through a Chrome tab, share into the
-app. Postbox has all three; they follow as their own Blocks stories. App-specific native code goes
+**Alerts** (Firebase, encrypted per phone, buttons without a session) came in BLK-098:
+[push.md](push.md). **Not in the kit yet:** Google sign-in through a Chrome tab and share into the
+app; Postbox has both, and they follow as their own Blocks story. App-specific native code goes
 in the app's own `android/` folder. setup runs once and never rewrites an existing project.
 
 **Revisit if:** an app needs Play Store distribution (Play signing, an AAB), or must work with

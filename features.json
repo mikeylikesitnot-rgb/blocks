@@ -1177,6 +1177,18 @@
       "spec": "docs/specs/android-kit.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-098",
+      "name": "Android alerts",
+      "area": "Ops",
+      "status": "live",
+      "since": "2026-12-18",
+      "description": "Apps made with the Android kit get alerts even when the app is closed: Firebase carries only ciphertext (each alert sealed with the phone's own AES-256 key), up to three buttons that work without a session (24-hour action token naming one phone, person and item; a typed answer works once), a notification type per kind with its own sound, tap opens what the alert is about. @mn/blocks/server/push: pushRouter (phones, choices, POST /action), pushSender (once per phone per item, honours choices, drops uninstalled phones; Firebase sign-in with node:crypto), Postgres/SQLite/memory stores. @mn/blocks/android: PhoneAlerts settings row, enableAlerts / refreshAlerts / onAlertOpened. From Postbox WM-079/WM-112.",
+      "branch": "android-alerts",
+      "spec": "docs/specs/android-alerts.md",
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

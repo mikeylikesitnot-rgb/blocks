@@ -24,6 +24,21 @@
 
         </activity>
 
+        <!-- Alerts: Firebase delivers them to AlertService; their buttons post from AlertActions. -->
+        <service
+            android:name=".AlertService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".AlertActions"
+            android:exported="false" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="default" />
+
         <!-- The camera app writes its photo here (FilePicker). -->
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -37,6 +52,8 @@
     </application>
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Alerts; Android 13+ asks once, when they are switched on in the app. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- A photo for a file input: the phone's camera app takes it, so the app needs no camera
          permission (declaring CAMERA would make Android require it). This lets the app find it. -->
     <queries>

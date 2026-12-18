@@ -54,6 +54,8 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation "androidx.webkit:webkit:$rootProject.ext.androidxWebkitVersion"
+    // Alerts. They work once ops/android-app.mjs build finds google-services.json in the key folder.
+    implementation "com.google.firebase:firebase-messaging:26.0.3"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

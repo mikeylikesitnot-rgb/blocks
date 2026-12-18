@@ -274,6 +274,16 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 /* AppUpdateBar (@mn/blocks/android): Update / Reload and Later after the sentence; wrap under it on phones. */
 .mk-update-bar-actions { display: inline-flex; flex-wrap: wrap; gap: var(--mk-space-2); margin: var(--mk-space-1) 0 0 var(--mk-space-3); vertical-align: middle; }
 @media (max-width: 639px) { .mk-update-bar-actions { display: flex; margin-left: 0; margin-top: var(--mk-space-2); } }
+/* PhoneAlerts (@mn/blocks/android): on/off rows. The switch is a native checkbox with role="switch". */
+.mk-phone-alerts { display: grid; gap: var(--mk-space-3); }
+.mk-phone-alerts-types { display: grid; gap: var(--mk-space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.mk-phone-alerts-types > legend { padding: 0; margin-bottom: var(--mk-space-1); }
+.mk-switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--mk-space-4); min-height: 40px; cursor: pointer; }
+.mk-switch-text { display: grid; gap: 2px; min-width: 0; }
+.mk-switch-label { font-size: var(--mk-text-base); font-weight: var(--mk-weight-label); }
+.mk-switch-hint { font-size: var(--mk-text-xs); color: var(--mk-muted); }
+.mk-switch { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--mk-primary); cursor: pointer; }
+.mk-switch:disabled, .mk-switch:disabled + * { cursor: not-allowed; }
 
 /* ───────── Modal: centered on desktop, bottom sheet on phones ───────── */
 .mk-modal-root { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: flex-end; justify-content: center; }

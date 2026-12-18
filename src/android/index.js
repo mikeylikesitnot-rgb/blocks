@@ -4,3 +4,5 @@
 export { isNativeApp, installedApp, backStep, runBackStep, saveBlobLink, initAndroidApp } from './native.js';
 export { CHECK_EVERY, UPDATE_LATER_KEY, dueForCheck, pickUpdate, readDismissed, saveDismissed, releaseLine } from './updates.js';
 export { AppUpdateBar, useAppUpdate } from './AppUpdateBar.jsx';
+export { pushClient, alertsStatus, setAlertChannels, enableAlerts, disableAlerts, refreshAlerts, onAlertOpened, openAlertSettings } from './alerts.js';
+export { PhoneAlerts } from './PhoneAlerts.jsx';

@@ -429,6 +429,31 @@ initAndroidApp({ steps: [{ selector: '.drawer-scrim' }] });   // once at startup
   downloadUrl="/api/app/download" build={import.meta.env.VITE_BUILD ?? ''} />
 ```
 
+### Alerts on the phone
+
+Alerts reach the phone even with the app closed, encrypted so Firebase sees only ciphertext, with
+buttons that work without a session (BLK-098). Firebase setup and why: [docs/decisions/push.md](docs/decisions/push.md).
+
+```js
+import { pushRouter, pushSender, pgPushStore, pushSchemaSql } from '@mn/blocks/server/push';
+await pool.query(pushSchemaSql());
+const store = pgPushStore(pool);
+app.use('/api/push', pushRouter({ store, secret: SESSION_SECRET,           // mount before requireAuth: /action needs no session
+  user: (req) => req.user?.id,
+  onAction: async ({ userId, data, action, text }) => { if (action === 'read') await markLeadRead(data.lead); } }));
+const push = pushSender({ store, secret: SESSION_SECRET, serviceAccount: process.env.FCM_SERVICE_ACCOUNT });
+await push.send(userId, { channel: 'leads', title: 'New lead', text: 'Ana · 2019 Civic', open: { path: '/admin/leads/42' },
+  actions: [{ id: 'read', label: 'Mark read' }] }, { key: 'lead:42', data: { lead: 42 } });
+```
+```jsx
+import { PhoneAlerts, pushClient, refreshAlerts, onAlertOpened } from '@mn/blocks/android';
+const push = pushClient('/api/push');
+const TYPES = [{ id: 'leads', name: 'Leads' }, { id: 'tasks', name: 'Tasks' }];
+refreshAlerts({ client: push, user: me?.id, channels: TYPES });        // on open and after sign-in or sign-out
+onAlertOpened((open) => navigate(open.path));
+<PhoneAlerts client={push} user={me.id} channels={TYPES} />               // in Settings
+```
+
 ## Debug captures
 
 When a bug depends on something outside the app (a page an extension read, an
@@ -636,6 +661,8 @@ common pages (list, record, edit, create, search, settings, signIn, notFound, er
 `<title>` equal to the short app name. `ops/vps-ssh.sh` sets up and checks SSH to the VPS (`debian-208`) with the server
 key pinned; deploy scripts run `check` first. `ops/bump-blocks.mjs vX.Y.Z` moves an app to a release with a minimal
 lockfile diff and prints the notes for every release skipped.
+
+**v0.97.0 Android alerts.** No breaking changes. The Android template gains alerts (Firebase, AES-256-GCM per phone, up to three buttons, a sound per type; inert until `google-services.json` is in the key folder). `@mn/blocks/android` adds `PhoneAlerts`, `enableAlerts`, `disableAlerts`, `refreshAlerts`, `onAlertOpened`, `pushClient`; new `@mn/blocks/server/push` (`pushRouter`, `pushSender`, Postgres/SQLite/memory stores). An app set up with v0.96.0 has no alert files: copy them from `ops/android/template` (none exists yet). See docs/decisions/push.md.
 
 **v0.96.0 Android app kit.** No breaking changes. `ops/android-app.mjs` (setup, build, install) makes a sideloaded Capacitor app that opens the live site, with downloads, the camera in file pickers and signing; `@mn/blocks/android` (`initAndroidApp`, `backStep`, `AppUpdateBar`, `pickUpdate`) and `@mn/blocks/server/app-release` (`appReleaseRouter`) offer new versions. kit.css gains `.mk-update-bar-actions`. See "Android app" above and docs/decisions/android.md.
 

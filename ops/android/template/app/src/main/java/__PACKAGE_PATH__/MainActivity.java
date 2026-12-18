@@ -1,5 +1,6 @@
 package __APP_ID__;
 
+import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.WebView;
@@ -11,13 +12,14 @@ import java.util.Collections;
 
 /**
  * __APP_NAME__ for Android, made by @mn/blocks (ops/android-app.mjs). Capacitor shows the live
- * site; this adds what a web view leaves out: downloads (Downloads) and the camera in the file
- * picker (FilePicker). App-specific native code goes in this folder; the kit never rewrites it.
+ * site; this adds what a web view leaves out: downloads (Downloads), the camera in the file
+ * picker (FilePicker) and alerts with buttons (AppAlerts, AlertService). App-specific native code goes in this folder; the kit never rewrites it.
  */
 public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(AppAlerts.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         WebView webView = getBridge().getWebView();
@@ -31,5 +33,19 @@ public class MainActivity extends BridgeActivity {
         }
         // A file input offers the camera next to Files and Photos.
         webView.setWebChromeClient(new FilePicker(this, getBridge()));
+        // A restored activity (Android closed it meanwhile) was not opened by a tap.
+        if (savedInstanceState == null) alertTapped(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        alertTapped(intent);
+    }
+
+    /** A tapped alert opens what it is about (onAlertOpened in @mn/blocks/android listens). */
+    private void alertTapped(Intent intent) {
+        if (getBridge() == null || getBridge().getPlugin("AppAlerts") == null) return;
+        ((AppAlerts) getBridge().getPlugin("AppAlerts").getInstance()).opened(intent);
     }
 }

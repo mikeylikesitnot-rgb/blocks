@@ -66,6 +66,26 @@ describe('android-app setup', () => {
     expect(t('file_paths.xml')).not.toContain('external-path');
   });
 
+  it('carries alerts: Firebase receiver, buttons, the page plugin, its own icon (BLK-098)', () => {
+    const files = templateFiles(OPTS);
+    const t = (name) => renderTemplate(readFileSync(files.find(([, to]) => to.endsWith(name))[0], 'utf8'), OPTS);
+    for (const f of ['AppAlerts.java', 'AlertService.java', 'AlertActions.java', 'AlertStore.java']) {
+      expect(t(f), f).toContain('package com.nextgencarstrucks.staff;');
+    }
+    expect(files.map(([, to]) => to)).toContain('android/app/src/main/res/drawable/ic_stat_alert.xml');
+    const manifest = t('AndroidManifest.xml');
+    expect(manifest).toContain('android:name=".AlertService"');
+    expect(manifest).toContain('android.permission.POST_NOTIFICATIONS');
+    expect(manifest).toContain('android:exported="false" />');
+    expect(t('build.gradle')).toContain('com.google.firebase:firebase-messaging');
+    expect(t('MainActivity.java')).toContain('registerPlugin(AppAlerts.class)');
+    // The seal the server makes: AES/GCM with a 12-byte nonce in front and a 128-bit tag.
+    expect(t('AlertService.java')).toContain('new GCMParameterSpec(128, raw, 0, 12)');
+    // A button posts only to a path on the site itself.
+    expect(t('AppAlerts.java')).toContain('!path.startsWith("/") || path.startsWith("//")');
+    expect(t('AlertActions.java')).toContain('ACTION = "com.nextgencarstrucks.staff.ALERT_ACTION"');
+  });
+
   it('sets up an app: config, offline page, kit files over Capacitor\'s project, scripts', () => {
     const dir = tmp();
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'app', scripts: { build: 'vite build' } }));
