@@ -4,6 +4,8 @@
  * (window.Capacitor), so the site needs no @capacitor packages in its bundle; tests pass a fake.
  */
 
+import { initAppSignIn } from './signin.js';
+
 const cap = (capacitor) => capacitor ?? globalThis.Capacitor;
 const appPlugin = (capacitor) => cap(capacitor)?.Plugins?.App;
 
@@ -79,10 +81,11 @@ export async function saveBlobLink(link, port, { fetch = globalThis.fetch } = {}
 /**
  * Call once at startup. In the app: marks <html data-native-app="android">, wires the back button
  * (backStep with your steps and canGoBack) and sends <a download> blob:/data: links to the app's
- * Downloads folder with their real names (a web view can't save them). In a browser: does nothing.
- * Returns stop().
+ * Downloads folder with their real names (a web view can't save them), and finishes Google sign-in
+ * when Chrome hands it back (authBase: createAuth's router; signIn false to leave it out). In a
+ * browser: does nothing. Returns stop().
  */
-export function initAndroidApp({ steps = [], canGoBack, capacitor, doc = globalThis.document, win = globalThis.window } = {}) {
+export function initAndroidApp({ steps = [], canGoBack, capacitor, authBase = '/api/auth', signIn = true, doc = globalThis.document, win = globalThis.window } = {}) {
   if (!isNativeApp(capacitor) || !doc) return () => {};
   doc.documentElement.dataset.nativeApp = 'android';
   const stops = [];
@@ -97,6 +100,7 @@ export function initAndroidApp({ steps = [], canGoBack, capacitor, doc = globalT
     doc.addEventListener('click', onClick, true);
     stops.push(() => doc.removeEventListener('click', onClick, true));
   }
+  if (signIn) stops.push(initAppSignIn({ apiBase: authBase, capacitor, win }));
   const app = appPlugin(capacitor);
   if (app?.addListener) {
     const handle = app.addListener('backButton', () => {

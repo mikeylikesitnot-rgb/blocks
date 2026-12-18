@@ -53,9 +53,32 @@ missing, so `npm run build` works on any computer and never makes a second key.
 shape, so `<AppUpdateBar fetchVersion>` works against either.
 
 **Alerts** (Firebase, encrypted per phone, buttons without a session) came in BLK-098:
-[push.md](push.md). **Not in the kit yet:** Google sign-in through a Chrome tab and share into the
-app; Postbox has both, and they follow as their own Blocks story. App-specific native code goes
-in the app's own `android/` folder. setup runs once and never rewrites an existing project.
+[push.md](push.md).
+
+**Google sign-in (BLK-100):** Google refuses sign-in inside a web view, so in the app LoginPage's
+"Continue with Google" opens a Chrome tab (`@capacitor/browser`) and Chrome comes back to
+`<app id>://login` with a ticket. The server rules are in [auth.md](auth.md). The app shows its
+own fixed words for a failed return, never text from the link, since any page can open it.
+Connecting mailboxes or other Google accounts stays on the website.
+
+**Share into the app (BLK-100, new; Postbox WM-080 never shipped it):** the app is a share target
+for any file and for text. `AppShare.java` copies a share into the app's cache (10 files, 25 MB in
+all, text cut at 100,000 characters; the rest is counted as `left`) and the page gets one
+`onShared` event with real `File` objects. Only `content://` links from other apps are read: a
+`file://` link, or one into this app's own provider, would let another app make this app hand its
+own private files to the page. Files cross to the page in 512 KB pieces, so a big share never sits in memory twice
+at once. Copies are deleted once a listener has had them (a screen that unmounts first leaves the
+share for the next one), or when the app next starts; a newer share replaces one never taken.
+Reopening the app from Recents doesn't replay the old share or the old sign-in link. The kit uploads
+nothing; each app decides what a share does. An app that doesn't use it runs `setup --no-share`,
+which leaves it out of Android's share sheet.
+
+**Apps set up before v0.99.0** add these by hand: `npm install -D @capacitor/browser`, copy
+`AppShare.java` and the three new intent filters from `ops/android/template`, register the
+plugin in MainActivity as the template does, then `npx cap sync android`.
+
+App-specific native code goes in the app's own `android/` folder. setup runs once and never
+rewrites an existing project.
 
 **Revisit if:** an app needs Play Store distribution (Play signing, an AAB), or must work with
 no connection (then bundle the frontend).

@@ -55,3 +55,20 @@ the Google button when email codes are off too.
 **Sign-in rate limits can key on a proxy's client-IP header** (`rateLimitKey: (req) => …`, v0.13.0). Without it the
 limiter keys on the socket address, which behind Tailscale serve is the same for everyone, so one bad actor
 could lock every user out. IPv6 keys are grouped by /56 (express-rate-limit's ipKeyGenerator).
+
+**Google sign-in in the Android app runs in a Chrome tab** (`google.app`, v0.99.0, from Postbox
+WM-078). Google refuses its sign-in inside a web view, and Chrome doesn't share the app's cookies, so:
+- It is the full code flow with PKCE and a nonce, which needs `google.clientSecret` (server only).
+  The ID token is checked with `jose` exactly as `/google` checks it, and the same rule decides who
+  gets in: identity, not access.
+- `/google/app/start` sets an httpOnly binding cookie in the app's web view. The `state` carries
+  the verifier, the nonce and the binding's hash, encrypted with the session secret, and lasts 10 minutes.
+- The callback sends Chrome back to `<app id>://login` with a ticket naming the person and the
+  binding. A ticket works once, for two minutes, and only next to the binding cookie, so an app that
+  catches the link can't use it. "Once" is kept in the server's memory: a restart, or a second
+  instance, could take the same ticket again within its two minutes, still only with the cookie.
+  A rate limit on the callback still sends Chrome back to the app, with a fixed error. Failures go back as a fixed error word; the app never shows the link's text.
+- Known gap (as in Postbox): a hostile app that claims the same scheme *and* gets you to finish a
+  sign-in it started could get its own web view signed in as you. Closing it needs a verified https App
+  Link (assetlinks.json); not done, because Chrome tabs don't reliably hand redirects to App Links.
+- Inside the app, LoginPage hides Google's own button when the server has no `google.app`: it can't work there.

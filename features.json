@@ -1189,6 +1189,18 @@
       "spec": "docs/specs/android-alerts.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-100",
+      "name": "Android Google sign-in and share-in",
+      "area": "Ops",
+      "status": "live",
+      "since": "2026-12-18",
+      "description": "Apps made with the Android kit sign in with Google through a Chrome tab (Google refuses its sign-in inside the app): createAuth google.app runs the code flow with PKCE and a nonce, and Chrome comes back to <app id>://login with a ticket that works once, for two minutes, and only in the web view that started (an httpOnly binding cookie); same who-may-get-in rule as the web button; failures show fixed words. LoginPage shows Continue with Google inside the app. Photos, files or text shared from other apps arrive as one onShared event with real File objects (10 files, 25 MB; only content:// from other apps; nothing uploaded). Sign-in from Postbox WM-078; share-in new (Postbox WM-080 never shipped).",
+      "branch": "android-signin-share",
+      "spec": "docs/specs/android-signin-share.md",
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

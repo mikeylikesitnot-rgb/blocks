@@ -1,3 +1,5 @@
+import { APP_SIGNIN_EVENT, canAppGoogleSignIn, startAppGoogleSignIn } from './android/signin.js';
+import { isNativeApp } from './android/native.js';
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { Button } from './Button.jsx';
 import { Input, Field } from './Inputs.jsx';
@@ -129,6 +131,8 @@ function GoogleButton({ clientId, onCredential, oneTap = true }) {
  * Inside a SessionProvider it signs the app in by itself; otherwise pass onSignedIn(user).
  * With Google on it also shows Google One Tap (the "Sign in as …" card, top right) for anyone already
  * signed in to Google; pass oneTap={false} to show only the button.
+ * Inside the Android app (BLK-100) Google refuses its own button, so when the server has google.app
+ * on, "Continue with Google" opens a Chrome tab instead and the app comes back signed in.
  */
 export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedIn, footer, oneTap = true }) {
   const session = useContext(SessionCtx);
@@ -158,6 +162,20 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
     session?.setUser(user);
     onSignedIn?.(user);
   };
+  const doneRef = useRef(done);
+  doneRef.current = done;
+
+  // The Android app's Google sign-in comes back here from the Chrome tab (initAppSignIn).
+  useEffect(() => {
+    const on = (e) => {
+      e.preventDefault();
+      setBusy(null);
+      if (e.detail?.user) doneRef.current(e.detail.user);
+      else { setError(e.detail?.error || 'Google sign-in didn’t finish. Please try again.'); setStep('start'); }
+    };
+    window.addEventListener(APP_SIGNIN_EVENT, on);
+    return () => window.removeEventListener(APP_SIGNIN_EVENT, on);
+  }, []);
 
   const run = (what, fn) => async (e) => {
     e?.preventDefault?.();
@@ -208,6 +226,10 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
     const { user } = await post(`${apiBase}/google`, { credential });
     done(user);
   })();
+  // In the app: the Chrome tab when the server offers it; Google's own button never works there.
+  const appGoogle = canAppGoogleSignIn(config);
+  const showGoogle = !!config?.google && (appGoogle || !isNativeApp());
+  const openAppGoogle = run('google', () => startAppGoogleSignIn({ apiBase }));
 
   return (
     <div className="mk-auth">
@@ -225,9 +247,11 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
 
         {!config ? null : step === 'start' ? (
           <>
-            {config.google && (
+            {showGoogle && (
               <>
-                <GoogleButton clientId={config.google} onCredential={google} oneTap={oneTap} />
+                {appGoogle
+                  ? <Button variant="secondary" block loading={busy === 'google'} disabled={!!busy} onClick={openAppGoogle}>Continue with Google</Button>
+                  : <GoogleButton clientId={config.google} onCredential={google} oneTap={oneTap} />}
                 {hasForm && <div className="mk-auth-divider"><span>or</span></div>}
               </>
             )}

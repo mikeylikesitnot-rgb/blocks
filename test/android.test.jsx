@@ -87,7 +87,7 @@ describe('initAndroidApp', () => {
     cap.listeners.backButton();
     expect(click).toHaveBeenCalledOnce();
     stop();
-    return Promise.resolve().then(() => expect(cap.removed).toEqual(['backButton']));
+    return Promise.resolve().then(() => expect(cap.removed.sort()).toEqual(['appUrlOpen', 'backButton']));
   });
 
   it('hands blob download links to the app with their names; leaves other links alone', async () => {

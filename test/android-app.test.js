@@ -7,7 +7,7 @@ import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   capacitorConfig, checkSetupOptions, packageScripts, releaseInfo, renderTemplate, setupAndroid, slugOf,
-  templateFiles, withServerUrl, OFFLINE_DIR, outputName, toolEnv,
+  templateFiles, withServerUrl, OFFLINE_DIR, outputName, toolEnv, CAPACITOR_PACKAGES, withoutShare,
 } from '../ops/android-app.mjs';
 import { appReleaseRouter, appVersionInfo, readAppRelease } from '../server/appRelease.js';
 
@@ -86,6 +86,36 @@ describe('android-app setup', () => {
     expect(t('AlertActions.java')).toContain('ACTION = "com.nextgencarstrucks.staff.ALERT_ACTION"');
   });
 
+  it('takes Google sign-in back and things shared from other apps (BLK-100)', () => {
+    const files = templateFiles(OPTS);
+    const t = (name) => renderTemplate(readFileSync(files.find(([, to]) => to.endsWith(name))[0], 'utf8'), OPTS);
+    const manifest = t('AndroidManifest.xml');
+    expect(manifest).toContain('<data android:scheme="com.nextgencarstrucks.staff" android:host="login" />');
+    expect(manifest).toContain('android.intent.action.SEND_MULTIPLE');
+    expect(t('MainActivity.java')).toContain('registerPlugin(AppShare.class)');
+    const share = t('AppShare.java');
+    expect(share).toContain('package com.nextgencarstrucks.staff;');
+    // Only content:// from other apps: never file://, never this app's own provider.
+    expect(share).toContain('ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())');
+    expect(share).toContain('!context.getPackageName().equals(p.packageName)');
+    expect(share).toContain('MAX_FILES = 10');
+    expect(share).toContain('MAX_BYTES = 25L * 1024 * 1024');
+    expect(CAPACITOR_PACKAGES).toContain('@capacitor/browser');
+    // Shared copies stay out of the FileProvider (only camera/ is shared out).
+    expect(t('file_paths.xml')).not.toMatch(/path="shared/);
+    // setup --no-share keeps the app out of the share sheet; sign-in stays.
+    const plain = withoutShare(manifest);
+    expect(plain).not.toContain('android.intent.action.SEND');
+    expect(plain).toContain('android:host="login"');
+    expect(plain).toContain('android.intent.category.LAUNCHER');
+    // The tab closes because opening the app clears it off the top (Browser.close is iOS/web only).
+    expect(manifest).toContain('android:launchMode="singleTask"');
+    expect(t('MainActivity.java')).toContain('FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY');
+    expect(share).toContain('\\p{Cf}');
+    // XML forbids "--" inside a comment; the build fails on it.
+    for (const c of manifest.match(/<!--[\s\S]*?-->/g)) expect(c.slice(4, -3), c).not.toContain('--');
+  });
+
   it('sets up an app: config, offline page, kit files over Capacitor\'s project, scripts', () => {
     const dir = tmp();
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'app', scripts: { build: 'vite build' } }));
@@ -99,7 +129,7 @@ describe('android-app setup', () => {
     const written = setupAndroid({ dir, ...OPTS, cap: false, run: (...a) => run(...a), log: () => {} });
     expect(run).not.toHaveBeenCalled(); // cap: false skips Capacitor
     const dir2 = tmp();
-    writeFileSync(join(dir2, 'package.json'), JSON.stringify({ name: 'app', devDependencies: Object.fromEntries(['@capacitor/cli', '@capacitor/android', '@capacitor/core', '@capacitor/app'].map((p) => [p, '^9.2.0'])) }));
+    writeFileSync(join(dir2, 'package.json'), JSON.stringify({ name: 'app', devDependencies: Object.fromEntries(CAPACITOR_PACKAGES.map((p) => [p, '^9.2.0'])) }));
     setupAndroid({ dir: dir2, ...OPTS, run, log: () => {} });
     expect(run).toHaveBeenCalledWith('npx', ['cap', 'add', 'android'], expect.any(String));
     const main = readFileSync(join(dir2, 'android/app/src/main/java/com/nextgencarstrucks/staff/MainActivity.java'), 'utf8');
@@ -126,7 +156,7 @@ describe('android-app setup', () => {
 
   it('undoes a setup whose cap add failed, so it can run again', () => {
     const dir = tmp();
-    writeFileSync(join(dir, 'package.json'), JSON.stringify({ devDependencies: Object.fromEntries(['@capacitor/cli', '@capacitor/android', '@capacitor/core', '@capacitor/app'].map((p) => [p, '^9'])) }));
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ devDependencies: Object.fromEntries(CAPACITOR_PACKAGES.map((p) => [p, '^9'])) }));
     const fail = () => { mkdirSync(join(dir, 'android')); throw new Error('[error] npx says no'); };
     expect(() => setupAndroid({ dir, ...OPTS, run: fail, log: () => {} })).toThrow(/cap add android failed .*run setup again/);
     for (const p of ['capacitor.config.json', OFFLINE_DIR, 'android']) expect(existsSync(join(dir, p)), p).toBe(false);

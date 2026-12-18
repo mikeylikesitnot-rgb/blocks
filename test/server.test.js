@@ -241,7 +241,7 @@ describe('google sign-in', () => {
   it('lets in existing users only, unless signup is on', async () => {
     const verify = async (cred) => ({ email: cred, email_verified: true, name: 'G' });
     const ctx = await setup({ google: { clientId: 'cid', verify } });
-    expect((await request(ctx.app).get('/api/auth/config')).body).toEqual({ password: true, code: true, google: 'cid', signup: false });
+    expect((await request(ctx.app).get('/api/auth/config')).body).toEqual({ password: true, code: true, google: 'cid', googleApp: false, signup: false });
     expect((await request(ctx.app).post('/api/auth/google').send({ credential: 'ben@example.com' })).status).toBe(200);
     expect((await request(ctx.app).post('/api/auth/google').send({ credential: 'new@example.com' })).status).toBe(403);
 
@@ -265,7 +265,7 @@ describe('password off (Google-only)', () => {
   it('reports password: false, refuses /login and /password, still signs in with Google', async () => {
     const verify = async (cred) => ({ email: cred, email_verified: true });
     const ctx = await setup({ password: false, mailer: null, google: { clientId: 'cid', verify } });
-    expect((await request(ctx.app).get('/api/auth/config')).body).toEqual({ password: false, code: false, google: 'cid', signup: false });
+    expect((await request(ctx.app).get('/api/auth/config')).body).toEqual({ password: false, code: false, google: 'cid', googleApp: false, signup: false });
     expect((await request(ctx.app).post('/api/auth/login').send({ email: 'ana@example.com', password: 'correct horse' })).status).toBe(404);
     const r = await request(ctx.app).post('/api/auth/google').send({ credential: 'ana@example.com' });
     expect(r.status).toBe(200);

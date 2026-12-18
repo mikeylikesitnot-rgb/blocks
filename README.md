@@ -410,7 +410,7 @@ file pickers, the back button and update offers (BLK-097, from Postbox). Why it 
 [docs/decisions/android.md](docs/decisions/android.md).
 
 ```bash
-npm install -D @capacitor/cli @capacitor/android @capacitor/core @capacitor/app
+npm install -D @capacitor/cli @capacitor/android @capacitor/core @capacitor/app @capacitor/browser
 node node_modules/@mn/blocks/ops/android-app.mjs setup --id com.example.app --name "Example" --url https://app.example.com
 npm run build:android        # -> dist/app/app.apk + version.json; first build makes ~/.app-android/ (back it up)
 npm run android:install      # adb install on the phone plugged in
@@ -454,6 +454,22 @@ refreshAlerts({ client: push, user: me?.id, channels: TYPES });        // on ope
 await disableAlerts({ client: push }); await logout();                 // sign-out: switch the phone off first
 onAlertOpened((open) => navigate(open.path));
 <PhoneAlerts client={push} user={me.id} channels={TYPES} />               // in Settings
+```
+
+### Google sign-in and share-in on the phone
+
+Google refuses sign-in inside an app, so in the Android app LoginPage's "Continue with Google" opens a
+Chrome tab and comes back signed in (BLK-100). Add a **Web application** OAuth client's secret and register
+the callback in Google Cloud as an authorised redirect URI. Rules: [docs/decisions/auth.md](docs/decisions/auth.md).
+
+```js
+const auth = createAuth({ secret, users, google: { clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+  app: { scheme: 'com.example.staff', redirectUri: 'https://staff.example.com/api/auth/google/app/callback' } } });
+```
+```jsx
+import { initAndroidApp, onShared } from '@mn/blocks/android';
+initAndroidApp({ authBase: '/api/auth' });                                   // also finishes the Chrome-tab sign-in
+onShared(({ text, subject, files, left }) => openCompose({ text, subject, files }));   // photos, files, text from other apps
 ```
 
 ## Debug captures
@@ -663,6 +679,8 @@ common pages (list, record, edit, create, search, settings, signIn, notFound, er
 `<title>` equal to the short app name. `ops/vps-ssh.sh` sets up and checks SSH to the VPS (`debian-208`) with the server
 key pinned; deploy scripts run `check` first. `ops/bump-blocks.mjs vX.Y.Z` moves an app to a release with a minimal
 lockfile diff and prints the notes for every release skipped.
+
+**v0.99.0 Android Google sign-in and share-in.** No breaking changes. `createAuth` takes `google.clientSecret` and `google.app` ({scheme, redirectUri}) for Google sign-in through a Chrome tab in the Android app; `/config` adds `googleApp`. Inside the app LoginPage shows "Continue with Google" (and hides Google's own button when the server has no `google.app`). `@mn/blocks/android` adds `onShared`, `SHARE_LIMITS` and the sign-in pieces; `initAndroidApp` finishes the sign-in (`authBase`, `signIn: false`). The template adds `@capacitor/browser`, the `<app id>://login` link and share targets with `AppShare.java`. An app set up earlier: see "Apps set up before v0.99.0" in docs/decisions/android.md.
 
 **v0.97.0 Android alerts.** No breaking changes. The Android template gains alerts (Firebase, AES-256-GCM per phone, up to three buttons, a sound per type; inert until `google-services.json` is in the key folder). `@mn/blocks/android` adds `PhoneAlerts`, `enableAlerts`, `disableAlerts`, `refreshAlerts`, `onAlertOpened`, `pushClient`; new `@mn/blocks/server/push` (`pushRouter`, `pushSender`, Postgres/SQLite/memory stores). An app set up with v0.96.0 has no alert files: copy them from `ops/android/template` (none exists yet). See docs/decisions/push.md.
 

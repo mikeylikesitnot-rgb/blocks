@@ -33,7 +33,8 @@ export const TEMPLATE_DIR = join(HERE, 'android', 'template');
 export const CONFIG_FILE = 'capacitor.config.json';
 export const OFFLINE_DIR = 'android-offline';
 /** The Capacitor packages the app needs to build the APK (dev dependencies: the site never imports them). */
-export const CAPACITOR_PACKAGES = ['@capacitor/cli', '@capacitor/android', '@capacitor/core', '@capacitor/app'];
+// browser: the Chrome tab Google sign-in runs in (BLK-100).
+export const CAPACITOR_PACKAGES = ['@capacitor/cli', '@capacitor/android', '@capacitor/core', '@capacitor/app', '@capacitor/browser'];
 
 // ---- pure helpers (tested) ---------------------------------------------------
 
@@ -147,7 +148,10 @@ const defaultRun = (cmd, args, cwd, env) => exec(cmd, args, { cwd, env: env || p
  * Makes android/ in an app. `cap: false` skips the dependency check and `npx cap add android`
  * (tests); `run` replaces the command runner. Returns the files written, relative to dir.
  */
-export function setupAndroid({ dir = process.cwd(), id, name, url, cap = true, run = defaultRun, log = console.log } = {}) {
+/** The manifest without the share targets (setup --no-share): the app stays out of Android's share sheet. */
+export const withoutShare = (manifest) => String(manifest).replace(/\n[ \t]*<!-- share:start[\s\S]*?<!-- share:end -->\n/, '\n');
+
+export function setupAndroid({ dir = process.cwd(), id, name, url, cap = true, share = true, run = defaultRun, log = console.log } = {}) {
   const problems = checkSetupOptions({ id, name, url });
   if (problems.length) throw new Error(problems.join('\n'));
   const root = resolve(dir);
@@ -184,7 +188,10 @@ export function setupAndroid({ dir = process.cwd(), id, name, url, cap = true, r
       throw new Error(`npx cap add android failed (${e.message.split('\n')[0]}). Nothing was kept; fix that and run setup again.`);
     }
   }
-  for (const [from, to] of files.filter(([, t]) => t.startsWith('android/'))) put(to, renderTemplate(readFileSync(from, 'utf8'), vars));
+  for (const [from, to] of files.filter(([, t]) => t.startsWith('android/'))) {
+    const text = renderTemplate(readFileSync(from, 'utf8'), vars);
+    put(to, !share && to.endsWith('AndroidManifest.xml') ? withoutShare(text) : text);
+  }
   // Firebase's app config (alerts) is copied in by build from the key folder; never commit it.
   const ignore = join(root, 'android', 'app', '.gitignore');
   const ignored = existsSync(ignore) ? readFileSync(ignore, 'utf8') : '';
@@ -311,14 +318,14 @@ function args(argv) {
     const a = argv[i];
     if (!a.startsWith('--')) { out._.push(a); continue; }
     const key = a.slice(2);
-    if (['if-available', 'no-cap'].includes(key)) out[key] = true;
+    if (['if-available', 'no-cap', 'no-share'].includes(key)) out[key] = true;
     else out[key] = argv[++i];
   }
   return out;
 }
 
 const USAGE = `Usage:
-  android-app.mjs setup --id com.example.app --name "Example" --url https://app.example.com [--dir .]
+  android-app.mjs setup --id com.example.app --name "Example" --url https://app.example.com [--no-share] [--dir .]
   android-app.mjs build [--if-available] [--url http://localhost:5173] [--dir .]
   android-app.mjs install [--dir .]`;
 
@@ -326,7 +333,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const a = args(process.argv.slice(2));
   try {
     const cmd = a._[0];
-    if (cmd === 'setup') setupAndroid({ dir: a.dir, id: a.id, name: a.name, url: a.url, cap: !a['no-cap'] });
+    if (cmd === 'setup') setupAndroid({ dir: a.dir, id: a.id, name: a.name, url: a.url, cap: !a['no-cap'], share: !a['no-share'] });
     else if (cmd === 'build') buildAndroid({ dir: a.dir, ifAvailable: !!a['if-available'], url: a.url || null });
     else if (cmd === 'install') installAndroid({ dir: a.dir });
     else { console.log(USAGE); process.exit(cmd ? 1 : 0); }

@@ -5,6 +5,7 @@ import { createCodes, memoryCodeStore, CODE_TTL_MS } from './codes.js';
 import { createLimiter } from './rateLimit.js';
 import { ipKeyGenerator } from 'express-rate-limit';
 import { loginCodeEmail, passwordChangedEmail } from './email.js';
+import { appSignIn } from './appSignIn.js';
 
 /*
  * Sign-in for an Express app, ported from AutoDealer (docs/decisions/auth.md
@@ -12,6 +13,8 @@ import { loginCodeEmail, passwordChangedEmail } from './email.js';
  *
  *   const auth = createAuth({ secret: process.env.SESSION_SECRET, users: store, mailer, brand,
  *                             google: { clientId: process.env.GOOGLE_CLIENT_ID } });
+ *   // In the Android app (BLK-100), Google sign-in runs in a Chrome tab and returns to the app:
+ *   //   google: { clientId, clientSecret, app: { scheme: 'com.example.app', redirectUri: 'https://site/api/auth/google/app/callback' } }
  *   app.use('/api/auth', auth.router);
  *   app.get('/api/things', auth.requireAuth, handler);          // req.user = { id, email, name, role }
  *   app.delete('/api/things/:id', auth.requireAuth, auth.requireRole('admin'), handler);
@@ -187,9 +190,24 @@ export function createAuth(options) {
     return users.createUser(email, extra);
   }
 
+  // The same rule as /google: a verified email gets in only as an existing user (or with signup).
+  const admitGoogle = (profile) => findOrCreate(normEmail(profile.email), { name: profile.name });
+  const appGoogle = googleVerify && google?.app ? appSignIn({
+    secret, clientId: google.clientId, clientSecret: google.clientSecret, app: google.app, cookieName, secureCookie,
+    verifyIdToken: googleVerify, admit: admitGoogle, findUser: (email) => users.findUser(email),
+    signIn: (res, user) => startSession(res, user, 'google'), fetch: google.app.fetch, logger,
+  }) : null;
+  if (appGoogle) {
+    router.post('/google/app/start', loginLimiter, appGoogle.start);
+    // Its own budget, and over it Chrome still goes back to the app (JSON there would strand the person).
+    const callbackLimiter = limit({ limit: 20, handler: (_req, res) => res.redirect(303, `${google.app.scheme}://login?error=failed`) });
+    router.get('/google/app/callback', callbackLimiter, wrap(appGoogle.callback));
+    router.post('/google/app/redeem', verifyLimiter, wrap(appGoogle.redeem));
+  }
+
   // Which sign-in methods the login page should show.
   router.get('/config', (_req, res) => {
-    res.json({ password: Boolean(passwordOn), code: Boolean(mailer), google: google?.clientId || null, signup });
+    res.json({ password: Boolean(passwordOn), code: Boolean(mailer), google: google?.clientId || null, googleApp: Boolean(appGoogle), signup });
   });
 
   router.post('/login', loginLimiter, wrap(async (req, res) => {
@@ -211,7 +229,7 @@ export function createAuth(options) {
       return res.status(401).json({ error: 'Google sign-in failed. Please try again.' });
     }
     if (!profile?.email || profile.email_verified === false) return res.status(401).json({ error: 'That Google account has no verified email' });
-    const user = await findOrCreate(normEmail(profile.email), { name: profile.name });
+    const user = await admitGoogle(profile);
     if (!user) return res.status(403).json({ error: 'This Google account doesn’t have access' });
     res.json({ user: await startSession(res, user, 'google') });
   }));
