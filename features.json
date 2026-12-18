@@ -1196,7 +1196,7 @@
       "area": "Server",
       "status": "live",
       "since": "2026-12-18",
-      "description": "The Q&A board can serve as a place where Claude sessions ask and the owner answers: status tabs with counts (Waiting on you, Open, Answered, Stale, All; GET /counts and ?status=), question meta (who asked, project, machine, story, a session link, blocking) kept only where the app allows it, a Blocking a session badge, a meta strip with Open session, and moderators who may accept answers. Existing boards are unchanged. For Project Hub's Forum (PH-331/PH-332).",
+      "description": "The Q&A board can serve as a place where Claude sessions ask and the owner answers: status tabs with counts (Waiting on you, Open, Answered, Stale, All; GET /counts and ?status=), question meta (who asked, project, machine, story, a session link, blocking) kept only where the app allows it, a Blocking a session badge, a meta strip with Open session, and moderators who may accept answers. Existing boards are unchanged. For Project Hub's Forum (PH-333/PH-334).",
       "branch": "qa-status",
       "spec": null,
       "mockup": "https://claude.ai/artifact/ARoJ9TuG63WCD58g6pxrhx",
