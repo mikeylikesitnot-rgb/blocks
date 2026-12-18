@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cx } from '../cx.js';
+import { Badge } from '../Badge.jsx';
 import { Button } from '../Button.jsx';
 import { PageHeader, Segmented, Toolbar } from '../Layout.jsx';
 import { Input, SearchInput, Field } from '../Inputs.jsx';
@@ -16,6 +17,15 @@ import { VoteButtons } from './VoteButtons.jsx';
 import { TagInput } from './TagInput.jsx';
 import { qaClient } from './client.js';
 import './qa.css';
+
+/** Status tabs for QaBoard's `statuses` prop; 'all' is every question. Pick the ones a board needs. */
+export const QA_STATUS_ITEMS = [
+  { value: 'waiting', label: 'Waiting on you' },
+  { value: 'open', label: 'Open' },
+  { value: 'answered', label: 'Answered' },
+  { value: 'stale', label: 'Stale' },
+  { value: 'all', label: 'All' },
+];
 
 export const QA_SORT_ITEMS = [
   { value: 'active', label: 'Active' },
@@ -41,6 +51,9 @@ function useDebounced(value, ms) {
  * The view and filters live in the URL (?qa=12, ?qa=ask, ?qaSort=votes&qaTag=billing&qaQ=tax&qaPage=2),
  * so links to a question work and Back returns to the list. Needs OverlayProvider,
  * and the editor's Tiptap peers (loaded only when someone writes).
+ * statuses (e.g. QA_STATUS_ITEMS) adds status tabs with counts above the list (?qaStatus=open); the
+ * first is the default. A question with meta (agent boards, qaRouter allowMeta) shows who asked,
+ * from which project and machine, and an Open session link.
  */
 export function QaBoard({
   apiBase = '/api/qa',
@@ -50,6 +63,7 @@ export function QaBoard({
   urlKey = 'qa',
   onSignIn,
   askLabel = 'Ask a question',
+  statuses = null,
   className = '',
 }) {
   const client = useMemo(() => clientProp || qaClient(apiBase), [clientProp, apiBase]);
@@ -86,7 +100,7 @@ export function QaBoard({
         ? <AskView {...shared} />
         : id
           ? <QuestionView key={id} id={id} {...shared} />
-          : <ListView {...shared} title={title} subtitle={subtitle} urlKey={urlKey} hrefFor={hrefFor} />}
+          : <ListView {...shared} title={title} subtitle={subtitle} urlKey={urlKey} hrefFor={hrefFor} statuses={statuses} />}
     </div>
   );
 }
@@ -98,8 +112,10 @@ function SignInButton({ onSignIn, children }) {
 
 // ---- list ------------------------------------------------------------------
 
-function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, title, subtitle, urlKey, hrefFor }) {
+function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, title, subtitle, urlKey, hrefFor, statuses }) {
   const [sort, setSort] = useUrlState(`${urlKey}Sort`, 'active');
+  const [status, setStatus] = useUrlState(`${urlKey}Status`, statuses?.length ? statuses[0].value : '');
+  const [counts, setCounts] = useState(null);
   const [tagFilter, setTagFilter] = useUrlList(`${urlKey}Tag`);
   const [q, setQ] = useUrlState(`${urlKey}Q`);
   const [pageRaw] = useUrlState(`${urlKey}Page`, '1');
@@ -117,14 +133,26 @@ function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, tit
   useEffect(() => {
     const n = ++seq.current;
     setState((s) => ({ ...s, loading: true, error: null }));
-    client.list({ sort, tags: tagFilter, q, page }).then(
+    client.list({ sort, status: statuses ? (status === 'all' ? '' : status) : undefined, tags: tagFilter, q, page }).then(
       (data) => { if (n === seq.current) { setState({ loading: false, error: null, data }); setViewer(data.viewer ?? null); } },
       (error) => { if (n === seq.current) setState((s) => ({ ...s, loading: false, error })); },
     );
-  }, [client, sort, tagKey, q, page, reload]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [client, sort, status, tagKey, q, page, reload]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Counts for the status tabs; a failure just leaves the tabs without numbers.
+  useEffect(() => {
+    if (!statuses || !client.counts) return undefined;
+    let live = true;
+    client.counts().then((c) => { if (live) setCounts(c); }, () => {});
+    return () => { live = false; };
+  }, [client, statuses, reload]);
+  const statusItems = useMemo(() => (statuses || []).map((s) => {
+    const n = counts?.[s.value];
+    return { ...s, label: n != null ? `${s.label} ${n}` : s.label };
+  }), [statuses, counts]);
 
   const setPage = (p) => { patchUrl({ [`${urlKey}Page`]: p > 1 ? p : null }); try { window.scrollTo(0, 0); } catch { /* jsdom */ } };
   const changeSort = (v) => { setSort(v); patchUrl({ [`${urlKey}Page`]: null }); };
+  const changeStatus = (v) => { setStatus(v); patchUrl({ [`${urlKey}Page`]: null }); };
   const changeTags = (v) => { setTagFilter(v); patchUrl({ [`${urlKey}Page`]: null }); };
   const addTag = (t) => { if (!tagFilter.includes(t)) changeTags([...tagFilter, t]); };
   const filtered = Boolean(tagFilter.length || q || sort === 'unanswered');
@@ -146,6 +174,9 @@ function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, tit
   return (
     <>
       <PageHeader title={title} subtitle={subtitle} actions={askButton} />
+      {statuses?.length > 0 && (
+        <Segmented label="Show questions" items={statusItems} value={status} onChange={changeStatus} className="mk-qa-status" />
+      )}
       <Toolbar right={data ? `${data.total.toLocaleString()} ${data.total === 1 ? 'question' : 'questions'}` : null}>
         <Segmented label="Sort questions" items={QA_SORT_ITEMS} value={sort} onChange={changeSort} />
         <FilterMenu label="Tags" allLabel="All tags" options={tagOptions} value={tagFilter} onChange={changeTags} search={8} searchPlaceholder="Find a tag" />
@@ -335,7 +366,7 @@ function QuestionView({ id, client, go, setViewer, tags, loadTags, onSignIn }) {
     );
   }
 
-  const isAsker = viewer && viewer.id === q.authorId;
+  const isAsker = viewer && (viewer.id === q.authorId || viewer.acceptAny);
   const answers = q.answers || [];
   return (
     <>
@@ -351,6 +382,7 @@ function QuestionView({ id, client, go, setViewer, tags, loadTags, onSignIn }) {
         )}
       />
       {q.closed && <Banner tone="warning">This question is closed. It takes no new answers.</Banner>}
+      {q.meta && <MetaStrip meta={q.meta} open={!q.accepted && !q.closed && !(q.answers || []).length} />}
 
       <Post
         kind="question"
@@ -395,6 +427,27 @@ function QuestionView({ id, client, go, setViewer, tags, loadTags, onSignIn }) {
           </div>
         ))}
     </>
+  );
+}
+
+/** Who asked and from where (agent boards). The session link opens in a new tab. */
+function MetaStrip({ meta, open }) {
+  const rows = [
+    ['Asked by', meta.askedBy === 'agent' ? 'Claude session' : meta.askedBy === 'person' ? 'Person' : null],
+    ['Project', meta.project],
+    ['Machine', meta.machine],
+    ['Story', meta.story],
+  ].filter(([, v]) => v);
+  return (
+    <div className="mk-qa-meta-strip">
+      {meta.blocking && open && <Badge tone="warning">Blocking a session</Badge>}
+      <dl className="mk-qa-meta-list">
+        {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+      </dl>
+      {meta.sessionUrl && (
+        <a className="mk-btn mk-btn-secondary mk-btn-sm mk-qa-session-link" href={meta.sessionUrl} target="_blank" rel="noopener noreferrer">Open session</a>
+      )}
+    </div>
   );
 }
 

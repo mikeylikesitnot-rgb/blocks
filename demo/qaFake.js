@@ -11,6 +11,7 @@ const err = (status, message, errors) => Object.assign(new Error(message), { sta
 
 export function fakeQaClient({ store = memoryQaStore(), getViewer = () => null, delay = 0 } = {}) {
   const board = 'main';
+  const staleBefore = () => new Date(Date.now() - 7 * 86400000).toISOString();
   const wait = () => (delay ? new Promise((r) => setTimeout(r, delay)) : Promise.resolve());
   const me = () => getViewer();
   const need = () => me() || (() => { throw err(401, 'Sign in first'); })();
@@ -32,12 +33,13 @@ export function fakeQaClient({ store = memoryQaStore(), getViewer = () => null, 
 
   return {
     store,
-    async list({ sort = 'active', tags = [], q = '', page = 1 } = {}) {
+    async list({ sort = 'active', status = null, tags = [], q = '', page = 1 } = {}) {
       await wait();
-      const { items, total } = await store.listQuestions(board, { sort, tags, q, limit: 20, offset: (page - 1) * 20 });
+      const { items, total } = await store.listQuestions(board, { sort, status, staleBefore: staleBefore(), tags, q, limit: 20, offset: (page - 1) * 20 });
       return { items, total, page, pageSize: 20, viewer: me() };
     },
     async tags() { return store.tags(board); },
+    async counts() { return store.counts(board, { staleBefore: staleBefore() }); },
     async me() { return { viewer: me() }; },
     async get(id) {
       await wait();
@@ -48,7 +50,7 @@ export function fakeQaClient({ store = memoryQaStore(), getViewer = () => null, 
     },
     async ask(data) {
       const v = need();
-      const id = await store.createQuestion(board, { ...checkQ(data), authorId: v.id, authorName: v.name });
+      const id = await store.createQuestion(board, { ...checkQ(data), meta: data.meta || null, authorId: v.id, authorName: v.name });
       return full(id);
     },
     async update(id, patch) {
@@ -88,6 +90,19 @@ export function fakeQaClient({ store = memoryQaStore(), getViewer = () => null, 
     },
     async removeComment(id) { need(); await store.deleteComment(board, id); return { ok: true }; },
   };
+}
+
+/** An agent's blocking question (qaRouter allowMeta boards), for the status tabs and the meta strip. */
+export async function seedAgentQa(store, clock) {
+  clock?.set(new Date(Date.now() - 12 * 60000));
+  const body = '<p>The PH-330 change is on the VM, but labadmin has to restart first. <code>sudo</code> asks for a password, so I can’t restart it.</p>';
+  const id = await store.createQuestion('main', {
+    title: 'labadmin restart needs sudo on the docker VM', body, bodyText: htmlToText(body), tags: ['docker-vm', 'sudo'],
+    meta: { askedBy: 'agent', project: 'projecthub', machine: 'mini24', story: 'PH-330', sessionUrl: 'https://example.com/session', blocking: true },
+    authorId: 'agent', authorName: 'Claude · projecthub · mini24',
+  });
+  clock?.release();
+  return id;
 }
 
 /** A clock the demo store reads, so seeded posts get spread-out times. */

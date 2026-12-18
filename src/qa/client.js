@@ -26,9 +26,10 @@ export function qaClient(apiBase = '/api/qa', { fetch: fetchFn, headers = {} } =
   };
   const kindPath = (kind) => (kind === 'answer' ? 'answers' : 'questions');
   return {
-    list({ sort, tags = [], q, page } = {}) {
+    list({ sort, status, tags = [], q, page } = {}) {
       const p = new URLSearchParams();
       if (sort) p.set('sort', sort);
+      if (status) p.set('status', status);
       if (tags.length) p.set('tag', tags.join(','));
       if (q) p.set('q', q);
       if (page > 1) p.set('page', String(page));
@@ -36,6 +37,7 @@ export function qaClient(apiBase = '/api/qa', { fetch: fetchFn, headers = {} } =
       return call('GET', `/questions${qs ? `?${qs}` : ''}`);
     },
     tags: () => call('GET', '/tags'),
+    counts: () => call('GET', '/counts'),
     me: () => call('GET', '/me'),
     get: (id) => call('GET', `/questions/${id}`),
     ask: (data) => call('POST', '/questions', data),

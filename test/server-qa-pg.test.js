@@ -89,4 +89,22 @@ describe.skipIf(!URL)('pgQaStore (real Postgres)', () => {
     expect(rows[0].n).toBe(0);
     expect((await as().get('/questions')).body.total).toBe(1);
   });
+
+  it('filters by status, counts and keeps meta', async () => {
+    const meta = { blocking: true, project: 'hub' };
+    const app2 = express();
+    app2.use(express.json());
+    app2.use((req, _r, n) => { req.user = USERS[req.get('x-user')]; n(); });
+    app2.use('/qa', qaRouter({ store: pgQaStore(pool, { prefix: 't_' }), board: 'agents', allowMeta: () => true, limiter: false, onError: (e) => { throw e; } }));
+    const b = (who) => ({
+      get: (p) => request(app2).get(`/qa${p}`).set('x-user', who || ''),
+      post: (p, body) => request(app2).post(`/qa${p}`).set('x-user', who || '').send(body),
+    });
+    const q = (await b('ana').post('/questions', { title: 'Blocking question about the VM', body: '<p>Needs sudo to restart labadmin.</p>', tags: ['vm'], meta })).body;
+    expect(q.meta).toEqual(meta);
+    expect((await b().get('/counts')).body).toEqual({ open: 1, answered: 0, stale: 0, waiting: 1 });
+    expect((await b().get('/questions?status=waiting')).body.total).toBe(1);
+    await b('mod').post(`/questions/${q.id}/answers`, { body: '<p>Restarted it for you.</p>' });
+    expect((await b().get('/counts')).body.waiting).toBe(0);
+  });
 });

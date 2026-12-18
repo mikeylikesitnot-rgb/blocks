@@ -19,8 +19,10 @@
  * Bodies are cleaned with cleanRich (needs the optional peer sanitize-html); comments are plain text.
  *
  * Routes (JSON):
- *   GET    /questions?sort=newest|active|votes|unanswered&tag=a,b (any of them)&q=&page=1  -> {items, total, page, pageSize, viewer}
- *   POST   /questions {title, body, tags}                 -> question
+ *   GET    /questions?sort=newest|active|votes|unanswered&status=open|answered|stale|waiting&tag=a,b (any of them)&q=&page=1
+ *                                                         -> {items, total, page, pageSize, viewer}
+ *   GET    /counts                                        -> {open, answered, stale, waiting}
+ *   POST   /questions {title, body, tags, meta?}          -> question (meta kept only when allowMeta(req))
  *   GET    /questions/:id                                 -> question with answers + comments (counts a view)
  *   PATCH  /questions/:id {title?, body?, tags?, closed?}  -> question
  *   DELETE /questions/:id
@@ -44,6 +46,45 @@ import { normalizeTag, QA_TAG_MAX } from '../src/qa/tags.js';
 export { normalizeTag };
 
 export const QA_SORTS = Object.freeze(['newest', 'active', 'votes', 'unanswered']);
+
+/**
+ * Status filters for GET /questions?status= (none = every question):
+ *   open      no accepted answer and not closed
+ *   answered  has an accepted answer
+ *   stale     open, and no activity for staleDays
+ *   waiting   open, no answers yet, and meta.blocking (someone, e.g. an agent, is stuck on it)
+ */
+export const QA_STATUSES = Object.freeze(['open', 'answered', 'stale', 'waiting']);
+
+/** Keys a question's meta may carry (anything else is dropped). */
+export const QA_META_KEYS = Object.freeze(['askedBy', 'project', 'machine', 'story', 'sessionUrl', 'blocking']);
+
+/**
+ * Who asked and from where, for boards where agents post (allowMeta). Plain strings only,
+ * each short; sessionUrl must be http(s) since the board shows it as a link. Returns null
+ * when nothing is left, so an ordinary question stores no meta.
+ */
+export function cleanQaMeta(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+  const text = (v, max) => {
+    const t = String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().replace(/\s+/g, ' ');
+    return t ? t.slice(0, max) : null;
+  };
+  if (raw.askedBy === 'agent' || raw.askedBy === 'person') out.askedBy = raw.askedBy;
+  for (const k of ['project', 'machine', 'story']) {
+    const t = text(raw[k], 80);
+    if (t) out[k] = t;
+  }
+  if (raw.sessionUrl != null) {
+    try {
+      const u = new URL(String(raw.sessionUrl));
+      if ((u.protocol === 'https:' || u.protocol === 'http:') && u.href.length <= 1000) out.sessionUrl = u.href;
+    } catch { /* not a URL: dropped */ }
+  }
+  if (raw.blocking === true) out.blocking = true;
+  return Object.keys(out).length ? out : null;
+}
 
 /** Lengths the router enforces (and the screens show as hints). */
 export const QA_LIMITS = Object.freeze({
@@ -104,7 +145,13 @@ const positiveId = (v) => {
  *                  people are always counted by their id
  *   limiter        one express middleware for every write instead of `limits`; false for no limits
  *   onEvent        (type, data, req) -> void after a write: 'question' | 'answer' | 'comment' | 'accept'
- *                  (send a notificationEmail from here); errors are logged, never fail the request
+ *                  (send a notificationEmail from here); data.question carries its meta; errors are
+ *                  logged, never fail the request
+ *   allowMeta      (req) -> boolean: keep the body's meta (cleanQaMeta) on a new question. Default
+ *                  false, so a public board never shows a link a guest typed as a session link.
+ *   staleDays      days without activity before an open question counts as stale (7)
+ *   moderatorsAccept  true lets moderators accept an answer on any question, not just the asker
+ *                  (for boards where an agent asks and the owner answers and accepts); default false
  *   onError        (err, req) -> void for 500s (console.error)
  */
 export function qaRouter({
@@ -117,6 +164,9 @@ export function qaRouter({
   rateLimitKey = null,
   limiter,
   onEvent,
+  allowMeta = () => false,
+  staleDays = 7,
+  moderatorsAccept = false,
   onError = (err) => console.error('[qa]', err),
 } = {}) {
   if (!store || typeof store.listQuestions !== 'function') throw new Error('qaRouter needs a store (pgQaStore or memoryQaStore)');
@@ -124,7 +174,9 @@ export function qaRouter({
   const boardOf = (req) => (typeof board === 'function' ? board(req) : board) || 'main';
   const viewerOf = (req) => {
     const u = user(req);
-    return u && u.id != null && u.id !== '' ? { id: String(u.id), name: String(u.name || 'Someone'), moderator: Boolean(moderator(req)) } : null;
+    if (!u || u.id == null || u.id === '') return null;
+    const mod = Boolean(moderator(req));
+    return { id: String(u.id), name: String(u.name || 'Someone'), moderator: mod, ...(mod && moderatorsAccept ? { acceptAny: true } : {}) };
   };
   const needViewer = (req) => viewerOf(req) || fail(401, 'Sign in first');
 
@@ -167,17 +219,23 @@ export function qaRouter({
   const loadAnswer = async (req, id) => (await store.getAnswer(boardOf(req), id)) || fail(404, 'That answer is gone');
   const canEdit = (viewer, authorId) => viewer.moderator || viewer.id === String(authorId);
   const shape = (q, viewer) => ({ ...q, viewer });
+  const staleBefore = () => new Date(Date.now() - Math.max(0, Number(staleDays) || 0) * 86400000).toISOString();
 
   router.get('/questions', handle(async (req) => {
     const viewer = viewerOf(req);
     const sort = QA_SORTS.includes(req.query.sort) ? req.query.sort : 'active';
+    const status = QA_STATUSES.includes(req.query.status) ? req.query.status : null;
     const page = positiveId(req.query.page) || 1;
     const tags = String(req.query.tag || '').split(',').map(normalizeTag).filter(Boolean).slice(0, 10);
     const q = String(req.query.q || '').trim().slice(0, 200);
     const pageSize = QA_LIMITS.pageSize;
-    const { items, total } = await store.listQuestions(boardOf(req), { sort, tags, q, limit: pageSize, offset: (page - 1) * pageSize });
+    const { items, total } = await store.listQuestions(boardOf(req), {
+      sort, status, staleBefore: staleBefore(), tags, q, limit: pageSize, offset: (page - 1) * pageSize,
+    });
     return { items, total, page, pageSize, viewer };
   }));
+
+  router.get('/counts', handle(async (req) => store.counts(boardOf(req), { staleBefore: staleBefore() })));
 
   router.get('/tags', handle(async (req) => store.tags(boardOf(req))));
   router.get('/me', handle(async (req) => ({ viewer: viewerOf(req) })));
@@ -189,7 +247,8 @@ export function qaRouter({
     const { body, bodyText } = checkBody(req.body?.body, QA_LIMITS.bodyMin, errors);
     const tags = checkTags(req.body?.tags, errors);
     if (Object.keys(errors).length) fail(400, 'Check the highlighted fields', errors);
-    const id = await store.createQuestion(boardOf(req), { title, body, bodyText, tags, authorId: viewer.id, authorName: viewer.name });
+    const meta = allowMeta(req) ? cleanQaMeta(req.body?.meta) : null;
+    const id = await store.createQuestion(boardOf(req), { title, body, bodyText, tags, meta, authorId: viewer.id, authorName: viewer.name });
     const q = await loadQuestion(req, id, viewer);
     emit('question', { question: q, user: viewer }, req);
     return shape(q, viewer);
@@ -272,7 +331,7 @@ export function qaRouter({
     const viewer = needViewer(req);
     const id = idParam(req);
     const q = await loadQuestion(req, id, viewer);
-    if (viewer.id !== q.authorId) fail(403, 'Only the person who asked can accept an answer');
+    if (viewer.id !== q.authorId && !viewer.acceptAny) fail(403, 'Only the person who asked can accept an answer');
     const raw = req.body?.answerId;
     let answerId = null;
     if (raw != null) {
