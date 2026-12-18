@@ -453,6 +453,26 @@ describe('review fixes for picked folders', () => {
   });
 });
 
+describe('manualInstall (PH-327)', () => {
+  it('marks maclikewindows and ScreenShare, and no description still says it in words', () => {
+    const apps = loadManifest();
+    expect(apps.filter((a) => a.manualInstall).map((a) => a.name).sort()).toEqual(['ScreenShare', 'maclikewindows']);
+    for (const a of apps) {
+      expect(a.about ?? '', a.name).not.toMatch(/install by hand/i);
+      if ('manualInstall' in a) expect(a.manualInstall, a.name).toBe(true);
+    }
+  });
+  it('status rows carry the flag (null on other apps), and install still runs for it', () => {
+    expect(ROW_KEYS).toContain('manualInstall');
+    const manual = { name: 'Shot', kind: 'script-repo', repo: 'o/shot', branch: 'main', platforms: ['darwin'], hook: { darwin: 'h.sh' }, manualInstall: true };
+    const plain = { ...manual, name: 'Plain', repo: 'o/plain', manualInstall: undefined };
+    const apps = createApps({ platform: 'darwin', dir: '/a', sh: () => '', exists: () => false, log: () => {} });
+    expect(toRow(apps.status(manual)).manualInstall).toBe(true);
+    expect(toRow(apps.status(plain)).manualInstall).toBeNull();
+    expect(apps.status(manual).state).toBe('missing');
+  });
+});
+
 describe('tools each app needs (PH-167)', () => {
   const vitals = { name: 'Vitals', kind: 'script-repo', repo: 'o/vitals', branch: 'main', platforms: ['win32'], hook: { win32: 'scripts/apps-hook.ps1' }, needs: { win32: ['node', 'rust', 'msvc'] } };
   const shell = (missing, extra = []) => {

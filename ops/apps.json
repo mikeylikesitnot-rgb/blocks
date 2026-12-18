@@ -50,7 +50,8 @@
       "branch": "main",
       "platforms": ["darwin"],
       "hook": { "darwin": "scripts/apps-hook.sh" },
-      "about": "Windows keyboard shortcuts on the Mac (re-applies the Karabiner rules; first install by hand)"
+      "manualInstall": true,
+      "about": "Windows keyboard shortcuts on the Mac (re-applies the Karabiner rules)"
     },
     {
       "name": "Mac Explorer",
@@ -72,7 +73,8 @@
       "platforms": ["darwin"],
       "hook": { "darwin": "scripts/install-app.sh" },
       "needs": { "darwin": ["swift"] },
-      "about": "MacBook as a second display for the Mac mini (rebuilds Host/Viewer; first install by hand)"
+      "manualInstall": true,
+      "about": "MacBook as a second display for the Mac mini (rebuilds Host/Viewer)"
     },
     {
       "name": "ImageViewer",

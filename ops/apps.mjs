@@ -27,6 +27,8 @@
  * refuse an app whose tools are missing, so a build doesn't fail minutes in. Only quick lookups, nothing installed.
  * fix <tool>: runs the tool's `autofix` steps from TOOLS (never a command from outside), then checks it again.
  *   gh-auth runs gh's device sign-in and prints "Enter code XXXX-XXXX at https://github.com/login/device".
+ * manualInstall: true marks an app whose first install a person does by hand (a permission prompt, a manual step);
+ *   status rows carry it so a UI can skip it in bulk installs and say so. install still works when asked for.
  * All GitHub access goes through `gh` (its login reaches private repos). Exit 1 if anything failed.
  */
 import { execFileSync, spawn } from 'node:child_process';
@@ -315,7 +317,8 @@ export function createApps({
     const s = statusOf(app);
     if (s.state === 'unsupported') return s;
     const missing = missingFor(app);
-    return missing.length ? { ...s, missing } : s;
+    const out = app.manualInstall ? { ...s, manualInstall: true } : s;
+    return missing.length ? { ...out, missing } : out;
   }
 
   function statusOf(app) {
@@ -532,7 +535,7 @@ export function formatTable(rows) {
   return lines.map((l) => l.map((c, i) => (i === l.length - 1 ? c : c.padEnd(w[i]))).join('  ')).join('\n');
 }
 
-export const ROW_KEYS = ['name', 'kind', 'about', 'state', 'installed', 'latest', 'behind', 'branch', 'path', 'action', 'from', 'note', 'changes', 'commits', 'ok', 'missing'];
+export const ROW_KEYS = ['name', 'kind', 'about', 'state', 'installed', 'latest', 'behind', 'branch', 'path', 'action', 'from', 'note', 'changes', 'commits', 'ok', 'missing', 'manualInstall'];
 /** Every row has the same keys (null when empty), so a UI can rely on them. */
 export const toRow = (r) => Object.fromEntries(ROW_KEYS.map((k) => [k, r[k] ?? null]));
 const FLAGS = ['--json', '--force', '--manifest', '--apps-dir', '--progress', '--folders'];

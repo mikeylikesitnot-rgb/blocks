@@ -12,6 +12,7 @@
 
 ## Done
 
+- 2026-12-18: v0.94.0 apps.json `manualInstall: true` (maclikewindows, ScreenShare); apps.mjs status rows carry it so Project Hub skips them in Update & install (PH-327)
 - 2026-12-17: v0.93.2 FinePrint needs the Xcode app on macOS 27+ (SwiftUI's @State macro plugin ships only with Xcode; the mini's update failed with "Build failed")
 - 2026-12-17: v0.93.1 apps.mjs logs why an install or update stopped (`  stopped: <reason>` as its last step), so a UI that keeps only the steps (Project Hub's Show log) still has the cause; SnagIt's update failed on the mini with the reason hidden
 - 2026-12-16: v0.93.0 NavMenu foldSum="hot" (BLK-085): a folded section with any hot page totals only the hot counts, so a red number is all urgent (plain sum in the tooltip); an item with foldCount: false stays out of the folded total. Default unchanged. For AutoDealer's admin menu.
