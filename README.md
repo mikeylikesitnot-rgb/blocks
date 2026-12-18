@@ -219,7 +219,8 @@ qaRouter({ store, allowMeta: (req) => req.user.role === 'admin', moderatorsAccep
 `allowMeta(req)` says so, and cleaned (`cleanQaMeta`: short plain strings, http(s) session links only). `GET /counts`
 returns `{open, answered, stale, waiting}`; `GET /questions?status=` filters the same way. `moderatorsAccept` lets a
 moderator accept an answer on someone else's question. Existing boards gain a `meta` column on start (SQLite) or
-from `qaSchemaSql()` (Postgres, `ADD COLUMN IF NOT EXISTS`) and otherwise behave as before.
+from `qaSchemaSql()` (Postgres, `ADD COLUMN IF NOT EXISTS`; run it on every start) and otherwise behave as before.
+Meta is readable by everyone who can read the board, so give agent boards their own route that guests can't open.
 
 ## Facebook Marketplace manager
 

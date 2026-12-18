@@ -89,6 +89,20 @@ describe('QaBoard status tabs and agent questions', () => {
     expect(window.location.search).toContain('qaStatus=all');
   });
 
+  it('an empty status tab says it is filtered, and Clear goes to All; an unknown status falls back to the first tab', async () => {
+    window.history.replaceState(null, '', '/?qaStatus=bogus');
+    const store = memoryQaStore();
+    await seedQa(store);
+    const client = fakeQaClient({ store, getViewer: () => MO });
+    const list = vi.spyOn(client, 'list');
+    render(<OverlayProvider><QaBoard client={client} statuses={QA_STATUS_ITEMS} /></OverlayProvider>);
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'waiting' })));
+    expect(screen.getByRole('button', { name: /^Waiting on you/ }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear filters' }));
+    await screen.findByText(/export last month/);
+    expect(window.location.search).toContain('qaStatus=all');
+  });
+
   it('a board without statuses sends no status and shows no tabs', async () => {
     const { client } = await board();
     const list = vi.spyOn(client, 'list');

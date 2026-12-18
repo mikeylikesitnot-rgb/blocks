@@ -254,7 +254,7 @@ CREATE TABLE IF NOT EXISTS ${t.w} (
 );`;
 }
 
-/** Postgres store on a pg Pool (run qaSchemaSql once at start-up). */
+/** Postgres store on a pg Pool (run qaSchemaSql on every start-up: it is idempotent and adds newer columns). */
 export function pgQaStore(pool, { prefix = 'qa_' } = {}) {
   const t = tables(prefix);
   const LIST_COLS = `q.id, q.title, q.body_text, q.tags, q.author_id, q.author_name, q.created_at, q.activity_at,

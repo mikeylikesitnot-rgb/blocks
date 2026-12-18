@@ -114,7 +114,10 @@ function SignInButton({ onSignIn, children }) {
 
 function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, title, subtitle, urlKey, hrefFor, statuses }) {
   const [sort, setSort] = useUrlState(`${urlKey}Sort`, 'active');
-  const [status, setStatus] = useUrlState(`${urlKey}Status`, statuses?.length ? statuses[0].value : '');
+  const firstStatus = statuses?.length ? statuses[0].value : '';
+  const [statusRaw, setStatus] = useUrlState(`${urlKey}Status`, firstStatus);
+  // An old or hand-typed ?qaStatus= that isn't a tab falls back to the first tab, so one is always selected.
+  const status = statuses?.some((s) => s.value === statusRaw) ? statusRaw : firstStatus;
   const [counts, setCounts] = useState(null);
   const [tagFilter, setTagFilter] = useUrlList(`${urlKey}Tag`);
   const [q, setQ] = useUrlState(`${urlKey}Q`);
@@ -155,8 +158,17 @@ function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, tit
   const changeStatus = (v) => { setStatus(v); patchUrl({ [`${urlKey}Page`]: null }); };
   const changeTags = (v) => { setTagFilter(v); patchUrl({ [`${urlKey}Page`]: null }); };
   const addTag = (t) => { if (!tagFilter.includes(t)) changeTags([...tagFilter, t]); };
-  const filtered = Boolean(tagFilter.length || q || sort === 'unanswered');
-  const clear = () => { setText(''); patchUrl({ [`${urlKey}Tag`]: null, [`${urlKey}Q`]: null, [`${urlKey}Page`]: null, [`${urlKey}Sort`]: sort === 'unanswered' ? null : sort }); };
+  // A status tab narrows the list too ("Waiting on you" is often empty on a busy board): say so, and Clear goes to All.
+  const statusFiltered = Boolean(statuses && status && status !== 'all');
+  const filtered = Boolean(tagFilter.length || q || sort === 'unanswered' || statusFiltered);
+  const allStatus = statuses?.some((s) => s.value === 'all') ? 'all' : null;
+  const clear = () => {
+    setText('');
+    patchUrl({
+      [`${urlKey}Tag`]: null, [`${urlKey}Q`]: null, [`${urlKey}Page`]: null, [`${urlKey}Sort`]: sort === 'unanswered' ? null : sort,
+      ...(statusFiltered && allStatus ? { [`${urlKey}Status`]: allStatus } : {}),
+    });
+  };
 
   const data = state.data;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
@@ -445,7 +457,8 @@ function MetaStrip({ meta, open }) {
         {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
       </dl>
       {meta.sessionUrl && (
-        <a className="mk-btn mk-btn-secondary mk-btn-sm mk-qa-session-link" href={meta.sessionUrl} target="_blank" rel="noopener noreferrer">Open session</a>
+        <Button href={meta.sessionUrl} variant="secondary" size="sm" className="mk-qa-session-link" target="_blank" rel="noopener noreferrer"
+          title="Opens in a new tab">Open session</Button>
       )}
     </div>
   );
