@@ -39,6 +39,7 @@ export function SidePaneLayout({ children, pane, className = '', mainClassName =
  * the right (or left) inside SidePaneLayout; narrower, it covers the screen with a Back button.
  * - Opening moves focus into the pane; closing puts it back where it was. Esc inside the pane closes it.
  * - `footer` stays at the bottom (a composer), above the phone keyboard and the safe area.
+ * - On phones it's a dialog over the page: the page behind is inert and doesn't scroll.
  * - `resizable` adds a handle on the inner edge: drag, ← / → (Shift: bigger steps), Home / End, and
  *   double-click or Enter for the default. `persistKey` remembers the width in this browser; or control it
  *   with `width` + `onWidthChange` (null = the default).
@@ -51,7 +52,15 @@ export function SidePane({
   const wide = useWide(breakpoint);
   const titleId = useId();
   const paneRef = useRef(null);
-  const clampW = (w) => Math.round(Math.min(maxWidth, Math.max(minWidth, w)));
+  // The pane never takes more than 60% of the window: the separator reports and clamps to what really shows.
+  const [winW, setWinW] = useState(() => (typeof window === 'undefined' ? Infinity : window.innerWidth));
+  useEffect(() => {
+    const on = () => setWinW(window.innerWidth);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  const maxW = Math.max(minWidth, Math.min(maxWidth, Math.floor(winW * 0.6)));
+  const clampW = (w) => Math.round(Math.min(maxW, Math.max(minWidth, w)));
   const [stored, setStored] = useState(() => {
     const v = persistKey ? readPref(persistKey) : null;
     return Number.isFinite(v?.width) ? v.width : null;
@@ -70,11 +79,15 @@ export function SidePane({
 
   // Focus goes into the pane on open and back to where it was on close (unless the person moved it).
   const opener = useRef(null);
+  const mounted = useRef(false);
   useLayoutEffect(() => {
+    const first = !mounted.current;
+    mounted.current = true;
     if (!open) return undefined;
     opener.current = document.activeElement;
     const pane = paneRef.current;
-    if (pane && !pane.contains(document.activeElement)) pane.focus({ preventScroll: true });
+    // Open from the start (a page that shows it by default): the page keeps the focus.
+    if (!first && pane && !pane.contains(document.activeElement)) pane.focus({ preventScroll: true });
     return () => {
       const back = opener.current;
       const inside = !document.activeElement || document.activeElement === document.body || pane?.contains(document.activeElement);
@@ -123,7 +136,7 @@ export function SidePane({
       commitWidth(width + (e.key === grow ? step : -step));
     } else if (e.key === 'Home' || e.key === 'End') {
       e.preventDefault();
-      commitWidth(e.key === 'Home' ? minWidth : maxWidth);
+      commitWidth(e.key === 'Home' ? minWidth : maxW);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       commitWidth(null);
@@ -132,22 +145,49 @@ export function SidePane({
   const onResizeDoubleClick = () => { if (Date.now() - movedAt.current > 600) commitWidth(null); };
 
   const onKeyDown = (e) => {
-    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent?.isComposing) return;
+    // React bubbles events from portals (a Modal opened inside the pane): those aren't the pane's Esc.
+    if (!paneRef.current?.contains(e.target)) return;
     e.preventDefault();
     latest.current.onClose?.();
   };
 
-  if (!open) return null;
   const docked = wide;
+  const full = open && !docked;
+  const [vv, setVv] = useState(null);
+  useEffect(() => {
+    if (!full) return undefined;
+    const pane = paneRef.current;
+    const main = pane?.parentElement?.querySelector(':scope > .mk-sidepane-main');
+    main?.setAttribute('inert', '');
+    const body = document.body;
+    const overflow = body.style.overflow;
+    body.style.overflow = 'hidden';
+    const view = window.visualViewport;
+    const follow = () => setVv(view ? { h: Math.round(view.height), top: Math.round(view.offsetTop) } : null);
+    follow();
+    view?.addEventListener('resize', follow);
+    view?.addEventListener('scroll', follow);
+    return () => {
+      main?.removeAttribute('inert');
+      body.style.overflow = overflow;
+      view?.removeEventListener('resize', follow);
+      view?.removeEventListener('scroll', follow);
+      setVv(null);
+    };
+  }, [full]);
+
+  if (!open) return null;
   return (
     <aside
       ref={paneRef}
       tabIndex={-1}
-      role="complementary"
       aria-labelledby={title ? titleId : undefined}
       aria-label={title ? undefined : label}
       className={cx('mk-sidepane', docked ? 'mk-sidepane-docked' : 'mk-sidepane-full', side === 'left' && 'mk-sidepane-left', className)}
-      style={docked ? { '--mk-sidepane-w': `${width}px` } : undefined}
+      style={docked ? { '--mk-sidepane-w': `${width}px` } : vv ? { height: `${vv.h}px`, top: `${vv.top}px`, bottom: 'auto' } : undefined}
+      role={docked ? 'complementary' : 'dialog'}
+      aria-modal={docked ? undefined : true}
       onKeyDown={onKeyDown}
     >
       {docked && resizable && (
@@ -158,7 +198,7 @@ export function SidePane({
           aria-label="Resize pane"
           title="Drag to resize · double-click to reset"
           aria-valuemin={minWidth}
-          aria-valuemax={maxWidth}
+          aria-valuemax={maxW}
           aria-valuenow={width}
           tabIndex={0}
           onPointerDown={startResize}

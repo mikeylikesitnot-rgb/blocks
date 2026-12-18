@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { useState } from 'react';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
-import { SidePane, SidePaneLayout } from '../src/index.js';
+import { Modal, OverlayProvider, SidePane, SidePaneLayout } from '../src/index.js';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* */ } });
 
@@ -66,11 +66,53 @@ describe('SidePane', () => {
     narrow();
     render(<Harness />);
     fireEvent.click(screen.getByText('Open chat'));
-    const pane = screen.getByRole('complementary');
+    const pane = screen.getByRole('dialog', { name: 'Chat' });
     expect(pane.className).toContain('mk-sidepane-full');
+    expect(pane.getAttribute('aria-modal')).toBe('true');
+    expect(document.querySelector('.mk-sidepane-main').hasAttribute('inert')).toBe(true);
+    expect(document.body.style.overflow).toBe('hidden');
     expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    expect(screen.queryByRole('complementary')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.querySelector('.mk-sidepane-main').hasAttribute('inert')).toBe(false);
+    expect(document.body.style.overflow).toBe('');
+  });
+
+  it('keeps open when Esc closes a Modal opened inside it', () => {
+    function WithModal() {
+      const [open, setOpen] = useState(true);
+      const [modal, setModal] = useState(false);
+      return (
+        <OverlayProvider>
+          <SidePaneLayout pane={(
+            <SidePane open={open} onClose={() => setOpen(false)} title="Chat">
+              <button type="button" onClick={() => setModal(true)}>Delete chat</button>
+              <Modal open={modal} onClose={() => setModal(false)} title="Delete this chat?"><input aria-label="In modal" /></Modal>
+            </SidePane>
+          )}><p>Page</p></SidePaneLayout>
+        </OverlayProvider>
+      );
+    }
+    render(<WithModal />);
+    fireEvent.click(screen.getByText('Delete chat'));
+    fireEvent.keyDown(screen.getByLabelText('In modal'), { key: 'Escape' });
+    expect(screen.getByRole('complementary', { name: 'Chat' })).toBeTruthy();
+  });
+
+  it('does not take the focus when it is open from the start', () => {
+    function Open() { return <SidePaneLayout pane={<SidePane open onClose={() => {}} title="Chat"><p>x</p></SidePane>}><p>Page</p></SidePaneLayout>; }
+    render(<Open />);
+    expect(screen.getByRole('complementary').contains(document.activeElement)).toBe(false);
+  });
+
+  it('never claims more than 60% of the window', () => {
+    vi.stubGlobal('innerWidth', 1000);
+    render(<Harness resizable maxWidth={720} />);
+    fireEvent.click(screen.getByText('Open chat'));
+    const handle = screen.getByRole('separator');
+    expect(handle.getAttribute('aria-valuemax')).toBe('600');
+    fireEvent.keyDown(handle, { key: 'End' });
+    expect(screen.getByRole('complementary').style.getPropertyValue('--mk-sidepane-w')).toBe('600px');
   });
 
   it('resizes with the keyboard, clamps, resets and remembers the width', () => {

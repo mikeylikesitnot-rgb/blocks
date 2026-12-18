@@ -440,7 +440,7 @@
     {
       "id": "BLK-037",
       "name": "Q&A board screens",
-      "area": "Components",
+      "area": "UI",
       "description": "QaBoard in @mn/blocks/qa: list, ask form and question page (votes, accepted answer first, answers, comments) in one drop-in component, with QuestionList, VoteButtons, TagInput and qaClient. View and filters live in the URL; cards on phones; light and dark.",
       "status": "live",
       "since": "2026-11-22",
@@ -452,7 +452,7 @@
     {
       "id": "BLK-038",
       "name": "Column order for hand-written tables",
-      "area": "Components",
+      "area": "UI",
       "description": "useColumnOrder reads older saves (bare key arrays, or any shape through migrate), takes storageKey, on:false, noMove and disabled columns, and gives order + moveNextTo. OrderedCells puts hand-written <th>/<td data-col> cells in the saved order with header drag (useHeaderDrag for one <th> at a time); the ColumnOrder menu adds row drag. Lifted from AutoDealer and TuroApp.",
       "status": "live",
       "since": "2026-11-22",
@@ -464,7 +464,7 @@
     {
       "id": "BLK-039",
       "name": "MenuButton",
-      "area": "Components",
+      "area": "UI",
       "description": "A button that opens a short action menu (row ⋯, toolbar More): hidden items and stray dividers drop out, danger and disabled items, closes on pick, Esc, Tab or outside click; ↑ ↓ Home End move. Lifted from AutoDealer.",
       "status": "live",
       "since": "2026-11-22",
@@ -512,7 +512,7 @@
     {
       "id": "BLK-043",
       "name": "timeAgo / Ago in the main package",
-      "area": "Components",
+      "area": "UI",
       "description": "\"just now\", \"5 min ago\", \"3 h ago\", \"2 d ago\", then the date, with maxDays to move (or drop) the switch to a date; Ago wraps it in a <time> with the full date as tooltip. Moved out of the Q&A board (which re-exports it) so every app uses one copy.",
       "status": "live",
       "since": "2026-11-22",
@@ -524,7 +524,7 @@
     {
       "id": "BLK-044",
       "name": "Toasts that stay until closed",
-      "area": "Components",
+      "area": "UI",
       "description": "useToast's second argument 0 (or Infinity) keeps a toast on screen until its × is pressed, for error text someone may need to copy. For AutoDealer's admin, which keeps errors up.",
       "status": "live",
       "since": "2026-11-22",
@@ -1145,7 +1145,7 @@
     {
       "id": "BLK-095",
       "name": "Toast action button",
-      "area": "Components",
+      "area": "UI",
       "status": "live",
       "since": "2026-12-16",
       "description": "useToast's second argument can be { ms, action: { label, onClick } }: one text button on the toast (Undo, Edit) that runs onClick and closes it; a toast with an action stays at least 6s. A number still sets ms. First used by TuroApp's \"Task created · Edit\".",
@@ -1217,10 +1217,10 @@
     {
       "id": "BLK-101",
       "name": "Side pane",
-      "area": "Components",
+      "area": "UI",
       "status": "live",
       "since": "2026-12-18",
-      "description": "SidePane and SidePaneLayout: a pane beside the page that leaves it usable (no backdrop, no focus trap), e.g. a chat next to a feature. Docked from 1024px (right or left), full screen with Back on phones; focus moves in and back, Esc closes; the footer stays at the bottom for a composer; resizable edge (drag, arrows, reset) with the width remembered. Built for Project Hub's feature Chat (PH-337).",
+      "description": "SidePane and SidePaneLayout: a pane beside the page that leaves it usable (no backdrop, no focus trap), e.g. a chat next to a feature. Docked from 1024px (right or left), full screen with Back on phones (page behind made inert, composer kept above the keyboard); focus moves in and back, Esc closes; resizable edge (drag, arrows, reset) with the width remembered. Built for Project Hub's feature Chat (PH-337).",
       "branch": "blk-sidepane",
       "spec": null,
       "mockup": "https://claude.ai/artifact/1rcJuiTXcDKxmPK5E8HwMB",
