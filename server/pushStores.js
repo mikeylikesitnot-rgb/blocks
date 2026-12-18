@@ -6,12 +6,15 @@
  *
  * Methods (all async):
  *   saveDevice({userId, tokenHash, payload, name, prefs?, replaces?, now}) -> id
- *       One row per Firebase token: a phone signed in by someone else moves to them. prefs
- *       undefined keeps the row's choices. replaces: the id the phone had before (a new token).
+ *       One row per Firebase token: a phone signed in by someone else moves to them, with fresh
+ *       choices (prefs or {}) and no sent rows. Otherwise prefs undefined keeps the row's choices.
+ *       replaces: the id the phone had before (a new token).
  *   listDevices(userId) -> [device]          getDevice(id) -> device | null
  *   updatePrefs(id, prefs)                   removeDevice(id)   (its sent rows go too)
  *   markSent(deviceId, key, now) -> true the first time only (an alert goes once per phone)
- *   claimSent(deviceId, key, now) -> true once (a typed answer works once)
+ *   unmarkSent(deviceId, key)                (the send failed: a later send may try again)
+ *   claimSent(deviceId, key, now) -> 'claimed' once, then 'used'; 'missing' when there's no row
+ *       (pruned, or never sent). A typed answer works once.
  *   releaseSent(deviceId, key)               (the answer failed: it can be tried again)
  *   pruneSent(before)                        (rows older than that; call daily)
  *
@@ -62,7 +65,8 @@ CREATE TABLE IF NOT EXISTS ${t.sent} (
 const upsertSql = (t, p) => `INSERT INTO ${t.devices} (id, user_id, token_hash, payload, name, prefs, created_at, seen_at)
 VALUES (${p(1)}, ${p(2)}, ${p(3)}, ${p(4)}, ${p(5)}, ${p(6)}, ${p(7)}, ${p(7)})
 ON CONFLICT (token_hash) DO UPDATE SET user_id = excluded.user_id, payload = excluded.payload, name = excluded.name,
-  prefs = CASE WHEN ${p(8)} = 1 THEN excluded.prefs ELSE ${t.devices}.prefs END, seen_at = excluded.seen_at
+  prefs = CASE WHEN ${p(8)} = 1 OR ${t.devices}.user_id <> excluded.user_id THEN excluded.prefs ELSE ${t.devices}.prefs END,
+  seen_at = excluded.seen_at
 RETURNING id`;
 
 // ---- Memory ------------------------------------------------------------------------
@@ -80,6 +84,10 @@ export function memoryPushStore() {
       }
       const same = [...devices.values()].find((r) => r.token_hash === tokenHash);
       if (same) {
+        if (same.user_id !== String(userId)) {
+          for (const key of [...sent.keys()]) if (key.startsWith(`${same.id}\n`)) sent.delete(key);
+          same.prefs = JSON.stringify(prefs ?? {});
+        }
         Object.assign(same, { user_id: String(userId), payload, name, seen_at: now, ...(prefs !== undefined ? { prefs: JSON.stringify(prefs) } : {}) });
         return same.id;
       }
@@ -101,11 +109,13 @@ export function memoryPushStore() {
       sent.set(k(deviceId, key), { sentAt: now, usedAt: 0 });
       return true;
     },
+    async unmarkSent(deviceId, key) { sent.delete(k(deviceId, key)); },
     async claimSent(deviceId, key, now = Date.now()) {
       const r = sent.get(k(deviceId, key));
-      if (!r || r.usedAt) return false;
+      if (!r) return 'missing';
+      if (r.usedAt) return 'used';
       r.usedAt = now;
-      return true;
+      return 'claimed';
     },
     async releaseSent(deviceId, key) { const r = sent.get(k(deviceId, key)); if (r) r.usedAt = 0; },
     async pruneSent(before) { for (const [key, r] of sent) if (r.sentAt < before) sent.delete(key); },
@@ -125,6 +135,8 @@ export function pgPushStore(pool, opts = {}) {
         await q(`DELETE FROM ${t.sent} WHERE device_id = $1 AND EXISTS (SELECT 1 FROM ${t.devices} WHERE id = $1 AND user_id = $2 AND token_hash <> $3)`, [replaces, String(userId), tokenHash]);
         await q(`DELETE FROM ${t.devices} WHERE id = $1 AND user_id = $2 AND token_hash <> $3`, [replaces, String(userId), tokenHash]);
       }
+      // Moving to someone else: the old person's sent rows go (their buttons stop working).
+      await q(`DELETE FROM ${t.sent} WHERE device_id IN (SELECT id FROM ${t.devices} WHERE token_hash = $1 AND user_id <> $2)`, [tokenHash, String(userId)]);
       const { rows } = await q(upsertSql(t, (n) => (n === 8 ? '$8::int' : `$${n}`)), [
         randomUUID(), String(userId), tokenHash, payload, name, JSON.stringify(prefs ?? {}), now, prefs !== undefined ? 1 : 0,
       ]);
@@ -142,8 +154,10 @@ export function pgPushStore(pool, opts = {}) {
     async markSent(deviceId, key, now = Date.now()) {
       return (await q(`INSERT INTO ${t.sent} (device_id, item_key, sent_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [deviceId, key, now])).rowCount === 1;
     },
+    async unmarkSent(deviceId, key) { await q(`DELETE FROM ${t.sent} WHERE device_id = $1 AND item_key = $2`, [deviceId, key]); },
     async claimSent(deviceId, key, now = Date.now()) {
-      return (await q(`UPDATE ${t.sent} SET used_at = $3 WHERE device_id = $1 AND item_key = $2 AND used_at = 0`, [deviceId, key, now])).rowCount === 1;
+      if ((await q(`UPDATE ${t.sent} SET used_at = $3 WHERE device_id = $1 AND item_key = $2 AND used_at = 0`, [deviceId, key, now])).rowCount === 1) return 'claimed';
+      return (await q(`SELECT 1 FROM ${t.sent} WHERE device_id = $1 AND item_key = $2`, [deviceId, key])).rowCount ? 'used' : 'missing';
     },
     async releaseSent(deviceId, key) { await q(`UPDATE ${t.sent} SET used_at = 0 WHERE device_id = $1 AND item_key = $2`, [deviceId, key]); },
     async pruneSent(before) { await q(`DELETE FROM ${t.sent} WHERE sent_at < $1`, [before]); },
@@ -164,6 +178,7 @@ export function sqlitePushStore(db, opts = {}) {
         const old = db.prepare(`SELECT id FROM ${t.devices} WHERE id = ? AND user_id = ? AND token_hash <> ?`).get(replaces, String(userId), tokenHash);
         if (old) { run(`DELETE FROM ${t.sent} WHERE device_id = ?`, replaces); run(`DELETE FROM ${t.devices} WHERE id = ?`, replaces); }
       }
+      run(`DELETE FROM ${t.sent} WHERE device_id IN (SELECT id FROM ${t.devices} WHERE token_hash = ? AND user_id <> ?)`, tokenHash, String(userId));
       // Positional ?s: created_at and seen_at are two placeholders here, so `now` goes twice.
       return db.prepare(upsertSql(t, () => '?')).get(
         randomUUID(), String(userId), tokenHash, payload, name, JSON.stringify(prefs ?? {}), now, now, prefs !== undefined ? 1 : 0,
@@ -178,8 +193,10 @@ export function sqlitePushStore(db, opts = {}) {
     async markSent(deviceId, key, now = Date.now()) {
       return run(`INSERT INTO ${t.sent} (device_id, item_key, sent_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, deviceId, key, now).changes === 1;
     },
+    async unmarkSent(deviceId, key) { run(`DELETE FROM ${t.sent} WHERE device_id = ? AND item_key = ?`, deviceId, key); },
     async claimSent(deviceId, key, now = Date.now()) {
-      return run(`UPDATE ${t.sent} SET used_at = ? WHERE device_id = ? AND item_key = ? AND used_at = 0`, now, deviceId, key).changes === 1;
+      if (run(`UPDATE ${t.sent} SET used_at = ? WHERE device_id = ? AND item_key = ? AND used_at = 0`, now, deviceId, key).changes === 1) return 'claimed';
+      return db.prepare(`SELECT 1 FROM ${t.sent} WHERE device_id = ? AND item_key = ?`).get(deviceId, key) ? 'used' : 'missing';
     },
     async releaseSent(deviceId, key) { run(`UPDATE ${t.sent} SET used_at = 0 WHERE device_id = ? AND item_key = ?`, deviceId, key); },
     async pruneSent(before) { run(`DELETE FROM ${t.sent} WHERE sent_at < ?`, before); },

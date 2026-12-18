@@ -3,6 +3,7 @@ package __APP_ID__;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.app.RemoteInput;
@@ -25,8 +26,10 @@ public class AlertActions extends BroadcastReceiver {
     static final String EXTRA_ID = "app.alert.action";
 
     static Intent intent(Context context, String actionId, JSONObject alert) {
+        // The data URI makes each alert's button its own PendingIntent, even when request codes collide.
         return new Intent(context, AlertActions.class)
             .setAction(ACTION + "." + actionId)
+            .setData(Uri.parse("alert://" + Uri.encode(alert.optString("tag")) + "/" + Uri.encode(actionId)))
             .putExtra(EXTRA_ID, actionId)
             .putExtra(AlertService.EXTRA_ALERT, alert.toString());
     }

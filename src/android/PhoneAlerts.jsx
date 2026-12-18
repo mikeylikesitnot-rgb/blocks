@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Panel } from '../Layout.jsx';
 import { Banner } from '../States.jsx';
 import { Button } from '../Button.jsx';
@@ -28,16 +28,21 @@ export function PhoneAlerts({ client, user, channels = [], actionPath, capacitor
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
+  // A ref, so an app passing pushClient(...) inline doesn't reload the list on every render.
+  const clientRef = useRef(client);
+  clientRef.current = client;
+
   const load = useCallback(async () => {
     const s = await alertsStatus({ capacitor });
     setStatus(s);
-    if (s.on && client) {
+    const c = clientRef.current;
+    if (s.on && c) {
       try {
-        const mine = (await client.list()).find((d) => d.id === s.device);
+        const mine = (await c.list()).find((d) => d.id === s.device);
         setPrefs(mine?.prefs || {});
       } catch { /* offline: switches show their defaults */ }
     }
-  }, [capacitor, client]);
+  }, [capacitor]);
   useEffect(() => { void load(); }, [load]);
 
   if (!status) return null;

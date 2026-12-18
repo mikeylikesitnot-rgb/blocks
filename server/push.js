@@ -18,11 +18,15 @@
  * - An alert goes once per phone per key, never to a phone whose choices say no.
  * - Buttons work without a session: each alert carries an action token naming one phone, one
  *   person and one item, good for 24 hours; a typed answer works once; removing the phone ends it.
- * Needs express only (no Google library: the Firebase sign-in is a JWT signed with node:crypto).
+ * - Sign the phone out (disableAlerts) BEFORE the app's logout request: afterwards the server
+ *   can't be told, and it keeps sending that person's alerts to the phone (which hides them).
+ * - Call store.pruneSent(Date.now() - PUSH_TOKEN_TTL) daily; never prune younger rows (buttons need them).
+ * Needs express and express-rate-limit (no Google library: the Firebase sign-in is a JWT signed with node:crypto).
  */
 import express from 'express';
 import { createCipheriv, createHash, randomBytes, sign as rsaSign } from 'node:crypto';
 import { decrypt, encrypt } from './crypto.js';
+import { createLimiter } from './rateLimit.js';
 
 export { memoryPushStore, pgPushStore, sqlitePushStore, pushSchemaSql } from './pushStores.js';
 
@@ -73,9 +77,10 @@ export function fitAlert(payload, key, max = MAX_SEALED) {
 
 // ---- action tokens ------------------------------------------------------------------
 
-/** An alert's action token: names the phone (d), person (u), item (k) and the app's data (x). */
-export function actionToken({ deviceId, userId, key, data = {} }, secret, { now = Date.now(), ttl = PUSH_TOKEN_TTL } = {}) {
-  return encrypt(JSON.stringify({ p: 'push', d: deviceId, u: String(userId), k: key, x: data, e: now + ttl }), secret, ACTION_SALT);
+/** An alert's action token: names the phone (d), person (u), item (k), its buttons (a) and the app's data (x). */
+export function actionToken({ deviceId, userId, key, data = {}, actions = [] }, secret, { now = Date.now(), ttl = PUSH_TOKEN_TTL } = {}) {
+  // a: the buttons this alert offered; /action refuses any other.
+  return encrypt(JSON.stringify({ p: 'push', d: deviceId, u: String(userId), k: key, x: data, a: actions, e: now + ttl }), secret, ACTION_SALT);
 }
 
 /** The token's claims when it is ours and not expired, else null. Doesn't check the phone. */
@@ -83,7 +88,7 @@ export function readActionToken(token, secret, { now = Date.now() } = {}) {
   if (typeof token !== 'string' || !token || token.length > 4000) return null;
   try {
     const c = JSON.parse(decrypt(token, secret, ACTION_SALT));
-    if (c.p !== 'push' || !c.d || !c.u || typeof c.k !== 'string' || !(c.e > now)) return null;
+    if (c.p !== 'push' || !c.d || !c.u || typeof c.k !== 'string' || !Array.isArray(c.a) || !(c.e > now)) return null;
     return c;
   } catch {
     return null;
@@ -189,11 +194,13 @@ export function pushSender({ store, secret, serviceAccount, fetch: fetchFn = glo
         try { phone = JSON.parse(decrypt(d.payload, secret, DEVICE_SALT)); } catch { out.skipped++; continue; }
         if (!(await store.markSent(d.id, key, now()))) { out.skipped++; continue; }
         try {
-          const token = actionToken({ deviceId: d.id, userId, key, data }, secret, { now: now() });
+          const token = actionToken({ deviceId: d.id, userId, key, data, actions: a.actions.map((x) => x.id) }, secret, { now: now() });
           const sealed = fitAlert({ tag: key, ...a, token }, phone.key);
           const r = await fcm(phone.token, sealed, ttl);
           if (r === 'gone') { await store.removeDevice(d.id); out.gone++; } else out.sent++;
         } catch (e) {
+          // Not delivered: a later send of the same item may try this phone again.
+          await store.unmarkSent(d.id, key).catch(() => {});
           out.failed.push({ deviceId: d.id, error: e.message });
           log(`push: ${d.id}: ${e.message}`);
         }
@@ -214,8 +221,9 @@ export function pushSender({ store, secret, serviceAccount, fetch: fetchFn = glo
  *   POST /action {token, action, text} -> onAction({userId, deviceId, key, data, action, text, req})
  *   A typed answer (text) works once. Throw an Error with .status to refuse with that message.
  * stillAllowed(userId): false ends a person's buttons (e.g. removed from the app).
+ * actionLimit: /action requests per minute per client (rateLimitKey(req) behind a proxy, as in createAuth).
  */
-export function pushRouter({ store, secret, user = (req) => req.user?.id ?? req.user?.email, onAction, stillAllowed = () => true, now = () => Date.now() } = {}) {
+export function pushRouter({ store, secret, user = (req) => req.user?.id ?? req.user?.email, onAction, stillAllowed = () => true, now = () => Date.now(), actionLimit = 60, rateLimitKey } = {}) {
   if (!store) throw new Error('pushRouter needs a store');
   if (!secret) throw new Error('pushRouter needs a secret (the app\'s session secret)');
   const r = express.Router();
@@ -225,7 +233,9 @@ export function pushRouter({ store, secret, user = (req) => req.user?.id ?? req.
     res.status(status).json({ error: status === 500 ? 'That didn\'t work. Try again in the app.' : e.message });
   });
 
-  r.post('/action', wrap(async (req, res) => {
+  // Public, so limited: enough for someone tapping buttons, tight for a flood of junk tokens.
+  const limiter = createLimiter({ minutes: 1, limit: actionLimit, message: 'Too many alert actions. Try again in a minute.', ...(rateLimitKey ? { keyGenerator: rateLimitKey } : {}) });
+  r.post('/action', limiter, wrap(async (req, res) => {
     const { token, action, text } = req.body || {};
     const expired = fail(403, 'This alert has expired. Open the app to answer it.');
     const c = readActionToken(token, secret, { now: now() });
@@ -233,11 +243,16 @@ export function pushRouter({ store, secret, user = (req) => req.user?.id ?? req.
     const device = await store.getDevice(c.d);
     // Switching the phone off, or the person losing access, ends its alerts' buttons too.
     if (!device || device.userId !== c.u || !(await stillAllowed(c.u))) throw expired;
-    if (typeof action !== 'string' || !SLUG.test(action)) throw fail(400, 'Unknown button.');
+    if (typeof action !== 'string' || !c.a.includes(action)) throw fail(400, 'Unknown button.');
     const typed = typeof text === 'string' ? text.replace(/\r\n/g, '\n').trim() : '';
     if (typed.length > 5000) throw fail(400, 'That is too long to send from an alert.');
     if (!onAction) throw fail(404, 'This app has no alert buttons.');
-    if (typed && !(await store.claimSent(c.d, c.k, now()))) throw fail(409, 'This alert was already answered.');
+    if (typed) {
+      const claim = await store.claimSent(c.d, c.k, now());
+      // missing: its sent row was pruned, so it can't be answered once-only any more.
+      if (claim === 'missing') throw expired;
+      if (claim !== 'claimed') throw fail(409, 'This alert was already answered.');
+    }
     try {
       await onAction({ userId: c.u, deviceId: c.d, key: c.k, data: c.x || {}, action, text: typed, req });
     } catch (e) {

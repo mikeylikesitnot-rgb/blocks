@@ -93,8 +93,8 @@ describe('Firebase sign-in', () => {
 
 describe('action tokens', () => {
   it('name one phone, person and item, and expire', () => {
-    const t = actionToken({ deviceId: 'd1', userId: 7, key: 'lead:42', data: { lead: 42 } }, SECRET, { now: 1000 });
-    expect(readActionToken(t, SECRET, { now: 2000 })).toMatchObject({ d: 'd1', u: '7', k: 'lead:42', x: { lead: 42 } });
+    const t = actionToken({ deviceId: 'd1', userId: 7, key: 'lead:42', data: { lead: 42 }, actions: ['reply'] }, SECRET, { now: 1000 });
+    expect(readActionToken(t, SECRET, { now: 2000 })).toMatchObject({ d: 'd1', u: '7', k: 'lead:42', x: { lead: 42 }, a: ['reply'] });
     expect(readActionToken(t, SECRET, { now: 1000 + 24 * 3600 * 1000 })).toBeNull();
     expect(readActionToken(t, 'other-secret')).toBeNull();
     expect(readActionToken('junk', SECRET)).toBeNull();
@@ -139,6 +139,18 @@ for (const [name, make] of [['memory', () => memoryPushStore()], ['sqlite', () =
       expect((await store.listDevices('9')).map((d) => d.id)).toEqual([renewed]);
     });
 
+    it('a phone taken over by someone else starts with fresh choices and no sent alerts', async () => {
+      const store = make();
+      const id = (await register(app(store), 1, { prefs: { channels: { leads: false } } })).body.id;
+      await store.markSent(id, 'lead:1', 100);
+      await register(app(store, {}, { id: 9 }), 1);
+      expect((await store.getDevice(id)).prefs).toEqual({});
+      expect(await store.claimSent(id, 'lead:1', 200)).toBe('missing');
+      await register(app(store, {}, { id: 9 }), 1, { prefs: { channels: { tasks: true } } });
+      await register(app(store, {}, { id: 9 }), 1);
+      expect((await store.getDevice(id)).prefs).toEqual({ channels: { tasks: true } });
+    });
+
     it('changes and removes only your own phones', async () => {
       const store = make();
       const id = (await register(app(store), 1)).body.id;
@@ -175,6 +187,7 @@ for (const [name, make] of [['memory', () => memoryPushStore()], ['sqlite', () =
       expect(opened).toMatchObject({ tag: 'lead:42', channel: 'leads', title: 'New lead', text: 'Ana · 2019 Civic', open: { path: '/leads/42' } });
       expect(opened.actions).toEqual([{ id: 'reply', label: 'Reply', input: true, placeholder: 'Reply' }, { id: 'read', label: 'Mark read' }]);
       expect(readActionToken(opened.token, SECRET)).toMatchObject({ u: '7', k: 'lead:42', x: { lead: 42 } });
+      expect(readActionToken(opened.token, SECRET).a).toEqual(['reply', 'read']);
       expect((await push.send('7', alert, { key: 'lead:42', filter: (prefs) => !prefs.mailboxes })).sent).toBe(0);
       expect(g.fetch.mock.calls.filter(([u]) => u === ACCOUNT.token_uri)).toHaveLength(1);
     });
@@ -188,6 +201,9 @@ for (const [name, make] of [['memory', () => memoryPushStore()], ['sqlite', () =
       expect(r.gone).toBe(1);
       expect(r.failed).toEqual([{ deviceId: expect.any(String), error: 'Firebase answered 500' }]);
       expect((await store.listDevices('7'))).toHaveLength(1);
+      // The failed phone isn't marked: the next send of the same item tries it again.
+      const retry = pushSender({ store, secret: SECRET, serviceAccount: ACCOUNT, fetch: fakeGoogle().fetch, log: () => {} });
+      expect((await retry.send('7', { title: 'Hi' }, { key: 'k1' })).sent).toBe(1);
     });
 
     it('sends nothing without a service account, and checks the alert', async () => {
@@ -206,7 +222,7 @@ for (const [name, make] of [['memory', () => memoryPushStore()], ['sqlite', () =
       const key = phoneKey();
       const id = (await register(app(store), 1, { key })).body.id;
       const g = fakeGoogle();
-      await pushSender({ store, secret: SECRET, serviceAccount: ACCOUNT, fetch: g.fetch }).send('7', { title: 'Mail', actions: [{ id: 'reply', label: 'Reply', input: true }] }, { key: 'm:1', data: { msg: 1 } });
+      await pushSender({ store, secret: SECRET, serviceAccount: ACCOUNT, fetch: g.fetch }).send('7', { title: 'Mail', actions: [{ id: 'reply', label: 'Reply', input: true }, { id: 'read', label: 'Mark read' }] }, { key: 'm:1', data: { msg: 1 } });
       const { token } = javaOpen(g.sent[0].data.p, key);
       const onAction = vi.fn(async () => {});
       const anon = app(store, { onAction }, null);
@@ -217,6 +233,7 @@ for (const [name, make] of [['memory', () => memoryPushStore()], ['sqlite', () =
       expect((await request(anon).post('/api/push/action').send({ token, action: 'read' })).status).toBe(200);
       expect((await request(anon).post('/api/push/action').send({ token: 'forged', action: 'read' })).status).toBe(403);
       expect((await request(anon).post('/api/push/action').send({ token, action: '../x' })).status).toBe(400);
+      expect((await request(anon).post('/api/push/action').send({ token, action: 'delete' })).status).toBe(400);
       expect((await request(app(store, { onAction, stillAllowed: () => false }, null)).post('/api/push/action').send({ token, action: 'read' })).status).toBe(403);
       await store.removeDevice(id);
       expect((await request(anon).post('/api/push/action').send({ token, action: 'read' })).body.error).toMatch(/expired/);
@@ -227,7 +244,7 @@ for (const [name, make] of [['memory', () => memoryPushStore()], ['sqlite', () =
       const key = phoneKey();
       await register(app(store), 1, { key });
       const g = fakeGoogle();
-      await pushSender({ store, secret: SECRET, serviceAccount: ACCOUNT, fetch: g.fetch }).send('7', { title: 'Chat' }, { key: 'c:1' });
+      await pushSender({ store, secret: SECRET, serviceAccount: ACCOUNT, fetch: g.fetch }).send('7', { title: 'Chat', actions: [{ id: 'reply', label: 'Reply', input: true }, { id: 'read', label: 'Mark read' }] }, { key: 'c:1' });
       const { token } = javaOpen(g.sent[0].data.p, key);
       let tries = 0;
       const onAction = async () => { tries++; if (tries === 1) throw Object.assign(new Error('Messenger is offline.'), { status: 502 }); };
@@ -240,6 +257,25 @@ for (const [name, make] of [['memory', () => memoryPushStore()], ['sqlite', () =
       const hidden = await request(crash).post('/api/push/action').send({ token, action: 'read' });
       expect(hidden.status).toBe(500);
       expect(hidden.body.error).not.toMatch(/hunter2/);
+    });
+
+    it('a typed answer to a pruned alert reads as expired, not as sent', async () => {
+      const store = make();
+      const key = phoneKey();
+      await register(app(store), 1, { key });
+      const g = fakeGoogle();
+      await pushSender({ store, secret: SECRET, serviceAccount: ACCOUNT, fetch: g.fetch, now: () => 1000 }).send('7', { title: 'Chat', actions: [{ id: 'reply', label: 'Reply', input: true }] }, { key: 'c:2' });
+      const { token } = javaOpen(g.sent[0].data.p, key);
+      await store.pruneSent(2000);
+      const res = await request(app(store, { onAction: async () => {}, now: () => 1500 }, null)).post('/api/push/action').send({ token, action: 'reply', text: 'Hi' });
+      expect(res.status).toBe(403);
+      expect(res.body.error).toMatch(/expired/);
+    });
+
+    it('limits /action per client', async () => {
+      const a = app(make(), { actionLimit: 2 }, null);
+      for (let i = 0; i < 2; i++) expect((await request(a).post('/api/push/action').send({ token: 'x', action: 'read' })).status).toBe(403);
+      expect((await request(a).post('/api/push/action').send({ token: 'x', action: 'read' })).status).toBe(429);
     });
   });
 }

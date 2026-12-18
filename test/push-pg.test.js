@@ -27,8 +27,10 @@ describe.skipIf(!URL)('pgPushStore (real Postgres)', () => {
     expect((await store.getDevice(a)).seenAt).toBe(new Date(2000).toISOString());
     const b = await store.saveDevice({ userId: 7, tokenHash: 'h2', payload: 'p', name: 'Pixel', replaces: a, now: 3000 });
     expect((await store.listDevices('7')).map((d) => d.id)).toEqual([b]);
+    await store.updatePrefs(b, { y: 1 });
     await store.saveDevice({ userId: 9, tokenHash: 'h2', payload: 'p', name: 'Pixel', now: 4000 });
     expect(await store.listDevices('7')).toEqual([]);
+    expect((await store.getDevice(b)).prefs).toEqual({});
     await store.updatePrefs(b, { x: 1 });
     expect((await store.getDevice(b)).prefs).toEqual({ x: 1 });
   });
@@ -36,10 +38,12 @@ describe.skipIf(!URL)('pgPushStore (real Postgres)', () => {
   it('sent once, claimed once, released, pruned, removed with the phone', async () => {
     expect(await store.markSent('d', 'k', 100)).toBe(true);
     expect(await store.markSent('d', 'k', 100)).toBe(false);
-    expect(await store.claimSent('d', 'k', 200)).toBe(true);
-    expect(await store.claimSent('d', 'k', 200)).toBe(false);
+    expect(await store.claimSent('d', 'k', 200)).toBe('claimed');
+    expect(await store.claimSent('d', 'k', 200)).toBe('used');
     await store.releaseSent('d', 'k');
-    expect(await store.claimSent('d', 'k', 300)).toBe(true);
+    expect(await store.claimSent('d', 'k', 300)).toBe('claimed');
+    await store.unmarkSent('d', 'k');
+    expect(await store.claimSent('d', 'k', 300)).toBe('missing');
     await store.pruneSent(150);
     expect(await store.markSent('d', 'k', 400)).toBe(true);
     await store.removeDevice('d');

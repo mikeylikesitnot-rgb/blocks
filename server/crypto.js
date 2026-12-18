@@ -7,9 +7,18 @@ import crypto from 'node:crypto';
  * derived from a secret the app already has (its session secret), so there is
  * no second secret to provision. `salt` scopes the key to one purpose.
  */
+// scrypt takes ~20 ms and blocks the event loop, so each (secret, salt) is derived once per process.
+const keys = new Map();
 const keyFor = (secret, salt) => {
   if (!secret) throw new Error('encrypt/decrypt: a secret is required');
-  return crypto.scryptSync(secret, salt, 32);
+  const id = `${salt}\u0000${secret}`;
+  let key = keys.get(id);
+  if (!key) {
+    if (keys.size >= 64) keys.clear();
+    key = crypto.scryptSync(secret, salt, 32);
+    keys.set(id, key);
+  }
+  return key;
 };
 
 export function encrypt(plaintext, secret, salt = 'mn-kit-settings') {

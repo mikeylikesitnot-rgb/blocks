@@ -435,21 +435,23 @@ Alerts reach the phone even with the app closed, encrypted so Firebase sees only
 buttons that work without a session (BLK-098). Firebase setup and why: [docs/decisions/push.md](docs/decisions/push.md).
 
 ```js
-import { pushRouter, pushSender, pgPushStore, pushSchemaSql } from '@mn/blocks/server/push';
+import { pushRouter, pushSender, pgPushStore, pushSchemaSql, PUSH_TOKEN_TTL } from '@mn/blocks/server/push';
 await pool.query(pushSchemaSql());
 const store = pgPushStore(pool);
 app.use('/api/push', pushRouter({ store, secret: SESSION_SECRET,           // mount before requireAuth: /action needs no session
   user: (req) => req.user?.id,
   onAction: async ({ userId, data, action, text }) => { if (action === 'read') await markLeadRead(data.lead); } }));
+setInterval(() => store.pruneSent(Date.now() - PUSH_TOKEN_TTL), 24 * 3600 * 1000);   // daily; never tighter
 const push = pushSender({ store, secret: SESSION_SECRET, serviceAccount: process.env.FCM_SERVICE_ACCOUNT });
 await push.send(userId, { channel: 'leads', title: 'New lead', text: 'Ana · 2019 Civic', open: { path: '/admin/leads/42' },
   actions: [{ id: 'read', label: 'Mark read' }] }, { key: 'lead:42', data: { lead: 42 } });
 ```
 ```jsx
-import { PhoneAlerts, pushClient, refreshAlerts, onAlertOpened } from '@mn/blocks/android';
+import { PhoneAlerts, pushClient, refreshAlerts, disableAlerts, onAlertOpened } from '@mn/blocks/android';
 const push = pushClient('/api/push');
 const TYPES = [{ id: 'leads', name: 'Leads' }, { id: 'tasks', name: 'Tasks' }];
 refreshAlerts({ client: push, user: me?.id, channels: TYPES });        // on open and after sign-in or sign-out
+await disableAlerts({ client: push }); await logout();                 // sign-out: switch the phone off first
 onAlertOpened((open) => navigate(open.path));
 <PhoneAlerts client={push} user={me.id} channels={TYPES} />               // in Settings
 ```

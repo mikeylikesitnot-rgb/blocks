@@ -81,7 +81,11 @@ export async function enableAlerts({ client, user, channels, prefs, actionPath, 
   return id;
 }
 
-/** Switches alerts off for this phone (also on sign-out). The server forgets it when it can be reached. */
+/**
+ * Switches alerts off for this phone. The server forgets it when it can be reached.
+ * On sign-out, call this BEFORE the app's logout request: afterwards the server can't be told,
+ * and it keeps sending that person's alerts to the phone (which then hides them).
+ */
 export async function disableAlerts({ client, capacitor } = {}) {
   const plugin = pluginOf(capacitor);
   if (!isNativeApp(capacitor) || !plugin) return;
@@ -101,7 +105,8 @@ export async function refreshAlerts({ client, user, channels, actionPath, capaci
     const s = await alertsStatus({ capacitor });
     if (channels && s.available) await setAlertChannels(channels, { capacitor });
     if (!s.on) return 'off';
-    if (user == null || user === '') { await disableAlerts({ client, capacitor }); return 'off'; }
+    // Signed out already: the server can't be reached as them, so only the phone is cleared.
+    if (user == null || user === '') { await disableAlerts({ client: null, capacitor }); return 'off'; }
     if (s.tokenChanged || s.user !== String(user)) await enableAlerts({ client, user, actionPath, prompt: false, capacitor });
     return 'on';
   } catch {

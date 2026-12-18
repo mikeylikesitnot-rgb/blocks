@@ -17,12 +17,22 @@ session secret.
 
 **Buttons without a session:** sessions end after a day idle, so each alert carries an action
 token (encrypted with the session secret) that names one phone, one person and one item, and lasts
-24 hours. `POST /action` takes only that token. A typed answer works once (`push_sent.used_at`),
-and a failed one can be tried again. Removing the phone, or `stillAllowed(userId)` saying no, ends it.
-The phone posts the token only to a path on the site's own origin.
+24 hours, and lists the buttons that alert offered; no other action is taken. `POST /action` takes
+only that token, is rate limited (60 a minute per client), and the token key is cached so junk
+tokens can't make the server run scrypt over and over. A typed answer works once
+(`push_sent.used_at`), and a failed one can be tried again; when its sent row has been pruned it
+says expired, never "Sent". So prune with `pruneSent(Date.now() - PUSH_TOKEN_TTL)`, no tighter.
+Removing the phone, or `stillAllowed(userId)` saying no, ends it. The phone posts the token only
+to a path on the site's own origin.
 
 **Once per phone per item:** `send(userId, alert, {key})` records (phone, key) in `push_sent`, so
-the same lead or message never alerts a phone twice, even when two jobs notice it.
+the same lead or message never alerts a phone twice, even when two jobs notice it. A send Firebase
+refuses is unrecorded, so the next send of that item tries the phone again.
+
+**Sign-out:** the app calls `disableAlerts` before its logout request, while the server still
+knows who is asking; after it, the server can't be told and only the phone is cleared (it hides
+alerts for no one). A phone that someone else signs into moves to them with fresh choices, and
+the old person's buttons on it stop working.
 
 **Choices per phone:** each phone's `prefs` is the app's to shape. The kit reads only
 `prefs.channels[id] === false` (skip that type); an app with finer choices (Postbox's per mailbox)

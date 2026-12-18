@@ -132,7 +132,8 @@ public class AlertService extends FirebaseMessagingService {
                 boolean input = a.optBoolean("input", false);
                 // Mutable only for a typed answer: Android writes it into the intent. It names our own receiver.
                 int flags = PendingIntent.FLAG_UPDATE_CURRENT
-                    | (input && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : PendingIntent.FLAG_IMMUTABLE);
+                    // A typed answer needs a mutable intent (Android fills the text in); FLAG_MUTABLE exists from 12.
+                    | (input ? (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0) : PendingIntent.FLAG_IMMUTABLE);
                 PendingIntent pending = PendingIntent.getBroadcast(context, id * 4 + i, AlertActions.intent(context, a.optString("id"), alert), flags);
                 NotificationCompat.Action.Builder b = new NotificationCompat.Action.Builder(0, a.optString("label", a.optString("id")), pending);
                 if (input) {
