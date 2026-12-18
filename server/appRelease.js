@@ -16,6 +16,7 @@
 import express from 'express';
 import { existsSync, fstatSync, openSync, closeSync, createReadStream, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { pipeline } from 'node:stream';
 
 const SHA256 = /^[0-9a-f]{64}$/;
 
@@ -93,7 +94,9 @@ export function appReleaseRouter({ dir, build = '', name, signedIn = (req) => !!
       'Content-Length': String(r.size),
       'Cache-Control': 'no-store',
     });
-    createReadStream(null, { fd }).pipe(res);
+    // pipeline closes the file when the phone drops the download, and a read error ends the reply
+    // instead of crashing the server.
+    pipeline(createReadStream(null, { fd }), res, () => {});
   });
   return router;
 }

@@ -9,7 +9,8 @@ WM-111), where it has run since 2026-12-13. Postbox's own reasoning is in
 **Why it opens the live site:** the session cookie, CSRF and OAuth callbacks stay same-origin,
 so the server needs no change for the app, and every deploy reaches the app without a new APK.
 A bundled copy of the site would need cross-origin sessions and token auth. The cost: no
-connection, no app. `android-offline/index.html` says so with Try again.
+connection, no app. Android's web view then shows its own error page. `android-offline/` is only the
+page Capacitor needs to bundle; showing it offline (Capacitor's `server.errorPath`) is untested on a phone.
 
 **Why Capacitor, not a Trusted Web Activity:** a TWA (AutoDealer's "NextGen Staff" today) can't
 add native pieces: downloads with the session cookie, the camera in file pickers, push alerts,

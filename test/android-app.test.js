@@ -7,7 +7,7 @@ import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   capacitorConfig, checkSetupOptions, packageScripts, releaseInfo, renderTemplate, setupAndroid, slugOf,
-  templateFiles, withServerUrl, OFFLINE_DIR,
+  templateFiles, withServerUrl, OFFLINE_DIR, outputName, toolEnv,
 } from '../ops/android-app.mjs';
 import { appReleaseRouter, appVersionInfo, readAppRelease } from '../server/appRelease.js';
 
@@ -102,6 +102,28 @@ describe('android-app setup', () => {
     writeFileSync(join(dir, 'capacitor.config.ts'), '');
     expect(() => setupAndroid({ dir, ...OPTS, cap: false, log: () => {} })).toThrow(/capacitor.config.ts already exists/);
     expect(() => setupAndroid({ dir, ...OPTS, id: 'bad', log: () => {} })).toThrow(/--id/);
+  });
+
+  it('undoes a setup whose cap add failed, so it can run again', () => {
+    const dir = tmp();
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ devDependencies: Object.fromEntries(['@capacitor/cli', '@capacitor/android', '@capacitor/core', '@capacitor/app'].map((p) => [p, '^9'])) }));
+    const fail = () => { mkdirSync(join(dir, 'android')); throw new Error('[error] npx says no'); };
+    expect(() => setupAndroid({ dir, ...OPTS, run: fail, log: () => {} })).toThrow(/cap add android failed .*run setup again/);
+    for (const p of ['capacitor.config.json', OFFLINE_DIR, 'android']) expect(existsSync(join(dir, p)), p).toBe(false);
+    expect(setupAndroid({ dir, ...OPTS, run: () => {}, log: () => {} })).toContain('capacitor.config.json');
+  });
+
+  it('names test builds apart from releases', () => {
+    expect(outputName('staff')).toBe('staff.apk');
+    expect(outputName('staff', true)).toBe('staff-test.apk');
+  });
+
+  it('looks for Java and the SDK where each computer keeps them; the environment wins', () => {
+    expect(toolEnv({}, 'darwin')).toMatchObject({ JAVA_HOME: '/opt/homebrew/opt/openjdk@21', ANDROID_HOME: '/opt/homebrew/share/android-commandlinetools' });
+    const win = toolEnv({ LOCALAPPDATA: 'C:\\Users\\m\\AppData\\Local' }, 'win32');
+    expect(win.JAVA_HOME).toBe('C:\\Program Files\\Android\\Android Studio\\jbr');
+    expect(win.ANDROID_HOME).toMatch(/Android.Sdk$/);
+    expect(toolEnv({ JAVA_HOME: '/j', ANDROID_HOME: '/a' }, 'win32')).toMatchObject({ JAVA_HOME: '/j', ANDROID_HOME: '/a' });
   });
 
   it('keeps an app\'s own scripts', () => {

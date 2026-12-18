@@ -194,6 +194,15 @@ describe('AppUpdateBar', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('does not ask again when the parent re-renders with a new inline fetchVersion', async () => {
+    const calls = vi.fn(async () => ({ build: 'a', android: null }));
+    const { rerender } = render(<AppUpdateBar fetchVersion={() => calls()} capacitor={null} />);
+    await waitFor(() => expect(calls).toHaveBeenCalledTimes(1));
+    for (let i = 0; i < 3; i++) rerender(<AppUpdateBar fetchVersion={() => calls()} capacitor={null} />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls).toHaveBeenCalledTimes(1);
+  });
+
   it('checks again when the page comes back, but not within the hour', async () => {
     const fetchVersion = vi.fn(async () => ({ build: 'a', android: null }));
     render(<AppUpdateBar fetchVersion={fetchVersion} capacitor={null} />);

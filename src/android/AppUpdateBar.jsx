@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Banner } from '../States.jsx';
 import { Button } from '../Button.jsx';
 import { installedApp } from './native.js';
@@ -14,15 +14,22 @@ export function useAppUpdate({ fetchVersion, build = '', storageKey = UPDATE_LAT
   const [info, setInfo] = useState(null);
   const [installed, setInstalled] = useState(null);
   const [dismissed, setDismissed] = useState(() => readDismissed(storageKey));
+  // Latest props in refs: an inline fetchVersion is a new function on every render, and must not
+  // restart the checks (that would ask the server on every render, not hourly).
+  const fetchRef = useRef(fetchVersion);
+  const capRef = useRef(capacitor);
+  fetchRef.current = fetchVersion;
+  capRef.current = capacitor;
+  const enabled = !!fetchVersion;
   useEffect(() => {
-    if (!fetchVersion) return undefined;
+    if (!enabled) return undefined;
     let gone = false;
     let last = null;
     const check = async (force) => {
       const now = Date.now();
       if (!dueForCheck(last, now, force, every)) return;
       try {
-        const [v, app] = await Promise.all([fetchVersion(), installedApp(capacitor)]);
+        const [v, app] = await Promise.all([fetchRef.current(), installedApp(capRef.current)]);
         last = now;
         if (gone) return;
         setInfo(v);
@@ -43,7 +50,7 @@ export function useAppUpdate({ fetchVersion, build = '', storageKey = UPDATE_LAT
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onVisible);
     };
-  }, [fetchVersion, capacitor, every]);
+  }, [enabled, every]);
   const update = info ? pickUpdate(info, installed?.code ?? null, build, dismissed) : null;
   const later = useCallback(() => {
     if (!update) return;

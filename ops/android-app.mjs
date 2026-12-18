@@ -15,7 +15,8 @@
  *   appReleaseRouter serves). The version code is the commit count. The signing key lives in
  *   ~/.<name>-android/ (made on the first build; back it up). --if-available exits 0 with a note
  *   when Java, the Android SDK or the key is missing, so `npm run build` works anywhere.
- *   --url points a test build at another server without touching the repo.
+ *   --url points a test build at another server without touching the repo; it is written as
+ *   dist/app/<name>-test.apk with no version.json, so a deploy never offers it.
  * install: `adb install -r` the built APK on the phone plugged in over USB.
  *
  * <name> is the last part of the app id (com.dfwtechies.postbox -> postbox).
@@ -137,7 +138,10 @@ export function packageScripts(scripts = {}) {
 
 // ---- setup -------------------------------------------------------------------
 
-const defaultRun = (cmd, args, cwd, env) => execFileSync(cmd, args, { cwd, env: env || process.env, stdio: 'inherit' });
+const WIN = process.platform === 'win32';
+/** Windows runs npx.cmd and gradlew.bat only through a shell (Node refuses .cmd/.bat without one). */
+const exec = (cmd, args, opts) => execFileSync(WIN && cmd === 'npx' ? 'npx.cmd' : cmd, args, { ...opts, shell: WIN && /^(npx|gradlew\.bat)$/.test(cmd) });
+const defaultRun = (cmd, args, cwd, env) => exec(cmd, args, { cwd, env: env || process.env, stdio: 'inherit' });
 
 /**
  * Makes android/ in an app. `cap: false` skips the dependency check and `npx cap add android`
@@ -171,7 +175,15 @@ export function setupAndroid({ dir = process.cwd(), id, name, url, cap = true, r
   const files = templateFiles(vars);
   // Capacitor needs a page to bundle before `cap add`; the kit's offline page is it.
   for (const [from, to] of files.filter(([, t]) => t.startsWith(`${OFFLINE_DIR}/`))) put(to, renderTemplate(readFileSync(from, 'utf8'), vars));
-  if (cap) run('npx', ['cap', 'add', 'android'], root);
+  if (cap) {
+    try {
+      run('npx', ['cap', 'add', 'android'], root);
+    } catch (e) {
+      // Undo what setup wrote, so it can simply be run again.
+      for (const p of [CONFIG_FILE, OFFLINE_DIR, 'android']) rmSync(join(root, p), { recursive: true, force: true });
+      throw new Error(`npx cap add android failed (${e.message.split('\n')[0]}). Nothing was kept; fix that and run setup again.`);
+    }
+  }
   for (const [from, to] of files.filter(([, t]) => t.startsWith('android/'))) put(to, renderTemplate(readFileSync(from, 'utf8'), vars));
   // Firebase's app config (alerts) is copied in by build from the key folder; never commit it.
   const ignore = join(root, 'android', 'app', '.gitignore');
@@ -194,12 +206,19 @@ export function setupAndroid({ dir = process.cwd(), id, name, url, cap = true, r
 
 // ---- build -------------------------------------------------------------------
 
-function toolEnv() {
+/** Where Java and the SDK usually are: Homebrew on the Mac, Android Studio on Windows; the environment wins. */
+export function toolEnv(env = process.env, platform = process.platform) {
+  const win = platform === 'win32';
   return {
-    ...process.env,
-    ANDROID_HOME: process.env.ANDROID_HOME || '/opt/homebrew/share/android-commandlinetools',
-    JAVA_HOME: process.env.JAVA_HOME || '/opt/homebrew/opt/openjdk@21',
+    ...env,
+    ANDROID_HOME: env.ANDROID_HOME || (win ? join(env.LOCALAPPDATA || '', 'Android', 'Sdk') : '/opt/homebrew/share/android-commandlinetools'),
+    JAVA_HOME: env.JAVA_HOME || (win ? 'C:\\Program Files\\Android\\Android Studio\\jbr' : '/opt/homebrew/opt/openjdk@21'),
   };
+}
+
+/** A release is <name>.apk with version.json; a --url test build is <name>-test.apk with none, so it can't be published by mistake. */
+export function outputName(slug, test = false) {
+  return test ? `${slug}-test.apk` : `${slug}.apk`;
 }
 
 export function readConfig(root) {
@@ -217,8 +236,8 @@ function buildAndroid({ dir = process.cwd(), ifAvailable = false, url = null, lo
   const keyDir = join(homedir(), `.${slug}-android`);
   const keyProperties = join(keyDir, 'keystore.properties');
   const env = toolEnv();
-  const run = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, env, stdio: 'inherit' });
-  const read = (cmd, args) => execFileSync(cmd, args, { cwd: root, env, encoding: 'utf8' }).trim();
+  const run = (cmd, args, cwd = root) => exec(cmd, args, { cwd, env, stdio: 'inherit' });
+  const read = (cmd, args) => exec(cmd, args, { cwd: root, env, encoding: 'utf8' }).trim();
   const skip = (why) => {
     if (ifAvailable) { log(`Skipping the Android app: ${why}`); return true; }
     throw new Error(why);
@@ -261,16 +280,18 @@ function buildAndroid({ dir = process.cwd(), ifAvailable = false, url = null, lo
 
   const versionCode = read('git', ['rev-list', '--count', 'HEAD']);
   const versionName = `1.0.${versionCode} (${read('git', ['rev-parse', '--short', 'HEAD'])})`;
-  run(process.platform === 'win32' ? 'gradlew.bat' : './gradlew', [
+  run(WIN ? 'gradlew.bat' : './gradlew', [
     'assembleRelease', '--quiet', `-PappVersionCode=${versionCode}`, `-PappVersionName=${versionName}`,
   ], join(root, 'android'));
 
   const outDir = join(root, 'dist', 'app');
-  const apk = join(outDir, `${slug}.apk`);
+  const apk = join(outDir, outputName(slug, !!url));
   mkdirSync(outDir, { recursive: true });
   copyFileSync(join(root, 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk'), apk);
-  const info = releaseInfo({ bytes: readFileSync(apk), versionCode, versionName, commit: read('git', ['rev-parse', 'HEAD']) });
-  writeFileSync(join(outDir, 'version.json'), JSON.stringify(info, null, 2) + '\n');
+  if (!url) {
+    const info = releaseInfo({ bytes: readFileSync(apk), versionCode, versionName, commit: read('git', ['rev-parse', 'HEAD']) });
+    writeFileSync(join(outDir, 'version.json'), JSON.stringify(info, null, 2) + '\n');
+  }
   log(`\n${config.appName || slug} ${versionName}: ${apk} (${(statSync(apk).size / 1e6).toFixed(1)} MB)`);
   return true;
 }
@@ -279,7 +300,7 @@ function installAndroid({ dir = process.cwd() } = {}) {
   const root = resolve(dir);
   const apk = join(root, 'dist', 'app', `${slugOf(readConfig(root).appId)}.apk`);
   if (!existsSync(apk)) throw new Error(`No ${relative(root, apk)}: run npm run build:android first.`);
-  execFileSync('adb', ['install', '-r', apk], { stdio: 'inherit' });
+  exec('adb', ['install', '-r', apk], { stdio: 'inherit' });
 }
 
 // ---- command line ------------------------------------------------------------
