@@ -734,3 +734,5 @@ Tests run on Node 22 to 26. Node 25+ has its own global `localStorage` that hide
 that Node knows the flag); keep vitest on the `forks` pool.
 
 Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-guide.md).
+
+**v0.100.0 Side pane.** No breaking changes. `SidePane` and `SidePaneLayout` (BLK-101): a pane beside the page that leaves it usable, no backdrop or focus trap. It docks from `breakpoint` (1024px), covers the screen with Back below it, moves focus in and back, closes on Esc, keeps a `footer` at the bottom, and with `resizable` + `persistKey` remembers its width. Built for Project Hub's feature Chat.

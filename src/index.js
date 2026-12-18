@@ -18,6 +18,7 @@ export { SidebarLayout, NavList, InitialIcon, ThemeSwitch, initials } from './Sh
 export { NavMenu, useNavMenu, arrangeNav, searchNav, navGroups, orderKeys, foldTotal, SHELL_OPEN_EVENT } from './NavMenu.jsx';
 export { useShell } from './shellContext.js';
 export { SectionTab, useCurrentSection } from './SectionTab.jsx';
+export { SidePane, SidePaneLayout } from './SidePane.jsx';
 export { FilterMenu, filterSummary } from './FilterMenu.jsx';
 export { GroupedList } from './GroupedList.jsx';
 export { useTheme } from './theme.js';
