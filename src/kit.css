@@ -271,6 +271,9 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-banner-body { flex: 1; min-width: 0; }
 .mk-link-btn { background: none; border: 0; padding: 0; font: inherit; font-weight: var(--mk-weight-label); color: inherit; cursor: pointer; text-underline-offset: 2px; }
 .mk-link-btn:hover { text-decoration: underline; }
+/* AppUpdateBar (@mn/blocks/android): Update / Reload and Later after the sentence; wrap under it on phones. */
+.mk-update-bar-actions { display: inline-flex; flex-wrap: wrap; gap: var(--mk-space-2); margin: var(--mk-space-1) 0 0 var(--mk-space-3); vertical-align: middle; }
+@media (max-width: 639px) { .mk-update-bar-actions { display: flex; margin-left: 0; margin-top: var(--mk-space-2); } }
 
 /* ───────── Modal: centered on desktop, bottom sheet on phones ───────── */
 .mk-modal-root { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: flex-end; justify-content: center; }

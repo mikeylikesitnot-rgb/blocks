@@ -1,0 +1,59 @@
+# Android app kit
+
+**Choice (2026-12-18, BLK-097):** any web app gets an Android app from one command,
+`ops/android-app.mjs setup`. It's a Capacitor app that opens the live site, signed with a key kept
+outside the repo and installed outside the Play Store. Promoted from Postbox (webmail WM-078,
+WM-111), where it has run since 2026-12-13. Postbox's own reasoning is in
+`webmail/docs/decisions/android.md`; this note keeps what applies to every app.
+
+**Why it opens the live site:** the session cookie, CSRF and OAuth callbacks stay same-origin,
+so the server needs no change for the app, and every deploy reaches the app without a new APK.
+A bundled copy of the site would need cross-origin sessions and token auth. The cost: no
+connection, no app. `android-offline/index.html` says so with Try again.
+
+**Why Capacitor, not a Trusted Web Activity:** a TWA (AutoDealer's "NextGen Staff" today) can't
+add native pieces: downloads with the session cookie, the camera in file pickers, push alerts,
+share-into-app. Capacitor can, and it keeps one interface to maintain, not a native client too.
+
+**What the kit adds to the web view** (`ops/android/template/`, laid over `npx cap add android`):
+- Downloads: server files go to Android's DownloadManager with the session cookie, and only the
+  site's own URLs, because the cookie goes with them. Files the page makes (blob:/data: links) are
+  read by the page and posted through a web-message port (`window.AppDownloads`) that accepts only
+  the site's origin, never a frame. Android 8-9 (Fire tablets) save to the app's own Downloads
+  folder, which needs no storage permission.
+- Camera: a file input opens one Android picker with the camera app next to Files and Photos.
+  The app declares no CAMERA permission, since the camera app takes the photo; declaring it would
+  make Android require it. The file provider shares only `cache/camera/`. Postbox shared the
+  whole external storage root, which nothing needed.
+- Back button (`initAndroidApp` in `@mn/blocks/android`): menu, then the top modal, then the
+  app's own steps, then `canGoBack`, else the app goes to the background and keeps its place.
+- Updates: `@mn/blocks/server/app-release` serves `version.json` and the APK to signed-in people.
+  `<AppUpdateBar>` offers Update or Later on open and when the page comes back to the front, at
+  most hourly. The update is offered, never forced: Android always asks before installing. The same
+  bar offers Reload in a browser tab when the site was deployed since it loaded.
+
+**The web side uses the injected bridge, not npm packages:** Capacitor puts `window.Capacitor`
+into the page, also for a remote URL, so `@mn/blocks/android` needs no `@capacitor/*` in the
+site's bundle and is a no-op in a browser. The Capacitor packages are dev dependencies of the
+app, for building the APK only.
+
+**Signing and versions:** the first build makes `~/.<name>-android/` (key, random password,
+mode 600), where `<name>` is the app id's last part. Postbox's existing key folder fits that rule, so
+Postbox can adopt the kit without a new key. Back the folder up: if it's lost, every phone has
+to uninstall before a new build installs. The version code is the commit count, so each build
+updates the last one. `build --if-available` skips with a note where Java, the SDK or the key is
+missing, so `npm run build` works on any computer and never makes a second key.
+
+**One-time setup per Mac:** `brew install openjdk@21 && brew install --cask android-commandlinetools`, then
+`JAVA_HOME=/opt/homebrew/opt/openjdk@21 sdkmanager "platform-tools" "platforms;android-37" "build-tools;36.0.0"`.
+
+**Servers in other languages:** Postbox's server is PHP, so it keeps its own endpoint
+(`AppRelease.php`). It reads the same `version.json` and answers the same `{ build, android }`
+shape, so `<AppUpdateBar fetchVersion>` works against either.
+
+**Not in the kit yet:** push alerts (Firebase), Google sign-in through a Chrome tab, share into the
+app. Postbox has all three; they follow as their own Blocks stories. App-specific native code goes
+in the app's own `android/` folder. setup runs once and never rewrites an existing project.
+
+**Revisit if:** an app needs Play Store distribution (Play signing, an AAB), or must work with
+no connection (then bundle the frontend).

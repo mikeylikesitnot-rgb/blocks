@@ -403,6 +403,32 @@ const report = await withPage('https://example.com/reports', async (page) => {
 Headed Chrome binds loopback by default (`--remote-debugging-address` is only honoured headless). While a job is connected, manual downloads in that profile go to Playwright's temp folder.
 Rules (127.0.0.1 only, Mac not VPS, site terms): `docs/decisions/browser.md`.
 
+## Android app
+
+Any app can have a sideloaded Android app that opens its live site, with downloads, the camera in
+file pickers, the back button and update offers (BLK-097, from Postbox). Why it works this way:
+[docs/decisions/android.md](docs/decisions/android.md).
+
+```bash
+npm install -D @capacitor/cli @capacitor/android @capacitor/core @capacitor/app
+node node_modules/@mn/blocks/ops/android-app.mjs setup --id com.example.app --name "Example" --url https://app.example.com
+npm run build:android        # -> dist/app/app.apk + version.json; first build makes ~/.app-android/ (back it up)
+npm run android:install      # adb install on the phone plugged in
+```
+
+Add `&& npm run build:android -- --if-available` to the app's build. Then, in the site:
+
+```js
+import { appReleaseRouter } from '@mn/blocks/server/app-release';
+app.use('/api/app', requireAuth, appReleaseRouter({ dir: RELEASE_DIR, build: process.env.APP_BUILD }));  // deploy copies dist/app here
+```
+```jsx
+import { initAndroidApp, AppUpdateBar } from '@mn/blocks/android';
+initAndroidApp({ steps: [{ selector: '.drawer-scrim' }] });   // once at startup; a no-op in a browser
+<AppUpdateBar appName="Example" fetchVersion={() => fetch('/api/app/version').then((r) => r.json())}
+  downloadUrl="/api/app/download" build={import.meta.env.VITE_BUILD ?? ''} />
+```
+
 ## Debug captures
 
 When a bug depends on something outside the app (a page an extension read, an
@@ -610,6 +636,8 @@ common pages (list, record, edit, create, search, settings, signIn, notFound, er
 `<title>` equal to the short app name. `ops/vps-ssh.sh` sets up and checks SSH to the VPS (`debian-208`) with the server
 key pinned; deploy scripts run `check` first. `ops/bump-blocks.mjs vX.Y.Z` moves an app to a release with a minimal
 lockfile diff and prints the notes for every release skipped.
+
+**v0.96.0 Android app kit.** No breaking changes. `ops/android-app.mjs` (setup, build, install) makes a sideloaded Capacitor app that opens the live site, with downloads, the camera in file pickers and signing; `@mn/blocks/android` (`initAndroidApp`, `backStep`, `AppUpdateBar`, `pickUpdate`) and `@mn/blocks/server/app-release` (`appReleaseRouter`) offer new versions. kit.css gains `.mk-update-bar-actions`. See "Android app" above and docs/decisions/android.md.
 
 **v0.90.1 tree menu fixes.** In the tree look, pages before the first section stay above Favorites; the tree styling is off while searching, so record results look as before; a section saved as folded before it was folded by default opens in one click.
 

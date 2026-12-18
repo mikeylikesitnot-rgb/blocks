@@ -1,0 +1,6 @@
+/* @mn/blocks/android: the site inside its Android app (ops/android-app.mjs makes the app).
+   Pairs with @mn/blocks/server/app-release. No @capacitor packages needed: it uses the bridge
+   Capacitor injects into the page. */
+export { isNativeApp, installedApp, backStep, runBackStep, saveBlobLink, initAndroidApp } from './native.js';
+export { CHECK_EVERY, UPDATE_LATER_KEY, dueForCheck, pickUpdate, readDismissed, saveDismissed, releaseLine } from './updates.js';
+export { AppUpdateBar, useAppUpdate } from './AppUpdateBar.jsx';

@@ -1,0 +1,172 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import express from 'express';
+import request from 'supertest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  capacitorConfig, checkSetupOptions, packageScripts, releaseInfo, renderTemplate, setupAndroid, slugOf,
+  templateFiles, withServerUrl, OFFLINE_DIR,
+} from '../ops/android-app.mjs';
+import { appReleaseRouter, appVersionInfo, readAppRelease } from '../server/appRelease.js';
+
+const dirs = [];
+const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'blk-android-')); dirs.push(d); return d; };
+afterEach(() => { while (dirs.length) rmSync(dirs.pop(), { recursive: true, force: true }); });
+
+const OPTS = { id: 'com.nextgencarstrucks.staff', name: 'NextGen Staff', url: 'https://nextgencarstrucks.com/admin/' };
+
+describe('android-app setup', () => {
+  it('checks its options in plain words', () => {
+    expect(checkSetupOptions(OPTS)).toEqual([]);
+    expect(checkSetupOptions({ ...OPTS, url: 'http://localhost:5173' })).toEqual([]);
+    expect(checkSetupOptions({ id: 'Staff', name: '', url: 'http://example.com' })).toHaveLength(3);
+    expect(checkSetupOptions({ ...OPTS, url: 'https://x.com/?a=1' })[0]).toMatch(/--url/);
+    expect(checkSetupOptions({ ...OPTS, name: 'A <b>' })[0]).toMatch(/--name/);
+  });
+
+  it('names the key folder and APK after the id\'s last part, as Postbox does', () => {
+    expect(slugOf('com.dfwtechies.postbox')).toBe('postbox');
+    expect(slugOf('com.nextgencarstrucks.staff')).toBe('staff');
+  });
+
+  it('writes a config that opens the live site, cleartext only for http', () => {
+    const c = capacitorConfig(OPTS);
+    expect(c).toMatchObject({ appId: OPTS.id, appName: 'NextGen Staff', webDir: OFFLINE_DIR, server: { url: 'https://nextgencarstrucks.com/admin', cleartext: false } });
+    expect(withServerUrl(c, 'http://localhost:5179/').server).toEqual({ url: 'http://localhost:5179', cleartext: true });
+    expect(c.server.url).toBe('https://nextgencarstrucks.com/admin');
+  });
+
+  it('fills every placeholder and leaves no Postbox names in the template', () => {
+    const files = templateFiles(OPTS);
+    const targets = files.map(([, t]) => t);
+    expect(targets).toContain('android/app/src/main/java/com/nextgencarstrucks/staff/MainActivity.java');
+    expect(targets).toContain('android/app/src/main/java/com/nextgencarstrucks/staff/Downloads.java');
+    expect(targets).toContain('android/app/src/main/java/com/nextgencarstrucks/staff/FilePicker.java');
+    expect(targets).toContain('android/app/build.gradle');
+    expect(targets).toContain(`${OFFLINE_DIR}/index.html`);
+    for (const [from] of files) {
+      const text = renderTemplate(readFileSync(from, 'utf8'), OPTS);
+      expect(text, from).not.toMatch(/__APP_|__PACKAGE_PATH__/);
+      expect(text, from).not.toMatch(/postbox|dfwtechies/i);
+    }
+    const gradle = renderTemplate(readFileSync(files.find(([, t]) => t === 'android/app/build.gradle')[0], 'utf8'), OPTS);
+    expect(gradle).toContain('".staff-android/keystore.properties"');
+    expect(gradle).toContain('applicationId "com.nextgencarstrucks.staff"');
+    expect(gradle).toContain('appVersionCode');
+  });
+
+  it('keeps downloads to the site and the camera without a camera permission', () => {
+    const t = (name) => readFileSync(templateFiles(OPTS).find(([, to]) => to.endsWith(name))[0], 'utf8');
+    expect(t('Downloads.java')).toContain('url.startsWith(origin + "/")');
+    expect(t('Downloads.java')).toContain('"AppDownloads"');
+    expect(t('MainActivity.java')).toContain('Collections.singleton(origin)');
+    expect(t('AndroidManifest.xml')).not.toContain('android.permission.CAMERA');
+    expect(t('file_paths.xml')).not.toContain('external-path');
+  });
+
+  it('sets up an app: config, offline page, kit files over Capacitor\'s project, scripts', () => {
+    const dir = tmp();
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'app', scripts: { build: 'vite build' } }));
+    const run = vi.fn((cmd, args, cwd) => {
+      // What `npx cap add android` leaves: its own MainActivity and a .gitignore.
+      expect(existsSync(join(cwd, OFFLINE_DIR, 'index.html'))).toBe(true);
+      mkdirSync(join(cwd, 'android', 'app', 'src', 'main', 'java', 'com', 'nextgencarstrucks', 'staff'), { recursive: true });
+      writeFileSync(join(cwd, 'android', 'app', 'src', 'main', 'java', 'com', 'nextgencarstrucks', 'staff', 'MainActivity.java'), 'stock');
+      writeFileSync(join(cwd, 'android', 'app', '.gitignore'), '/build');
+    });
+    const written = setupAndroid({ dir, ...OPTS, cap: false, run: (...a) => run(...a), log: () => {} });
+    expect(run).not.toHaveBeenCalled(); // cap: false skips Capacitor
+    const dir2 = tmp();
+    writeFileSync(join(dir2, 'package.json'), JSON.stringify({ name: 'app', devDependencies: Object.fromEntries(['@capacitor/cli', '@capacitor/android', '@capacitor/core', '@capacitor/app'].map((p) => [p, '^9.2.0'])) }));
+    setupAndroid({ dir: dir2, ...OPTS, run, log: () => {} });
+    expect(run).toHaveBeenCalledWith('npx', ['cap', 'add', 'android'], expect.any(String));
+    const main = readFileSync(join(dir2, 'android/app/src/main/java/com/nextgencarstrucks/staff/MainActivity.java'), 'utf8');
+    expect(main).toContain('package com.nextgencarstrucks.staff;');
+    expect(readFileSync(join(dir2, 'android/app/.gitignore'), 'utf8')).toBe('/build\ngoogle-services.json\n');
+    expect(JSON.parse(readFileSync(join(dir2, 'capacitor.config.json'), 'utf8')).server.url).toBe('https://nextgencarstrucks.com/admin');
+    expect(readFileSync(join(dir2, OFFLINE_DIR, 'index.html'), 'utf8')).toContain("location.replace('https://nextgencarstrucks.com/admin')");
+    expect(written).toContain('package.json');
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+    expect(pkg.scripts).toEqual({ build: 'vite build', 'build:android': 'node node_modules/@mn/blocks/ops/android-app.mjs build', 'android:install': 'node node_modules/@mn/blocks/ops/android-app.mjs install' });
+  });
+
+  it('refuses to overwrite, and asks for Capacitor first', () => {
+    const dir = tmp();
+    writeFileSync(join(dir, 'package.json'), '{}');
+    expect(() => setupAndroid({ dir, ...OPTS, log: () => {} })).toThrow(/npm install -D @capacitor\/cli/);
+    mkdirSync(join(dir, 'android'));
+    expect(() => setupAndroid({ dir, ...OPTS, cap: false, log: () => {} })).toThrow(/android\/ already exists/);
+    rmSync(join(dir, 'android'), { recursive: true });
+    writeFileSync(join(dir, 'capacitor.config.ts'), '');
+    expect(() => setupAndroid({ dir, ...OPTS, cap: false, log: () => {} })).toThrow(/capacitor.config.ts already exists/);
+    expect(() => setupAndroid({ dir, ...OPTS, id: 'bad', log: () => {} })).toThrow(/--id/);
+  });
+
+  it('keeps an app\'s own scripts', () => {
+    expect(packageScripts({ 'build:android': 'mine' })['build:android']).toBe('mine');
+  });
+
+  it('describes a release with size and sha256', () => {
+    const bytes = Buffer.from('apk bytes');
+    expect(releaseInfo({ bytes, versionCode: '12', versionName: '1.0.12 (abc)', commit: 'abc', builtAt: 't' })).toEqual({
+      versionCode: 12, versionName: '1.0.12 (abc)', commit: 'abc', size: 9, sha256: createHash('sha256').update(bytes).digest('hex'), builtAt: 't',
+    });
+  });
+});
+
+describe('appReleaseRouter', () => {
+  const publish = (dir, { name = 'staff', bytes = Buffer.from('fake apk'), size } = {}) => {
+    writeFileSync(join(dir, `${name}.apk`), bytes);
+    writeFileSync(join(dir, 'version.json'), JSON.stringify({ ...releaseInfo({ bytes, versionCode: 7, versionName: '1.0.7 (abc1234)', commit: 'x', builtAt: '2026-12-18T00:00:00Z' }), ...(size ? { size } : {}) }));
+  };
+  const app = (opts, user = { id: 1 }) => {
+    const a = express();
+    a.use((req, res, next) => { req.user = user; next(); });
+    a.use('/api/app', appReleaseRouter(opts));
+    return a;
+  };
+
+  it('answers the build and the newest app', async () => {
+    const dir = tmp(); publish(dir);
+    const res = await request(app({ dir, build: 'abc1234' })).get('/api/app/version');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ build: 'abc1234', android: { versionCode: 7, versionName: '1.0.7 (abc1234)', size: 8, sha256: expect.stringMatching(/^[0-9a-f]{64}$/), builtAt: '2026-12-18T00:00:00Z' } });
+    expect(res.body.android.path).toBeUndefined();
+  });
+
+  it('sends the APK with its version in the name', async () => {
+    const dir = tmp(); publish(dir);
+    const res = await request(app({ dir })).get('/api/app/download').buffer(true).parse((r, cb) => { const c = []; r.on('data', (d) => c.push(d)); r.on('end', () => cb(null, Buffer.concat(c))); });
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('application/vnd.android.package-archive');
+    expect(res.headers['content-disposition']).toBe('attachment; filename="staff-7.apk"');
+    expect(res.body.toString()).toBe('fake apk');
+  });
+
+  it('offers nothing for a missing, half-copied or ambiguous APK', async () => {
+    const empty = tmp();
+    expect((await request(app({ dir: empty })).get('/api/app/version')).body).toEqual({ build: '', android: null });
+    expect((await request(app({ dir: empty })).get('/api/app/download')).status).toBe(404);
+    const half = tmp(); publish(half, { size: 999 });
+    expect(readAppRelease(half)).toBeNull();
+    const two = tmp(); publish(two); writeFileSync(join(two, 'other.apk'), 'x');
+    expect(readAppRelease(two)).toBeNull();
+    expect(readAppRelease(two, { name: 'staff' })?.versionCode).toBe(7);
+    writeFileSync(join(two, 'version.json'), '{"versionCode":"7"}');
+    expect(readAppRelease(two, { name: 'staff' })).toBeNull();
+  });
+
+  it('never shows a build that is not a commit id', () => {
+    const dir = tmp(); publish(dir);
+    expect(appVersionInfo({ dir, build: 'dev; rm' }).build).toBe('');
+  });
+
+  it('refuses people who are not signed in, even mounted without requireAuth', async () => {
+    const dir = tmp(); publish(dir);
+    expect((await request(app({ dir }, null)).get('/api/app/version')).status).toBe(401);
+    expect((await request(app({ dir }, null)).get('/api/app/download')).status).toBe(401);
+    expect(() => appReleaseRouter({})).toThrow(/needs dir/);
+  });
+});

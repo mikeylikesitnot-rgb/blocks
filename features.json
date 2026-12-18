@@ -1165,6 +1165,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-097",
+      "name": "Android app kit",
+      "area": "Ops",
+      "status": "live",
+      "since": "2026-12-18",
+      "description": "Any web app gets a sideloaded Android app that opens its live site: ops/android-app.mjs setup (Capacitor project from a template: downloads with the session cookie and blob downloads to Downloads, the camera in file pickers without a camera permission, signing key in ~/.<name>-android/, version code = commit count), build (signed dist/app/<name>.apk + version.json; --if-available skips without Java, the SDK or the key) and install (adb). @mn/blocks/android: initAndroidApp (back button order, blob downloads), AppUpdateBar (Update or Later for a newer APK, Reload after a deploy). @mn/blocks/server/app-release: appReleaseRouter (version and APK, signed-in only). Promoted from Postbox WM-078/WM-111; push alerts, Google sign-in in Chrome and share-in follow.",
+      "branch": "android-kit",
+      "spec": "docs/specs/android-kit.md",
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }
