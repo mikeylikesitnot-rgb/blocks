@@ -123,7 +123,7 @@
       "area": "Email",
       "status": "live",
       "since": "2026-11-13",
-      "description": "SMTP mailer that prints to the console in development, and HTML+text templates for sign-in codes, password changes, invites and notifications.",
+      "description": "SMTP mailer that prints to the console in development, and HTML+text templates for sign-in codes, password changes, invites and notifications. renderEmail also takes a status badge, linked table values, a quoted note, grouped link lists (digests) and secondary action links (v0.95.0).",
       "branch": null,
       "spec": null,
       "mockup": null,

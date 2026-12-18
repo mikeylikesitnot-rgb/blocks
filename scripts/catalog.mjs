@@ -199,7 +199,7 @@ const AREAS = [
   ] },
   { title: 'Server: email', sub: '/server', items: [
     { name: 'createMailer', does: 'SMTP sender; prints to the console in dev when no host is set.', props: '{host, port, user, pass, from} or {getConfig} (SMTP_* env default) -> {send, sendQuietly, verify}' },
-    { name: 'renderEmail', does: 'Branded HTML + text email from parts.', props: '{brand, subject, title, preheader, paragraphs, code, button, rows, footnote}' },
+    { name: 'renderEmail', does: 'Branded HTML + text email from parts.', props: '{brand, subject, title, preheader, badge {text, tone}, paragraphs, code, rows [[k, v or {text, url}]], note, sections [{heading, url, sub, items [{text, url, tag, tone}]}], button, actions [{label, url}], footnote}' },
     { name: 'loginCodeEmail', does: 'Sign-in code email.', props: '{brand, code, minutes}' },
     { name: 'passwordChangedEmail', does: 'Password-changed notice.', props: '{brand, when}' },
     { name: 'inviteEmail', does: 'Invitation with a link.', props: '{brand, inviter, url}' },

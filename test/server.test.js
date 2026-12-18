@@ -306,6 +306,28 @@ describe('email templates', () => {
     expect(m.html).not.toContain('javascript:');
     expect(m.html).not.toContain('red;}');
   });
+
+  it('renders badge, linked rows, note, sections and actions in html and text', () => {
+    const m = renderEmail({
+      title: 'Call the buyer',
+      badge: { text: 'Overdue 1 day', tone: 'danger' },
+      rows: [['Car', { text: '2008 Silverado', url: 'https://x.test/car/1' }], ['Bad', { text: 'nope', url: 'javascript:x' }]],
+      note: 'Ask for <insurance>',
+      sections: [{ heading: 'Silverado', url: 'https://x.test/car/1', sub: '2 of 5 done', items: [{ text: 'Call', url: 'https://x.test/t/1', tag: '1 day late', tone: 'danger' }] }],
+      button: { label: 'Open task', url: 'https://x.test/t/1' },
+      actions: [{ label: 'Mark done', url: 'https://x.test/t/1?do=done' }, { label: 'Evil', url: 'javascript:x' }],
+    });
+    expect(m.html).toContain('Overdue 1 day');
+    expect(m.html).toContain('href="https://x.test/car/1"');
+    expect(m.html).toContain('&lt;insurance&gt;');
+    expect(m.html).toContain('href="https://x.test/t/1?do=done"');
+    expect(m.html).not.toContain('javascript:');
+    expect(m.html).toContain('nope');
+    expect(m.text).toContain('Car: 2008 Silverado (https://x.test/car/1)');
+    expect(m.text).toContain('- Call (https://x.test/t/1) · 1 day late');
+    expect(m.text).toContain('Mark done: https://x.test/t/1?do=done');
+    expect(m.text).not.toContain('Evil');
+  });
   it('login code email has text and html', () => {
     const m = loginCodeEmail({ brand: { appName: 'X' }, code: '123456' });
     expect(m.text).toContain('Code: 123456');
