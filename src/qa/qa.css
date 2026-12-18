@@ -142,3 +142,13 @@
   .mk-btn.mk-qa-vote-btn, .mk-qa-accept, .mk-btn.mk-qa-accept { width: 36px; height: 36px; }
   .mk-qa-author { margin-left: 0; width: 100%; }
 }
+
+/* Status tabs and agent context (statuses prop, question meta) */
+.mk-qa-status { margin-bottom: var(--mk-space-3); flex-wrap: wrap; }
+.mk-qa-blocking { margin-top: var(--mk-space-1); }
+.mk-qa-meta-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mk-space-3) var(--mk-space-4); padding: var(--mk-space-3) var(--mk-space-4); margin-bottom: var(--mk-space-4); border: 1px solid var(--mk-border); border-radius: var(--mk-radius-lg); background: var(--mk-surface); font-size: var(--mk-text-sm); }
+.mk-qa-meta-list { display: flex; flex-wrap: wrap; gap: var(--mk-space-2) var(--mk-space-4); margin: 0; }
+.mk-qa-meta-list > div { display: flex; gap: 6px; }
+.mk-qa-meta-list dt { color: var(--mk-muted); }
+.mk-qa-meta-list dd { margin: 0; color: var(--mk-text); font-weight: 500; }
+.mk-qa-session-link { margin-left: auto; text-decoration: none; }

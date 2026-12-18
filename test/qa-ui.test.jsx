@@ -4,7 +4,8 @@ import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-li
 import { OverlayProvider } from '../src/index.js';
 import { QaBoard, QuestionList, VoteButtons, TagInput, qaClient, timeAgo, normalizeTag } from '../src/qa/index.js';
 import { memoryQaStore } from '../server/qaStores.js';
-import { fakeQaClient, seedQa } from '../demo/qaFake.js';
+import { fakeQaClient, seedQa, seedAgentQa } from '../demo/qaFake.js';
+import { QA_STATUS_ITEMS } from '../src/qa/index.js';
 
 afterEach(cleanup);
 beforeEach(() => { window.history.replaceState(null, '', '/'); window.scrollTo = () => {}; });
@@ -58,6 +59,76 @@ describe('QaBoard list', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ask' }));
     expect(onSignIn).toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /Ask a question/ })).toBeNull();
+  });
+});
+
+describe('QaBoard status tabs and agent questions', () => {
+  const MO = { id: 'u9', name: 'Mo', moderator: true, acceptAny: true };
+  async function agentBoard(viewer = MO) {
+    const store = memoryQaStore();
+    await seedQa(store);
+    const id = await seedAgentQa(store);
+    const client = fakeQaClient({ store, getViewer: () => viewer });
+    render(<OverlayProvider><QaBoard client={client} statuses={QA_STATUS_ITEMS} /></OverlayProvider>);
+    return { store, id, client };
+  }
+
+  it('starts on the first status with counts, and a tab sends its status', async () => {
+    const { client } = await agentBoard();
+    const list = vi.spyOn(client, 'list');
+    expect(await screen.findByRole('button', { name: 'Waiting on you 1' })).toBeTruthy();
+    await screen.findByText(/labadmin restart/);
+    expect(screen.queryByText(/export last month/)).toBeNull();
+    expect(screen.getByText('Blocking a session')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Answered/ }));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'answered' })));
+    expect(window.location.search).toContain('qaStatus=answered');
+    await screen.findByText(/export last month/);
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ status: '' })));
+    expect(window.location.search).toContain('qaStatus=all');
+  });
+
+  it('an empty status tab says it is filtered, and Clear goes to All; an unknown status falls back to the first tab', async () => {
+    window.history.replaceState(null, '', '/?qaStatus=bogus');
+    const store = memoryQaStore();
+    await seedQa(store);
+    const client = fakeQaClient({ store, getViewer: () => MO });
+    const list = vi.spyOn(client, 'list');
+    render(<OverlayProvider><QaBoard client={client} statuses={QA_STATUS_ITEMS} /></OverlayProvider>);
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'waiting' })));
+    expect(screen.getByRole('button', { name: /^Waiting on you/ }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear filters' }));
+    await screen.findByText(/export last month/);
+    expect(window.location.search).toContain('qaStatus=all');
+  });
+
+  it('a board without statuses sends no status and shows no tabs', async () => {
+    const { client } = await board();
+    const list = vi.spyOn(client, 'list');
+    await screen.findByText(/export last month/);
+    expect(screen.queryByRole('group', { name: 'Show questions' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Votes' }));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ status: undefined })));
+  });
+
+  it('shows who asked and the session link, and acceptAny can accept', async () => {
+    const store = memoryQaStore();
+    const qid = await seedAgentQa(store);
+    const client = fakeQaClient({ store, getViewer: () => MO });
+    window.history.replaceState(null, '', `/?qa=${qid}`);
+    render(<OverlayProvider><QaBoard client={client} statuses={QA_STATUS_ITEMS} /></OverlayProvider>);
+    await screen.findByRole('heading', { name: /labadmin restart/ });
+    expect(screen.getByText('Claude session')).toBeTruthy();
+    expect(screen.getByText('mini24')).toBeTruthy();
+    const link = screen.getByRole('link', { name: 'Open session' });
+    expect(link.getAttribute('href')).toBe('https://example.com/session');
+    expect(link.getAttribute('rel')).toContain('noopener');
+    await client.answer(qid, '<p>Restarted it for you just now.</p>');
+    cleanup();
+    render(<OverlayProvider><QaBoard client={client} /></OverlayProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept this answer' }));
+    await screen.findByText('Accepted answer');
   });
 });
 

@@ -3,7 +3,8 @@
  * reads and writes. Both stores return the same shapes:
  *
  *   list item  {id, title, excerpt, tags, authorId, authorName, createdAt, activityAt,
- *               score, answerCount, views, accepted, closed}
+ *               score, answerCount, views, accepted, closed, meta}   meta: object or null
+ *   counts     {open, answered, stale, waiting}   (see QA_STATUSES in qa.js)
  *   question   list item fields + {body, editedAt, acceptedAnswerId, myVote, comments,
  *               answers: [{id, questionId, body, authorId, authorName, createdAt, editedAt,
  *                          score, myVote, accepted, comments}]}   accepted first, then votes
@@ -35,16 +36,26 @@ export function memoryQaStore({ now = () => new Date() } = {}) {
   const item = (q) => ({
     id: q.id, title: q.title, excerpt: excerpt(q.bodyText), tags: [...q.tags], authorId: q.authorId, authorName: q.authorName,
     createdAt: q.createdAt, activityAt: q.activityAt, score: q.score, answerCount: answerCount(q.id), views: q.views,
-    accepted: q.acceptedAnswerId != null, closed: q.closed,
+    accepted: q.acceptedAnswerId != null, closed: q.closed, meta: q.meta ? { ...q.meta } : null,
   });
+  // One place for the status rules, so list filters and counts agree.
+  const isOpen = (x) => x.acceptedAnswerId == null && !x.closed;
+  const matchStatus = (x, status, staleBefore) => {
+    if (status === 'open') return isOpen(x);
+    if (status === 'answered') return x.acceptedAnswerId != null;
+    if (status === 'stale') return isOpen(x) && Boolean(staleBefore) && x.activityAt < staleBefore;
+    if (status === 'waiting') return isOpen(x) && answerCount(x.id) === 0 && x.meta?.blocking === true;
+    return true;
+  };
   const dropVotes = (kind, id) => { for (const k of [...db.votes.keys()]) if (k.startsWith(`${kind}:${id}:`)) db.votes.delete(k); };
   const dropComments = (kind, id) => { db.comments = db.comments.filter((c) => !(c.kind === kind && c.postId === id)); };
 
   return {
     db,
-    async listQuestions(board, { sort = 'active', tags = [], q = '', limit = 20, offset = 0 } = {}) {
+    async listQuestions(board, { sort = 'active', status = null, staleBefore = null, tags = [], q = '', limit = 20, offset = 0 } = {}) {
       const words = String(q).toLowerCase().split(/\s+/).filter(Boolean);
       let rows = db.questions.filter((x) => x.board === board
+        && matchStatus(x, status, staleBefore)
         && (!tags.length || tags.some((t) => x.tags.includes(t)))
         && words.every((w) => `${x.title} ${x.bodyText}`.toLowerCase().includes(w)));
       if (sort === 'unanswered') rows = rows.filter((x) => answerCount(x.id) === 0);
@@ -56,6 +67,11 @@ export function memoryQaStore({ now = () => new Date() } = {}) {
       }[sort] || (() => 0);
       rows = [...rows].sort(cmp);
       return { items: rows.slice(offset, offset + limit).map(item), total: rows.length };
+    },
+    async counts(board, { staleBefore = null } = {}) {
+      const mine = db.questions.filter((x) => x.board === board);
+      const n = (status) => mine.filter((x) => matchStatus(x, status, staleBefore)).length;
+      return { open: n('open'), answered: n('answered'), stale: n('stale'), waiting: n('waiting') };
     },
     async tags(board) {
       const counts = new Map();
@@ -75,9 +91,9 @@ export function memoryQaStore({ now = () => new Date() } = {}) {
         myVote: myVote('question', id, userId), comments: commentsOf('question', id), answers,
       };
     },
-    async createQuestion(board, { title, body, bodyText, tags, authorId, authorName }) {
+    async createQuestion(board, { title, body, bodyText, tags, meta = null, authorId, authorName }) {
       const t = stamp();
-      const q = { id: nextId(), board, title, body, bodyText, tags: [...tags], authorId, authorName,
+      const q = { id: nextId(), board, title, body, bodyText, tags: [...tags], meta: meta ? { ...meta } : null, authorId, authorName,
         createdAt: t, editedAt: null, activityAt: t, score: 0, views: 0, acceptedAnswerId: null, closed: false };
       db.questions.push(q);
       return q.id;
@@ -196,6 +212,7 @@ CREATE TABLE IF NOT EXISTS ${t.q} (
   edited_at          TIMESTAMPTZ,
   activity_at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE ${t.q} ADD COLUMN IF NOT EXISTS meta JSONB;
 CREATE INDEX IF NOT EXISTS ${t.q}_board_activity ON ${t.q} (board, activity_at DESC);
 CREATE INDEX IF NOT EXISTS ${t.q}_tags ON ${t.q} USING GIN (tags);
 CREATE INDEX IF NOT EXISTS ${t.q}_search ON ${t.q} USING GIN (to_tsvector('english', title || ' ' || body_text));
@@ -237,16 +254,24 @@ CREATE TABLE IF NOT EXISTS ${t.w} (
 );`;
 }
 
-/** Postgres store on a pg Pool (run qaSchemaSql once at start-up). */
+/** Postgres store on a pg Pool (run qaSchemaSql on every start-up: it is idempotent and adds newer columns). */
 export function pgQaStore(pool, { prefix = 'qa_' } = {}) {
   const t = tables(prefix);
   const LIST_COLS = `q.id, q.title, q.body_text, q.tags, q.author_id, q.author_name, q.created_at, q.activity_at,
-    q.score, q.answer_count, q.views, q.accepted_answer_id, q.closed`;
+    q.score, q.answer_count, q.views, q.accepted_answer_id, q.closed, q.meta`;
   const item = (r) => ({
     id: r.id, title: r.title, excerpt: excerpt(r.body_text), tags: r.tags || [], authorId: r.author_id, authorName: r.author_name,
     createdAt: iso(r.created_at), activityAt: iso(r.activity_at), score: r.score, answerCount: r.answer_count, views: r.views,
-    accepted: r.accepted_answer_id != null, closed: r.closed,
+    accepted: r.accepted_answer_id != null, closed: r.closed, meta: r.meta || null,
   });
+  // SQL for each status; $s is replaced with the staleBefore parameter's number.
+  const OPEN = 'q.accepted_answer_id IS NULL AND NOT q.closed';
+  const STATUS_SQL = {
+    open: OPEN,
+    answered: 'q.accepted_answer_id IS NOT NULL',
+    stale: `${OPEN} AND q.activity_at < $s::timestamptz`,
+    waiting: `${OPEN} AND q.answer_count = 0 AND q.meta @> '{"blocking": true}'::jsonb`,
+  };
   const comment = (r) => ({ id: r.id, body: r.body, authorId: r.author_id, authorName: r.author_name, createdAt: iso(r.created_at) });
   const recountAnswers = (db, qid) => db.query(
     `UPDATE ${t.q} SET answer_count = (SELECT count(*) FROM ${t.a} WHERE question_id = $1) WHERE id = $1`, [qid]);
@@ -266,9 +291,13 @@ export function pgQaStore(pool, { prefix = 'qa_' } = {}) {
   };
 
   return {
-    async listQuestions(board, { sort = 'active', tags = [], q = '', limit = 20, offset = 0 } = {}) {
+    async listQuestions(board, { sort = 'active', status = null, staleBefore = null, tags = [], q = '', limit = 20, offset = 0 } = {}) {
       const where = ['q.board = $1'];
       const args = [board];
+      if (status && STATUS_SQL[status]) {
+        if (status === 'stale') args.push(staleBefore || new Date(0).toISOString());
+        where.push(STATUS_SQL[status].replace('$s', `$${args.length}`));
+      }
       if (tags.length) { args.push(tags); where.push(`q.tags && $${args.length}::text[]`); } // any ticked tag, like every FilterMenu
       if (q) { args.push(q); where.push(`to_tsvector('english', q.title || ' ' || q.body_text) @@ websearch_to_tsquery('english', $${args.length})`); }
       if (sort === 'unanswered') where.push('q.answer_count = 0');
@@ -284,6 +313,15 @@ export function pgQaStore(pool, { prefix = 'qa_' } = {}) {
         pool.query(`SELECT count(*)::int AS n FROM ${t.q} q WHERE ${sqlWhere}`, args),
       ]);
       return { items: rows.map(item), total: n };
+    },
+    async counts(board, { staleBefore = null } = {}) {
+      const { rows: [r] } = await pool.query(
+        `SELECT count(*) FILTER (WHERE ${STATUS_SQL.open})::int AS open,
+                count(*) FILTER (WHERE ${STATUS_SQL.answered})::int AS answered,
+                count(*) FILTER (WHERE ${STATUS_SQL.stale.replace('$s', '$2')})::int AS stale,
+                count(*) FILTER (WHERE ${STATUS_SQL.waiting})::int AS waiting
+         FROM ${t.q} q WHERE q.board = $1`, [board, staleBefore || new Date(0).toISOString()]);
+      return r;
     },
     async tags(board) {
       const { rows } = await pool.query(
@@ -316,10 +354,10 @@ export function pgQaStore(pool, { prefix = 'qa_' } = {}) {
         })).sort(byAnswerOrder),
       };
     },
-    async createQuestion(board, { title, body, bodyText, tags, authorId, authorName }) {
+    async createQuestion(board, { title, body, bodyText, tags, meta = null, authorId, authorName }) {
       const { rows: [r] } = await pool.query(
-        `INSERT INTO ${t.q} (board, title, body, body_text, tags, author_id, author_name) VALUES ($1, $2, $3, $4, $5::text[], $6, $7) RETURNING id`,
-        [board, title, body, bodyText, tags, String(authorId), authorName]);
+        `INSERT INTO ${t.q} (board, title, body, body_text, tags, author_id, author_name, meta) VALUES ($1, $2, $3, $4, $5::text[], $6, $7, $8::jsonb) RETURNING id`,
+        [board, title, body, bodyText, tags, String(authorId), authorName, meta ? JSON.stringify(meta) : null]);
       return r.id;
     },
     async updateQuestion(board, id, { edited, ...patch }) {
@@ -445,7 +483,8 @@ CREATE TABLE IF NOT EXISTS ${t.q} (
   closed             INTEGER NOT NULL DEFAULT 0,
   created_at         TEXT NOT NULL,
   edited_at          TEXT,
-  activity_at        TEXT NOT NULL
+  activity_at        TEXT NOT NULL,
+  meta               TEXT
 );
 CREATE INDEX IF NOT EXISTS ${t.q}_board_activity ON ${t.q} (board, activity_at DESC);
 CREATE TABLE IF NOT EXISTS ${t.a} (
@@ -497,17 +536,28 @@ export function sqliteQaStore(db, { prefix = 'qa_', now = () => new Date() } = {
   }
   const t = tables(prefix);
   db.exec(qaSqliteSchemaSql({ prefix }));
+  // Boards made before meta existed (Blocks < 0.96) get the column here.
+  if (!db.prepare(`PRAGMA table_info(${t.q})`).all().some((c) => c.name === 'meta')) db.exec(`ALTER TABLE ${t.q} ADD COLUMN meta TEXT`);
   const stamp = () => now().toISOString();
   const one = (sql, ...a) => db.prepare(sql).get(...a);
   const all = (sql, ...a) => db.prepare(sql).all(...a);
   const run = (sql, ...a) => db.prepare(sql).run(...a);
   const LIST_COLS = `q.id, q.title, q.body_text, q.tags, q.author_id, q.author_name, q.created_at, q.activity_at,
-    q.score, q.answer_count, q.views, q.accepted_answer_id, q.closed`;
+    q.score, q.answer_count, q.views, q.accepted_answer_id, q.closed, q.meta`;
+  const parseMeta = (v) => { try { const m = v ? JSON.parse(v) : null; return m && typeof m === 'object' ? m : null; } catch { return null; } };
   const item = (r) => ({
     id: r.id, title: r.title, excerpt: excerpt(r.body_text), tags: JSON.parse(r.tags || '[]'), authorId: r.author_id, authorName: r.author_name,
     createdAt: r.created_at, activityAt: r.activity_at, score: r.score, answerCount: r.answer_count, views: r.views,
-    accepted: r.accepted_answer_id != null, closed: Boolean(r.closed),
+    accepted: r.accepted_answer_id != null, closed: Boolean(r.closed), meta: parseMeta(r.meta),
   });
+  // SQL for each status; the stale one takes staleBefore as its one parameter.
+  const OPEN = 'q.accepted_answer_id IS NULL AND q.closed = 0';
+  const STATUS_SQL = {
+    open: OPEN,
+    answered: 'q.accepted_answer_id IS NOT NULL',
+    stale: `${OPEN} AND q.activity_at < ?`,
+    waiting: `${OPEN} AND q.answer_count = 0 AND json_extract(q.meta, '$.blocking') = 1`,
+  };
   const comment = (r) => ({ id: r.id, body: r.body, authorId: r.author_id, authorName: r.author_name, createdAt: r.created_at });
   const recountAnswers = (qid) => run(`UPDATE ${t.q} SET answer_count = (SELECT count(*) FROM ${t.a} WHERE question_id = ?) WHERE id = ?`, qid, qid);
   const answerOf = (board, id) => {
@@ -517,9 +567,13 @@ export function sqliteQaStore(db, { prefix = 'qa_', now = () => new Date() } = {
   const like = (w) => `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
   return {
-    async listQuestions(board, { sort = 'active', tags = [], q = '', limit = 20, offset = 0 } = {}) {
+    async listQuestions(board, { sort = 'active', status = null, staleBefore = null, tags = [], q = '', limit = 20, offset = 0 } = {}) {
       const where = ['q.board = ?'];
       const args = [board];
+      if (status && STATUS_SQL[status]) {
+        where.push(STATUS_SQL[status]);
+        if (status === 'stale') args.push(staleBefore || new Date(0).toISOString());
+      }
       if (tags.length) {
         where.push(`EXISTS (SELECT 1 FROM json_each(q.tags) j WHERE j.value IN (${tags.map(() => '?').join(', ')}))`);
         args.push(...tags);
@@ -539,6 +593,14 @@ export function sqliteQaStore(db, { prefix = 'qa_', now = () => new Date() } = {
       const rows = all(`SELECT ${LIST_COLS} FROM ${t.q} q WHERE ${sqlWhere} ORDER BY ${order} LIMIT ? OFFSET ?`, ...args, limit, offset);
       const { n } = one(`SELECT count(*) AS n FROM ${t.q} q WHERE ${sqlWhere}`, ...args);
       return { items: rows.map(item), total: n };
+    },
+    async counts(board, { staleBefore = null } = {}) {
+      const r = one(`SELECT coalesce(sum(CASE WHEN ${STATUS_SQL.open} THEN 1 ELSE 0 END), 0) AS open,
+        coalesce(sum(CASE WHEN ${STATUS_SQL.answered} THEN 1 ELSE 0 END), 0) AS answered,
+        coalesce(sum(CASE WHEN ${STATUS_SQL.stale} THEN 1 ELSE 0 END), 0) AS stale,
+        coalesce(sum(CASE WHEN ${STATUS_SQL.waiting} THEN 1 ELSE 0 END), 0) AS waiting
+        FROM ${t.q} q WHERE q.board = ?`, staleBefore || new Date(0).toISOString(), board);
+      return { open: r.open, answered: r.answered, stale: r.stale, waiting: r.waiting };
     },
     async tags(board) {
       return all(`SELECT j.value AS tag, count(*) AS count FROM ${t.q} q, json_each(q.tags) j WHERE q.board = ?
@@ -565,10 +627,11 @@ export function sqliteQaStore(db, { prefix = 'qa_', now = () => new Date() } = {
         })).sort(byAnswerOrder),
       };
     },
-    async createQuestion(board, { title, body, bodyText, tags, authorId, authorName }) {
+    async createQuestion(board, { title, body, bodyText, tags, meta = null, authorId, authorName }) {
       const at = stamp();
-      return Number(run(`INSERT INTO ${t.q} (board, title, body, body_text, tags, author_id, author_name, created_at, activity_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, board, title, body, bodyText, JSON.stringify(tags), String(authorId), authorName, at, at).lastInsertRowid);
+      return Number(run(`INSERT INTO ${t.q} (board, title, body, body_text, tags, author_id, author_name, created_at, activity_at, meta)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, board, title, body, bodyText, JSON.stringify(tags), String(authorId), authorName, at, at,
+        meta ? JSON.stringify(meta) : null).lastInsertRowid);
     },
     async updateQuestion(board, id, { edited, ...patch }) {
       const cols = { title: 'title', body: 'body', bodyText: 'body_text', tags: 'tags', closed: 'closed' };

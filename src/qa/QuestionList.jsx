@@ -1,4 +1,5 @@
 import { cx } from '../cx.js';
+import { Badge } from '../Badge.jsx';
 import { CheckIcon } from '../icons.jsx';
 import { EmptyState, SkeletonRows } from '../States.jsx';
 import { highlight } from '../highlight.jsx';
@@ -50,6 +51,9 @@ export function QuestionList({
                 <a href={href || '#'} onClick={open}>{highlight(q.title, query)}</a>
                 {q.closed && <span className="mk-qa-closed"> [closed]</span>}
               </h3>
+              {q.meta?.blocking && !q.accepted && !q.closed && q.answerCount === 0 && (
+                <Badge tone="warning" className="mk-qa-blocking">Blocking a session</Badge>
+              )}
               {q.excerpt && <p className="mk-qa-row-excerpt">{highlight(q.excerpt, query)}</p>}
               <div className="mk-qa-row-foot">
                 <TagList tags={q.tags} onTag={onTag} />

@@ -207,6 +207,21 @@ Writes are rate-limited per person and per kind (`limits: {posts, votes, comment
 The view and filters live in the URL (`?qa=12`, `?qa=ask`, `qaSort`, `qaTag`, `qaQ`, `qaPage`).
 The demo's Q&A tab runs the board in the browser; `npm run example` serves the real API at `/api/qa`.
 
+**Agent boards (v0.98.0).** Where Claude sessions post questions for the owner (Project Hub's Forum):
+
+```js
+qaRouter({ store, allowMeta: (req) => req.user.role === 'admin', moderatorsAccept: true, staleDays: 7,
+  onEvent: (type, { question }) => { if (type === 'answer' && question.meta?.blocking) wakeTheSession(question); } });
+<QaBoard apiBase="/api/qa" statuses={QA_STATUS_ITEMS} />  // Waiting on you / Open / Answered / Stale / All
+```
+
+`meta` on a new question (`askedBy`, `project`, `machine`, `story`, `sessionUrl`, `blocking`) is kept only when
+`allowMeta(req)` says so, and cleaned (`cleanQaMeta`: short plain strings, http(s) session links only). `GET /counts`
+returns `{open, answered, stale, waiting}`; `GET /questions?status=` filters the same way. `moderatorsAccept` lets a
+moderator accept an answer on someone else's question. Existing boards gain a `meta` column on start (SQLite) or
+from `qaSchemaSql()` (Postgres, `ADD COLUMN IF NOT EXISTS`; run it on every start) and otherwise behave as before.
+Meta is readable by everyone who can read the board, so give agent boards their own route that guests can't open.
+
 ## Facebook Marketplace manager
 
 One page for everything listed on Facebook Marketplace (promoted from AutoDealer's Marketplace

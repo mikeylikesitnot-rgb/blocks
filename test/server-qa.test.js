@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import Database from 'better-sqlite3';
-import { qaRouter, memoryQaStore as memoryStore, qaSchemaSql, pgQaStore, sqliteQaStore, qaSqliteSchemaSql, normalizeTag, QA_LIMITS } from '../server/qa.js';
+import { qaRouter, memoryQaStore as memoryStore, qaSchemaSql, pgQaStore, sqliteQaStore, qaSqliteSchemaSql, normalizeTag, QA_LIMITS, cleanQaMeta } from '../server/qa.js';
 
 // Every router test runs on each store, so the stores can't drift apart.
 const STORES = [
@@ -259,6 +259,86 @@ describe('qaRouter: limits, names, /me', () => {
   });
 });
 
+
+describe('qaRouter: status, counts and meta', () => {
+  const META = { askedBy: 'agent', project: 'projecthub', machine: 'mini24', story: 'PH-330', sessionUrl: 'https://mini.example/?folder=x', blocking: true, extra: 'dropped' };
+  const agentApp = (opts = {}) => makeApp({ allowMeta: (req) => req.get('x-user') === 'ana', moderatorsAccept: true, ...opts });
+  const titles = (res) => res.body.items.map((i) => i.title).sort();
+
+  it('keeps cleaned meta only when allowMeta says so', async () => {
+    const { as } = agentApp();
+    const q = (await as('ana').post('/questions', { ...Q, meta: META })).body;
+    expect(q.meta).toEqual({ askedBy: 'agent', project: 'projecthub', machine: 'mini24', story: 'PH-330', sessionUrl: 'https://mini.example/?folder=x', blocking: true });
+    const guest = (await as('ben').post('/questions', { ...Q, meta: META })).body;
+    expect(guest.meta).toBeNull();
+    expect((await as().get('/questions')).body.items.find((i) => i.id === q.id).meta.blocking).toBe(true);
+  });
+
+  it('drops a session link that is not http(s), and empty meta', async () => {
+    const { as } = agentApp();
+    const bad = (await as('ana').post('/questions', { ...Q, meta: { sessionUrl: 'javascript:alert(1)', project: '  ' } })).body;
+    expect(bad.meta).toBeNull();
+  });
+
+  it('filters by status and counts the same way', async () => {
+    const { as } = agentApp();
+    const blocking = (await as('ana').post('/questions', { ...Q, title: 'Blocking question about the VM', meta: { blocking: true } })).body;
+    const plain = (await as('ana').post('/questions', { ...Q, title: 'Plain open question with no meta' })).body;
+    const done = (await as('ana').post('/questions', { ...Q, title: 'Question that gets answered fully' })).body;
+    const ans = (await as('ben').post(`/questions/${done.id}/answers`, A)).body.answers[0];
+    expect((await as('ana').post(`/questions/${done.id}/accept`, { answerId: ans.id })).status).toBe(200);
+    const closed = (await as('ana').post('/questions', { ...Q, title: 'Closed question nobody answers' })).body;
+    await as('mod').patch(`/questions/${closed.id}`, { closed: true });
+
+    expect(titles(await as().get('/questions?status=open'))).toEqual([blocking.title, plain.title].sort());
+    expect(titles(await as().get('/questions?status=answered'))).toEqual([done.title]);
+    expect(titles(await as().get('/questions?status=waiting'))).toEqual([blocking.title]);
+    expect((await as().get('/questions?status=bogus')).body.total).toBe(4);
+    expect((await as().get('/counts')).body).toEqual({ open: 2, answered: 1, stale: 0, waiting: 1 });
+
+    // An answer takes a blocking question off "waiting", though it stays open until accepted.
+    await as('mod').post(`/questions/${blocking.id}/answers`, A);
+    expect((await as().get('/counts')).body).toMatchObject({ open: 2, waiting: 0 });
+  });
+
+  it('counts open questions with no recent activity as stale', async () => {
+    const { as } = agentApp({ staleDays: 0 });
+    await as('ana').post('/questions', Q);
+    await new Promise((r) => setTimeout(r, 5));
+    expect((await as().get('/counts')).body.stale).toBe(1);
+    expect((await as().get('/questions?status=stale')).body.total).toBe(1);
+    const fresh = agentApp({ staleDays: 7 });
+    await fresh.as('ana').post('/questions', Q);
+    expect((await fresh.as().get('/counts')).body.stale).toBe(0);
+  });
+
+  it('lets a moderator accept on someone else\'s question only with moderatorsAccept', async () => {
+    const on = agentApp();
+    const q = (await on.as('ana').post('/questions', Q)).body;
+    const a = (await on.as('mod').post(`/questions/${q.id}/answers`, A)).body.answers[0];
+    expect((await on.as('mod').get(`/questions/${q.id}`)).body.viewer.acceptAny).toBe(true);
+    expect((await on.as('ben').post(`/questions/${q.id}/accept`, { answerId: a.id })).status).toBe(403);
+    expect((await on.as('mod').post(`/questions/${q.id}/accept`, { answerId: a.id })).body.accepted).toBe(true);
+
+    const off = makeApp();
+    const q2 = (await off.as('ana').post('/questions', Q)).body;
+    const a2 = (await off.as('ben').post(`/questions/${q2.id}/answers`, A)).body.answers[0];
+    expect((await off.as('mod').post(`/questions/${q2.id}/accept`, { answerId: a2.id })).status).toBe(403);
+    expect((await off.as('mod').get(`/questions/${q2.id}`)).body.viewer.acceptAny).toBeUndefined();
+  });
+
+  it('passes the question meta to onEvent on an answer', async () => {
+    const events = [];
+    const { as } = agentApp({ onEvent: (type, data) => events.push([type, data]) });
+    const q = (await as('ana').post('/questions', { ...Q, meta: { blocking: true, project: 'hub' } })).body;
+    await as('mod').post(`/questions/${q.id}/answers`, A);
+    await new Promise((r) => setTimeout(r, 0));
+    const answer = events.find(([t]) => t === 'answer');
+    expect(answer[1].question.meta).toEqual({ blocking: true, project: 'hub' });
+    expect(answer[1].answer.authorName).toBe('Mo');
+  });
+});
+
 });
 
 describe('qa helpers', () => {
@@ -284,6 +364,18 @@ describe('qa helpers', () => {
     expect(sql).not.toMatch(/CREATE TABLE (?!IF NOT EXISTS)/);
     expect(() => qaSchemaSql({ prefix: 'x; drop' })).toThrow();
     expect(() => pgQaStore({}, { prefix: 'bad-name' })).toThrow();
+  });
+  it('sqliteQaStore adds the meta column to a board made before it existed', () => {
+    const db = new Database(':memory:');
+    db.exec(qaSqliteSchemaSql({ prefix: 'old_' }).replace(/,\s*meta\s+TEXT/, ''));
+    expect(db.prepare('PRAGMA table_info(old_questions)').all().some((c) => c.name === 'meta')).toBe(false);
+    sqliteQaStore(db, { prefix: 'old_' });
+    expect(db.prepare('PRAGMA table_info(old_questions)').all().some((c) => c.name === 'meta')).toBe(true);
+  });
+  it('cleanQaMeta keeps only known keys', () => {
+    expect(cleanQaMeta({ askedBy: 'robot', blocking: 'yes', project: 'a\u0000b', x: 1 })).toEqual({ project: 'a b' });
+    expect(cleanQaMeta('nope')).toBeNull();
+    expect(cleanQaMeta({ sessionUrl: 'http://x.test/a' })).toEqual({ sessionUrl: 'http://x.test/a' });
   });
   it('the main /server entry does not load the board', () => {
     expect(serverEntry.qaRouter).toBeUndefined();
