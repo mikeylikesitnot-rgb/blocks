@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { ContextMenu, MenuButton, Modal, OverlayProvider, placePopover } from '../src/index.js';
+import { useState } from 'react';
+import { ContextMenu, Menu, MenuButton, Modal, OverlayProvider, placePopover } from '../src/index.js';
 import { inTriangle } from '../src/Menu.jsx';
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -122,6 +123,51 @@ describe('MenuButton items', () => {
     expect(screen.getAllByRole('menu')).toHaveLength(2);
   });
 
+  it('pressing the same letter again cycles through the items starting with it', () => {
+    open();
+    key('d'); expect(focused().textContent).toBe('Duplicate');
+    key('d'); expect(focused().textContent).toBe('Delete');
+    key('d'); expect(focused().textContent).toBe('Date');
+    key('d'); expect(focused().textContent).toBe('Duplicate');
+  });
+
+  it('switching submenus places the new one by its own item and starts it fresh', () => {
+    open();
+    key('m'); key('ArrowRight');
+    const label = screen.getByRole('menuitem', { name: 'Label as…' });
+    label.getBoundingClientRect = () => rect(10, 400, 160, 32);
+    label.focus();
+    key('ArrowRight');
+    const menus = screen.getAllByRole('menu');
+    expect(menus).toHaveLength(2);
+    expect(menus[1].getAttribute('aria-label')).toBe('Label as…');
+    expect(menus[1].style.top).toBe('400px');
+    expect(focused().textContent).toBe('Work');
+  });
+
+  it('keys a submenu handles never reach its parent', () => {
+    const onClose = vi.fn();
+    const anchor = { current: document.body };
+    render(<Menu anchorRef={anchor} open onClose={onClose} items={[
+      { label: 'Top' }, { label: 'More…', items: [{ label: 'Off', disabled: true }] },
+    ]} />);
+    key('m'); key('ArrowRight');
+    expect(focused().textContent).toMatch(/More/); // nothing to focus in the submenu
+    fireEvent.keyDown(screen.getAllByRole('menu')[1], { key: 'ArrowDown' });
+    expect(focused().textContent).toMatch(/More/); // the parent didn't move
+    fireEvent.keyDown(screen.getAllByRole('menu')[1], { key: 'Tab' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('a Menu opened without taking focus leaves it put while the pointer crosses it', () => {
+    render(<><input aria-label="Search" /></>);
+    const input = screen.getByLabelText('Search');
+    input.focus();
+    render(<Menu anchorRef={{ current: input }} open autoFocus={false} onClose={() => {}} items={[{ label: 'Honda' }, { label: 'Toyota' }]} />);
+    fireEvent.pointerMove(screen.getByRole('menuitem', { name: 'Toyota' }), { pointerType: 'mouse', clientX: 5, clientY: 5 });
+    expect(focused()).toBe(input);
+  });
+
   it('Tab closes the whole menu', () => {
     open();
     key('Tab');
@@ -237,16 +283,56 @@ describe('ContextMenu', () => {
     expect(screen.getByRole('menu')).toBeTruthy();
   });
 
-  it('a tap on a menu item after a long press still works', () => {
+  it('the click ending a long press never picks the item under the finger; a later tap does', () => {
     vi.useFakeTimers();
     const archive = vi.fn();
     area({ archive });
     fireEvent.pointerDown(screen.getByText('Row'), { pointerType: 'touch', clientX: 50, clientY: 60 });
     act(() => { vi.advanceTimersByTime(500); });
     const item = screen.getByRole('menuitem', { name: 'Archive' });
+    fireEvent.click(item); // the lift, landing on the menu that just opened
+    expect(archive).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(500); });
     fireEvent.pointerDown(item, { pointerType: 'touch' });
     fireEvent.click(item);
     expect(archive).toHaveBeenCalledTimes(1);
+  });
+
+  it('check marks follow the app state while the menu is open', () => {
+    function Live() {
+      const [on, setOn] = useState(false);
+      return <ContextMenu items={[{ label: 'Pinned', checked: on, keepOpen: true, onClick: () => setOn((v) => !v) }]}><span>Row</span></ContextMenu>;
+    }
+    render(<Live />);
+    fireEvent.contextMenu(screen.getByText('Row'));
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Pinned' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Pinned' }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('inside another ContextMenu, the inner one wins (right-click and long press)', () => {
+    vi.useFakeTimers();
+    render(<ContextMenu items={[{ label: 'List action' }]}>
+      <ContextMenu items={[{ label: 'Row action' }]}><span>Row</span></ContextMenu>
+      <span>Background</span>
+    </ContextMenu>);
+    fireEvent.contextMenu(screen.getByText('Row'));
+    expect(screen.getAllByRole('menu')).toHaveLength(1);
+    expect(screen.getByRole('menuitem', { name: 'Row action' })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    fireEvent.pointerDown(screen.getByText('Row'), { pointerType: 'touch', clientX: 5, clientY: 5 });
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(screen.getAllByRole('menu')).toHaveLength(1);
+    expect(screen.getByRole('menuitem', { name: 'Row action' })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    fireEvent.contextMenu(screen.getByText('Background'));
+    expect(screen.getByRole('menuitem', { name: 'List action' })).toBeTruthy();
+  });
+
+  it('closes when the page scrolls', () => {
+    area();
+    fireEvent.contextMenu(screen.getByText('Row'), { clientX: 10, clientY: 10 });
+    fireEvent.scroll(window);
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('Shift+F10 opens it at the focused element and Esc gives focus back', () => {

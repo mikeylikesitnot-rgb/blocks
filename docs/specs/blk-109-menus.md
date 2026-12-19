@@ -47,6 +47,26 @@ stop building their own (Postbox `src/ContextMenu.tsx`).
 - jsdom has no `PointerEvent`. The menu and popover tests add a small one, so `pointerType` and coordinates
   reach the handlers. That also makes BLK-108's "no tooltip on touch" test a real check.
 
+## Review fixes (fresh-eyes review)
+
+- Switching from one fly-out to another remounts the submenu (keyed by item), so it is placed by its own item
+  and doesn't carry the old one's open sub-submenu.
+- ContextMenu keeps the clicked target, not a copy of the items, and reads `items` on every render, so check
+  marks follow app state while it is open.
+- In nested ContextMenus the inner one wins: right-click checks `defaultPrevented`, and a long press is claimed
+  on the native event.
+- Keys a submenu handles (Tab, arrows on an empty list) stop there and never reach the parent.
+- Hover moves focus only when focus is already in the menu, so a Menu opened from a text field keeps the caret.
+- ContextMenu closes on scroll, like native menus. The click ending a long press can't pick the item under the
+  finger for 400ms. The one-open-at-a-time slot is cleared on close.
+- Menu labels wrap again, as they did before. A no-wrap ellipsis would have cut off long labels in existing
+  Drive, PDF and Marketplace menus.
+- Pressing the same letter again cycles through the items starting with it.
+
+**Known limitation:** a fly-out's `role="menu"` box is a DOM child of its parent menu box, not of its menuitem.
+That keeps the Popover Esc stack working. It is linked by `aria-controls` and `aria-expanded`, but axe may
+report aria-required-children. Radio items are not wrapped in `role="group"`.
+
 ## Not doing
 
 - Moving Postbox onto it (its own story in its repo).

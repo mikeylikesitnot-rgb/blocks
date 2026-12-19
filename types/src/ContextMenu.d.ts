@@ -17,14 +17,16 @@ export function pointAnchor(x?: any, y?: any, back?: any): {
 /**
  * Right-click menu for an area (a row, a card, a file). Opens at the pointer on right-click,
  * after a 500ms press on touch screens (a drift of more than 10px cancels it), and at the focused
- * element on Shift+F10 or the Menu key. Esc puts focus back where it was.
+ * element on Shift+F10 or the Menu key. Esc and picks put focus back where it was; scrolling closes it.
  *   <ContextMenu items={[{ label: 'Archive', onClick }, { label: 'Move to…', items: folders }]}>
  *     <Row … />
  *   </ContextMenu>
  * `items` is the same list Menu takes, or a function of the event's target element that returns
- * it, so one wrapper can serve many rows. No items (empty, or the function returns null) leaves
- * the browser's own menu alone; so does `disabled`. The click that ends a long press is swallowed,
- * so a row doesn't also open. `as` sets the wrapper element (default 'div'); `label` names the menu.
+ * it, so one wrapper can serve many rows; it is read again on every render while the menu is
+ * open, so check marks follow your state. No items (empty, or the function returns null) leaves
+ * the browser's own menu alone; so does `disabled`. Inside another ContextMenu, the inner one
+ * wins. The click that ends a long press is swallowed, so a row doesn't also open.
+ * `as` sets the wrapper element (default 'div'); `label` names the menu.
  */
 export function ContextMenu({ items, children, disabled, label, as: Tag, className, pages, onOpenChange }?: {
     items?: any;

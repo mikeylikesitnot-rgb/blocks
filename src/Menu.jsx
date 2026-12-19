@@ -19,6 +19,7 @@ const OPEN_DELAY = 120; // hover on an item with a submenu
 const SWITCH_DELAY = 300; // pointer heading for an open submenu across another item
 const TYPE_RESET = 600;
 
+const textOf = (label) => (typeof label === 'string' || typeof label === 'number' ? String(label) : undefined);
 const isAction = (it) => it && it !== 'sep' && !it.heading;
 const hasSub = (it) => isAction(it) && Array.isArray(it.items);
 const itemsOf = (el) => (el ? [...el.querySelectorAll(':scope > .mk-menu-item:not(:disabled)')] : []);
@@ -94,11 +95,13 @@ function MenuLevel({
     const all = itemsOf(box.current);
     const i = all.indexOf(document.activeElement);
     const go = (n) => { e.preventDefault(); e.stopPropagation(); all[n]?.focus(); };
-    if (e.key === 'ArrowDown') { if (all.length) go((i + 1) % all.length); return; }
-    if (e.key === 'ArrowUp') { if (all.length) go((i - 1 + all.length) % all.length); return; }
+    // A fly-out sits inside its parent in React's tree: keys it handles must not reach the parent.
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) && !all.length) { e.preventDefault(); e.stopPropagation(); return; }
+    if (e.key === 'ArrowDown') { go((i + 1) % all.length); return; }
+    if (e.key === 'ArrowUp') { go((i - 1 + all.length) % all.length); return; }
     if (e.key === 'Home') { go(0); return; }
     if (e.key === 'End') { go(all.length - 1); return; }
-    if (e.key === 'Tab') { onCloseAll('tab'); return; }
+    if (e.key === 'Tab') { e.stopPropagation(); onCloseAll('tab'); return; }
     if (e.key === 'ArrowLeft') { if (back()) { e.preventDefault(); e.stopPropagation(); } return; }
     if (e.key === 'ArrowRight' && i >= 0) {
       const at = Number(all[i].dataset.index);
@@ -112,10 +115,12 @@ function MenuLevel({
       t.text = now - t.at > TYPE_RESET ? e.key.toLowerCase() : t.text + e.key.toLowerCase();
       t.at = now;
       const name = (el) => (el.querySelector('.mk-menu-label')?.textContent || '').trim().toLowerCase();
-      const from = t.text.length > 1 ? Math.max(i, 0) : i + 1;
+      // "ddd" cycles through the D items; "de" narrows to the item starting "de".
+      const q = /^(.)\1+$/.test(t.text) ? t.text[0] : t.text;
+      const from = q.length > 1 ? Math.max(i, 0) : i + 1;
       for (let k = 0; k < all.length; k += 1) {
         const el = all[(from + k) % all.length];
-        if (name(el).startsWith(t.text)) { go(all.indexOf(el)); return; }
+        if (name(el).startsWith(q)) { go(all.indexOf(el)); return; }
       }
       e.stopPropagation();
     }
@@ -129,7 +134,10 @@ function MenuLevel({
     const pt = { x: e.clientX, y: e.clientY };
     const prev = last.current;
     last.current = pt;
-    if (document.activeElement !== e.currentTarget) e.currentTarget.focus({ preventScroll: true });
+    // Hover moves focus only when focus is already in the menu (a menu opened without taking focus,
+    // e.g. from a text field, keeps the caret where it is).
+    const root = e.currentTarget.closest('.mk-menu-root');
+    if (document.activeElement !== e.currentTarget && root?.contains(document.activeElement)) e.currentTarget.focus({ preventScroll: true });
     if (pages) return;
     if (sub && sub.index === i) { clearTimeout(timer.current); return; }
     const r = subBox.current?.getBoundingClientRect();
@@ -149,7 +157,7 @@ function MenuLevel({
   const openItem = sub && shown[sub.index];
   return (
     <Popover anchorRef={anchorRef} open placement={placement} offset={offset} closeOnScroll={closeOnScroll}
-      boxRef={box} id={id} role="menu" aria-label={owner ? owner.label : label} aria-labelledby={owner ? undefined : labelledBy}
+      boxRef={box} id={id} role="menu" aria-label={owner ? textOf(owner.label) : label} aria-labelledby={owner ? undefined : labelledBy}
       tabIndex={-1} className={className} onKeyDown={onKeyDown}
       onPointerEnter={onEnter}
       onClose={(why) => {
@@ -198,8 +206,8 @@ function MenuLevel({
       })}
       {owner && !shown.length && <p className="mk-menu-empty">Nothing to choose</p>}
       {openItem && (
-        <MenuLevel items={openItem.items} onCloseAll={onCloseAll} autoFocus={sub.focus} anchorRef={subAnchor} boxRef={subBox}
-          placement="right-start" offset={2} id={subId} className="mk-menu mk-menu-sub" label={openItem.label}
+        <MenuLevel key={sub.index} items={openItem.items} onCloseAll={onCloseAll} autoFocus={sub.focus} anchorRef={subAnchor} boxRef={subBox}
+          placement="right-start" offset={2} id={subId} className="mk-menu mk-menu-sub" label={textOf(openItem.label)}
           onEnter={() => clearTimeout(timer.current)} onPopoverClose={() => { closeSub(); return undefined; }}
           onBack={() => { const el = subAnchor.current; closeSub(); el?.focus(); }} />
       )}
@@ -228,7 +236,7 @@ export function Menu({
   if (!open || paged == null) return null;
   return (
     <MenuLevel items={items} pages={paged} autoFocus={autoFocus} anchorRef={anchorRef} placement={placement} offset={offset}
-      closeOnScroll={closeOnScroll} id={id} className={cx('mk-menu', className)} label={label} labelledBy={labelledBy}
+      closeOnScroll={closeOnScroll} id={id} className={cx('mk-menu mk-menu-root', className)} label={label} labelledBy={labelledBy}
       onCloseAll={(why) => onClose?.(why)} onPopoverClose={(why) => onClose?.(why)} />
   );
 }
