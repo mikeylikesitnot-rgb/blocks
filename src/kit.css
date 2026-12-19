@@ -676,6 +676,8 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 }
 .mk-palette-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mk-palette-back:focus-visible { outline: 2px solid var(--mk-focus); outline-offset: 1px; }
+.mk-palette-status-area:empty { display: none; }
+.mk-palette-status-area { padding: 0 var(--mk-space-2); }
 .mk-palette-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--mk-space-2); }
 .mk-palette-group + .mk-palette-group { margin-top: var(--mk-space-2); }
 .mk-palette-heading { padding: var(--mk-space-2) var(--mk-space-3) var(--mk-space-1); font-size: var(--mk-text-xs); font-weight: 600; color: var(--mk-muted); }

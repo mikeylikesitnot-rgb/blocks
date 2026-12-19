@@ -31,8 +31,8 @@ export function formatKeys(keys?: any, mac?: any): string;
 export function normalizeTable(table?: any): any[];
 /** Every registered entry, newest table last; re-renders when a label or key changes. */
 export function useHotkeyTable(): any[];
-/** Is any mounted table bound to this key? NavMenu asks before taking ⌘K. */
-export function hotkeyBound(keys?: any): boolean;
+/** Is any mounted table bound to this key, for a press on `target`? NavMenu asks before taking ⌘K. */
+export function hotkeyBound(keys?: any, target?: any): boolean;
 /**
  * Registers `table` while the component is mounted. The table may change on
  * every render (new functions each time); the latest one is always used.

@@ -40,7 +40,7 @@ export function ShortcutSheet({ open: openProp, onOpenChange, extra = [], hotkey
   const setOpenRef = useRef(setOpen);
   setOpenRef.current = setOpen;
 
-  useHotkeys(hotkey ? [{ keys: hotkey, label: 'Keyboard shortcuts', group: 'General', run: () => setOpenRef.current(!openRef.current) }] : []);
+  useHotkeys(hotkey ? [{ keys: hotkey, label: 'Keyboard shortcuts', group: 'General', repeat: false, run: () => setOpenRef.current(!openRef.current) }] : []);
   useEffect(() => {
     const on = () => setOpenRef.current(true);
     window.addEventListener(SHORTCUTS_OPEN_EVENT, on);

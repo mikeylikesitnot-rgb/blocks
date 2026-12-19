@@ -64,7 +64,8 @@ const loose = (key) => key.length === 1 && !/[a-z0-9]/.test(key);
 function eventKey(e) {
   const k = String(e.key || '').toLowerCase();
   // ⌥ on a Mac turns letters into symbols (⌥K → ˚): fall back to the physical key.
-  if (e.altKey && e.code && /^Key[A-Z]$/.test(e.code) && !/^[a-z]$/.test(k)) return e.code.slice(3).toLowerCase();
+  // Non-Latin layouts (Ctrl+K reports "л" on Russian) do the same with ⌘ or Ctrl held.
+  if ((e.altKey || e.metaKey || e.ctrlKey) && e.code && /^Key[A-Z]$/.test(e.code) && !/^[a-z]$/.test(k)) return e.code.slice(3).toLowerCase();
   return k === 'spacebar' ? ' ' : k;
 }
 
@@ -114,11 +115,17 @@ const tables = []; // [{ ref }] oldest first
 const subs = new Set();
 let snapshot = [];
 let sig = '';
+const kw = (k) => (Array.isArray(k) ? k.join(' ') : k || '');
 function notify() {
   const all = [];
-  for (const t of tables) for (const en of t.entries()) all.push(en);
-  const next = all.map((en) => `${en.keys.join('|')}\u0001${en.label || ''}\u0001${en.group || ''}\u0001${en.hidden ? 1 : 0}\u0001${en.palette === false ? 0 : 1}`).join('\u0002') + (isMac() ? 'm' : 'w');
-  if (next === sig && snapshot.length === all.length) { snapshot.splice(0, snapshot.length, ...all); return; }
+  for (const t of tables) {
+    t.entries().forEach((en, i) => {
+      // run forwards to the table's latest entry, so a palette row never calls an old closure.
+      all.push({ ...en, run: en.run ? (...a) => t.entries()[i]?.run?.(...a) : undefined });
+    });
+  }
+  const next = all.map((en) => [en.keys.join('|'), en.label || '', en.group || '', en.id ?? '', kw(en.keywords), en.hidden ? 1 : 0, en.disabled ? 1 : 0, en.run ? 1 : 0, en.palette === false ? 0 : 1].join('\u0001')).join('\u0002') + (isMac() ? 'm' : 'w');
+  if (next === sig) return;
   sig = next;
   snapshot = all;
   subs.forEach((f) => f());
@@ -141,15 +148,17 @@ export function useHotkeyTable() {
   return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => snapshot, () => snapshot);
 }
 
-/** Is any mounted table bound to this key? NavMenu asks before taking ⌘K. */
-export function hotkeyBound(keys) {
+/** Is any mounted table bound to this key, for a press on `target`? NavMenu asks before taking ⌘K. */
+export function hotkeyBound(keys, target) {
   const want = parseKeys(keys)[0];
   if (!want) return false;
   const same = (a, b) => a.length === b.length && a.every((c, i) => ['key', 'mod', 'ctrl', 'meta', 'alt', 'shift'].every((f) => c[f] === b[i][f]));
-  return tables.some((t) => t.entries().some((en) => !en.disabled && en.run && en.parsed.some((s) => same(s, want))));
+  const blocked = (en) => !!target && ((!en.anywhere && inside(target)) || (en.inInputs === false && typing(target)));
+  return tables.some((t) => t.entries().some((en) => !en.disabled && en.run && !blocked(en) && en.parsed.some((s) => same(s, want))));
 }
 
-const typing = (el) => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
+const NOT_TEXT = /^(checkbox|radio|range|button|submit|reset|color|file|image)$/i;
+const typing = (el) => !!el && ((el.tagName === 'INPUT' && !NOT_TEXT.test(el.type)) || /^(TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
 const inside = (el) => !!el?.closest?.('[role="dialog"], [role="alertdialog"], [role="menu"], .mk-popover');
 
 let pending = null; // { at, tails: [{ rest, en }] }
@@ -178,10 +187,11 @@ function onKeyDown(e) {
   // Finish a sequence ("g" then "i").
   const now = Date.now();
   if (pending && now - pending.at <= SEQUENCE_MS && !e.repeat) {
-    const hit = pending.tails.find((t) => matchChord(e, t.rest[0], mac));
+    const ok = (t) => matchChord(e, t.rest[0], mac) && (t.en.inInputs || !typing(target)) && (t.en.anywhere || !inside(target));
+    const hit = pending.tails.find(ok);
     if (hit) {
       if (hit.rest.length === 1) { fire(hit.en); return; }
-      pending = { at: now, tails: pending.tails.filter((t) => matchChord(e, t.rest[0], mac)).map((t) => ({ rest: t.rest.slice(1), en: t.en })) };
+      pending = { at: now, tails: pending.tails.filter(ok).map((t) => ({ rest: t.rest.slice(1), en: t.en })) };
       e.preventDefault();
       return;
     }
@@ -190,7 +200,7 @@ function onKeyDown(e) {
 
   for (const en of all) {
     for (const seq of en.parsed) {
-      if (seq.length === 1 && matchChord(e, seq[0], mac) && usable(en, seq)) { if (e.repeat && en.repeat === false) return; fire(en); return; }
+      if (seq.length === 1 && matchChord(e, seq[0], mac) && usable(en, seq)) { if (e.repeat && en.repeat === false) { e.preventDefault(); return; } fire(en); return; }
     }
   }
   if (e.repeat) return;

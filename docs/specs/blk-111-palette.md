@@ -37,3 +37,16 @@ As the owner, I want ⌘K and "?" from one shortcut table, so every app gets fas
 
 - Moving Project Hub off its own CommandPalette (follow-up in Project Hub).
 - Keys people can rebind; keys that work across the whole computer.
+
+## Review fixes
+
+- Palette rows for hotkey entries forward to the table's latest `run`, so they never call an old closure; `disabled`, `id`, `keywords` and whether `run` is set now update the palette and sheet.
+- NavMenu page changes reach the palette under StrictMode (notify in an effect keyed on items, searchExtra, value, label).
+- Focus stays in the search box after opening a nested page or going back.
+- The second key of a sequence is rechecked against fields and dialogs, so "g" then typing "i" in a field does nothing.
+- Holding ⌘K doesn't flicker the palette (toggles ignore key repeat); the palette's own key (any `hotkey`, matched like useHotkeys) closes it.
+- Keys on nested commands and on `href`-only commands are registered too.
+- Ctrl+K inside another dialog is left to NavMenu (as before), not to the browser.
+- Status lines (Searching…, nothing matches) sit outside the listbox; commands with the same label in different groups get different ids.
+- Also: ⌘/Ctrl keys match by physical key on non-Latin layouts; checkboxes, radios and ranges don't count as typing.
+- Left as is: shifted digits (`shift+1`) can't be bound; shadow-DOM fields; `run` gets no event when picked from the palette; phone notch inset on the full-screen sheet.

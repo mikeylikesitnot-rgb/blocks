@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { useState } from 'react';
-import { CommandPalette, NavMenu, ShortcutSheet, useHotkeys, formatKeys, fuzzyMatch, openCommandPalette, Keys } from '../src/index.js';
+import { StrictMode, useState } from 'react';
+import { CommandPalette, Modal, NavMenu, ShortcutSheet, useHotkeys, formatKeys, fuzzyMatch, openCommandPalette, Keys } from '../src/index.js';
 import { parseChord, setMacForTests, hotkeyBound } from '../src/hotkeys.js';
 
 beforeEach(() => setMacForTests(false));
@@ -254,5 +254,86 @@ describe('ShortcutSheet', () => {
     expect(heads).toEqual(['Go to', 'Actions', 'General']);
     const rows = [...d.querySelectorAll('.mk-shortcuts-row')].map((r) => r.textContent);
     expect(rows).toEqual(['Go to inventoryGthenI', 'Save⌘Sor⌃Enter', 'Keyboard shortcuts?', 'Search pages and commands⌘K']);
+  });
+});
+
+describe('review fixes', () => {
+  it('a palette row runs the latest function and drops an entry once it is disabled', async () => {
+    const seen = [];
+    function Page({ n, off }) { useHotkeys([{ label: 'Save', disabled: off, run: () => seen.push(n) }]); return null; }
+    const cmds = [];
+    const { rerender } = render(<><Page n={0} /><CommandPalette commands={cmds} /></>);
+    rerender(<><Page n={2} /><CommandPalette commands={cmds} /></>);
+    act(() => openCommandPalette());
+    await tick();
+    fireEvent.click(within(dialog()).getByText('Save'));
+    await tick();
+    expect(seen).toEqual([2]);
+    rerender(<><Page n={3} off /><CommandPalette commands={cmds} /></>);
+    act(() => openCommandPalette());
+    await tick();
+    expect(options()).not.toContain('Save');
+  });
+
+  it('NavMenu page changes reach the palette under StrictMode', async () => {
+    function Host() {
+      const [items, setItems] = useState(NAV);
+      return <><button type="button" onClick={() => setItems([...NAV, { value: 'new', label: 'Brand new page' }])}>Add</button>
+        <NavMenu prefKey="t.menu2" items={items} value="home" onChange={() => {}} /><CommandPalette /></>;
+    }
+    render(<StrictMode><Host /></StrictMode>);
+    fireEvent.click(screen.getByText('Add'));
+    await tick();
+    act(() => openCommandPalette());
+    await tick();
+    expect(options()).toContain('Brand new pageAdmin');
+  });
+
+  it('keeps focus in the box after opening a nested page and going back', async () => {
+    render(<CommandPalette commands={[{ label: 'Theme', items: [{ label: 'Light', run: () => {} }] }]} />);
+    act(() => openCommandPalette());
+    await tick();
+    fireEvent.click(within(dialog()).getByText('Theme'));
+    await tick();
+    expect(document.activeElement).toBe(input());
+    fireEvent.click(within(dialog()).getByRole('button', { name: /Back from Theme/ }));
+    await tick();
+    expect(document.activeElement).toBe(input());
+  });
+
+  it('does not finish a sequence in a text field, ignores key repeat, and binds nested command keys', async () => {
+    const go = vi.fn(); const dark = vi.fn();
+    function Page() { useHotkeys([{ keys: 'g i', run: go }]); return <input aria-label="Field" />; }
+    render(<><Page /><CommandPalette commands={[{ label: 'Theme', items: [{ label: 'Dark', keys: 'mod+shift+d', run: dark }] }]} /></>);
+    key('g', {}, document.body);
+    key('i', {}, screen.getByLabelText('Field'));
+    expect(go).not.toHaveBeenCalled();
+    key('k', { ctrlKey: true }, document.body);
+    await tick();
+    key('k', { ctrlKey: true, repeat: true }, input());
+    await tick();
+    expect(dialog()).not.toBeNull();
+    key('Escape', {}, input());
+    await tick();
+    key('d', { ctrlKey: true, shiftKey: true }, document.body);
+    await tick();
+    expect(dark).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets NavMenu keep Ctrl+K inside another dialog', async () => {
+    render(<><App /><Modal open onClose={() => {}} title="Edit"><input aria-label="Name" /></Modal></>);
+    await tick();
+    const e = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true });
+    screen.getByLabelText('Name').dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(document.querySelector('.mk-palette')).toBeNull();
+  });
+
+  it('matches Ctrl+K on a non-Latin layout by the physical key', async () => {
+    const run = vi.fn();
+    function Page() { useHotkeys({ 'mod+k': run }); return null; }
+    render(<Page />);
+    key('л', { ctrlKey: true, code: 'KeyK' }, document.body);
+    expect(run).toHaveBeenCalledTimes(1);
   });
 });

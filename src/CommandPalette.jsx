@@ -4,7 +4,7 @@ import { Modal } from './Overlay.jsx';
 import { SearchInput } from './Inputs.jsx';
 import { ChevronLeftIcon, ChevronRightIcon, SpinnerIcon } from './icons.jsx';
 import { fuzzyItem } from './fuzzy.js';
-import { formatKeys, useHotkeys, useHotkeyTable } from './hotkeys.js';
+import { formatKeys, isMac, matchChord, parseKeys, useHotkeys, useHotkeyTable } from './hotkeys.js';
 import { usePageSource, currentPageSource } from './paletteSources.js';
 import { useExtraSearch } from './NavMenu.jsx';
 import { readPref, writePref } from './prefs.js';
@@ -54,13 +54,24 @@ function pageRows(items, pick) {
 function commandRows(list, prefix = 'cmd:', parent, parentGroup) {
   return (list || []).filter((c) => c && !c.hidden).map((c) => {
     const text = textOf(c);
-    const id = `${prefix}${c.id ?? text}`;
+    const id = `${prefix}${c.id ?? (c.group ? `${c.group}\u0001${text}` : text)}`;
     return {
       id, text, keywords: c.keywords, icon: c.icon, group: c.group || parentGroup || 'Commands', disabled: !!c.disabled,
       detail: c.detail ?? parent, keys: c.keys ? formatKeys(c.keys) : c.shortcut, items: c.items, recent: c.recent,
       run: c.run || c.onClick || (c.href ? () => go(c.href) : undefined),
     };
   });
+}
+/** Commands at any depth (array children) that name keys, as useHotkeys entries. */
+function keyedCommands(list, parentGroup, out = [], depth = 0) {
+  for (const c of list || []) {
+    if (!c || c.hidden || c.disabled) continue;
+    const group = c.group || parentGroup || 'Commands';
+    const runIt = c.run || c.onClick || (c.href ? () => go(c.href) : null);
+    if (c.keys && runIt) out.push({ keys: c.keys, label: textOf(c), group, palette: false, run: runIt });
+    if (Array.isArray(c.items) && depth < 4) keyedCommands(c.items, group, out, depth + 1);
+  }
+  return out;
 }
 const childrenOf = (row) => (typeof row.items === 'function' ? row.items() : row.items) || [];
 
@@ -108,10 +119,8 @@ export function CommandPalette({
 
   // ⌘K, plus every top-level command that names keys (they run from anywhere and show in the ShortcutSheet).
   useHotkeys([
-    ...(hotkey ? [{ keys: hotkey, label: 'Search pages and commands', group: 'General', palette: false, run: () => setOpenRef.current(!openRef.current) }] : []),
-    ...(commands || []).filter((c) => c && c.keys && !c.disabled && (c.run || c.onClick)).map((c) => ({
-      keys: c.keys, label: textOf(c), group: c.group || 'Commands', palette: false, run: c.run || c.onClick,
-    })),
+    ...(hotkey ? [{ keys: hotkey, label: 'Search pages and commands', group: 'General', palette: false, repeat: false, run: () => setOpenRef.current(!openRef.current) }] : []),
+    ...keyedCommands(commands),
   ]);
   useEffect(() => {
     const on = () => setOpenRef.current(true);
@@ -203,6 +212,8 @@ export function CommandPalette({
   const uid = useId();
   const optId = (i) => `${uid}-o${i}`;
   const listRef = useRef(null);
+  const inputRef = useRef(null);
+  const refocus = () => setTimeout(() => inputRef.current?.focus(), 0);
   useEffect(() => { setActive(0); }, [q, stack.length]);
   useEffect(() => {
     if (at < 0) return;
@@ -222,14 +233,17 @@ export function CommandPalette({
       const parentId = row.recentOf || row.id;
       setStack((s) => [...s, { title: row.text, rows: commandRows(childrenOf(row), `${parentId}/`, undefined, row.group) }]);
       setQuery('');
+      refocus();
       return;
     }
     if (row.recent !== false && recentMax > 0) remember(row.recentOf || row.id);
     close();
     run(row.run);
   };
-  const back = () => { setStack((s) => s.slice(0, -1)); setQuery(''); };
+  const back = () => { setStack((s) => s.slice(0, -1)); setQuery(''); refocus(); };
 
+  // The palette's own key closes it again (window keys skip open dialogs).
+  const closeChord = hotkey ? parseKeys(hotkey).find((q1) => q1.length === 1)?.[0] : null;
   const onKeyDown = (e) => {
     const n = flat.length;
     if (e.key === 'ArrowDown') { e.preventDefault(); if (n) setActive((at + 1) % n); }
@@ -239,7 +253,7 @@ export function CommandPalette({
     else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); pick(flat[at]); }
     else if (e.key === 'Backspace' && !query && stack.length) { e.preventDefault(); back(); }
     else if (e.key === 'Escape' && !query && stack.length) { e.preventDefault(); e.stopPropagation(); back(); }
-    else if ((e.metaKey || e.ctrlKey) && !e.altKey && String(e.key).toLowerCase() === 'k' && hotkey === 'mod+k') { e.preventDefault(); close(); }
+    else if (closeChord && matchChord(e, closeChord, isMac())) { e.preventDefault(); if (!e.repeat) close(); }
   };
 
   let i = -1;
@@ -252,6 +266,7 @@ export function CommandPalette({
           </button>
         )}
         <SearchInput
+          ref={inputRef}
           value={query}
           onChange={setQuery}
           onKeyDown={onKeyDown}
@@ -296,10 +311,12 @@ export function CommandPalette({
             })}
           </div>
         ))}
-        {extra.loading && <div className="mk-palette-status" role="status"><SpinnerIcon /> Searching…</div>}
-        {extra.error && <div className="mk-palette-status" role="status">Couldn’t search records</div>}
+      </div>
+      <div className="mk-palette-status-area" role="status">
+        {extra.loading && <div className="mk-palette-status"><SpinnerIcon /> Searching…</div>}
+        {extra.error && <div className="mk-palette-status">Couldn’t search records</div>}
         {!flat.length && !extra.loading && (
-          <p className="mk-palette-empty" role="status">{q ? <>{emptyText} “{q}”</> : 'Nothing here yet'}</p>
+          <p className="mk-palette-empty">{q ? <>{emptyText} “{q}”</> : 'Nothing here yet'}</p>
         )}
       </div>
       <div className="mk-palette-foot" aria-hidden>

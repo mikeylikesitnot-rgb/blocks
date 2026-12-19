@@ -14,7 +14,6 @@ const notify = () => { snap = sources.length ? { ...sources[sources.length - 1].
 export function useProvidePages(source) {
   const holder = useRef(null);
   if (!holder.current) holder.current = { ref: { current: source } };
-  const prev = holder.current.ref.current;
   holder.current.ref.current = source;
   useEffect(() => {
     sources.push(holder.current);
@@ -25,8 +24,7 @@ export function useProvidePages(source) {
       notify();
     };
   }, []);
-  const changed = prev.items !== source.items || prev.searchExtra !== source.searchExtra || prev.value !== source.value;
-  useEffect(() => { if (changed && sources.includes(holder.current)) notify(); });
+  useEffect(() => { if (sources.includes(holder.current)) notify(); }, [source.items, source.searchExtra, source.value, source.label]);
 }
 
 /** The newest NavMenu's pages, or null. Its onChange is read fresh at pick time. */

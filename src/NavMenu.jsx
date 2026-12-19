@@ -285,7 +285,7 @@ export function NavMenu({
       // (shortcut="/" → ⌘/), for an app whose own search already owns ⌘K and "/".
       let combo = typeof shortcut === 'string' ? mod && key === shortcut.toLowerCase() : mod && key === 'k';
       // A CommandPalette (or any useHotkeys table) bound to the same key takes it; "/" stays here.
-      if (combo && hotkeyBound(`mod+${typeof shortcut === 'string' ? shortcut : 'k'}`)) combo = false;
+      if (combo && hotkeyBound(`mod+${typeof shortcut === 'string' ? shortcut : 'k'}`, e.target)) combo = false;
       const slash = shortcut === true && key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(document.activeElement);
       if (!combo && !slash) return;
       e.preventDefault();
