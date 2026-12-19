@@ -95,7 +95,7 @@ export function HubDemo() {
       style={{ '--mk-shell-h': '760px' }}
       sidebar={<NavMenu prefKey="demo.hub.menu" label="Projects" foldable items={nav} value={project} onChange={(v) => { setProject(v); setArea([]); }}
         editing={editingMenu} onEditingChange={setEditingMenu} editButton={false} hint={false}
-        searchExtra={demoRecordSearch} placeholder="Search (⌘K)" />}
+        searchExtra={demoRecordSearch} placeholder="Search (/)" />}
       footer={<div style={{ display: 'grid', gap: 4 }}>
         {/* Edit menu lives in the footer here: editing + onEditingChange + editButton={false} */}
         <Button variant="ghost" size="sm" onClick={() => setEditingMenu(true)} disabled={editingMenu}>Edit menu</Button>

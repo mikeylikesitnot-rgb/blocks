@@ -1333,6 +1333,18 @@
       "spec": "docs/specs/blk-110-accordion.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-111",
+      "name": "Command palette and shortcuts",
+      "area": "Components",
+      "status": "live",
+      "since": "2026-12-19",
+      "description": "One table of keys for the whole app: useHotkeys takes mod combos (⌘ on a Mac, Ctrl elsewhere), plain keys and two-key sequences (\"g i\"), skips plain keys while typing and leaves keys inside dialogs and menus to them. CommandPalette opens on ⌘K and searches the NavMenu's pages (opened through its onChange, with nothing extra to pass), the app's commands, every labelled hotkey and the NavMenu's record search, in groups, with fuzzy ranked matches marked; a command with items opens a page of its own (Backspace goes back), and the last five picks show first. ShortcutSheet opens on \"?\" and lists every labelled key, grouped, with ⌘ or Ctrl to suit the computer. NavMenu hands ⌘K to the palette and keeps \"/\". Takes the CommandPalette and ShortcutSheet parts of BLK-105.",
+      "branch": "blk-111-palette",
+      "spec": "docs/specs/blk-111-palette.md",
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

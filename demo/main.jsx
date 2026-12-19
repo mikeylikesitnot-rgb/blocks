@@ -42,6 +42,9 @@ import { MailBridgeDemo } from './MailBridgeDemo.jsx';
 import { AndroidDemo } from './AndroidDemo.jsx';
 import { PopoverDemo } from './PopoverDemo.jsx';
 import { DisclosureDemo } from './DisclosureDemo.jsx';
+import { DemoPalette, PaletteDemo } from './PaletteDemo.jsx';
+
+const TABS = [{ value: 'components', label: 'Components' }, { value: 'list', label: 'List page' }, { value: 'table', label: 'Table' }, { value: 'filters', label: 'Filters' }, { value: 'popover', label: 'Popover' }, { value: 'accordion', label: 'Accordion' }, { value: 'palette', label: 'Palette' }, { value: 'states', label: 'States' }, { value: 'hub', label: 'Project hub' }, { value: 'editor', label: 'Editor' }, { value: 'attachments', label: 'Attachments' }, { value: 'changelog', label: 'Changelog' }, { value: 'autosave', label: 'Autosave' }, { value: 'sections', label: 'Long page' }, { value: 'sidepane', label: 'Side pane' }, { value: 'qa', label: 'Q&A' }, { value: 'drive', label: 'Files' }, { value: 'marketplace', label: 'Marketplace' }, { value: 'mail-bridge', label: 'Mail bridge' }, { value: 'android', label: 'Android' }, { value: 'pdf', label: 'PDF' }, { value: 'login', label: 'Login' }];
 
 const TRIPS = Array.from({ length: 40 }, (_, i) => ({
   id: i + 1,
@@ -120,7 +123,7 @@ function Demo() {
         }
       >
         <Tabs value={tab} onChange={setTab} label="Sections"
-          items={[{ value: 'components', label: 'Components' }, { value: 'list', label: 'List page', count: rows.length }, { value: 'table', label: 'Table' }, { value: 'filters', label: 'Filters' }, { value: 'popover', label: 'Popover' }, { value: 'accordion', label: 'Accordion' }, { value: 'states', label: 'States' }, { value: 'hub', label: 'Project hub' }, { value: 'editor', label: 'Editor' }, { value: 'attachments', label: 'Attachments' }, { value: 'changelog', label: 'Changelog' }, { value: 'autosave', label: 'Autosave' }, { value: 'sections', label: 'Long page' }, { value: 'sidepane', label: 'Side pane' }, { value: 'qa', label: 'Q&A' }, { value: 'drive', label: 'Files' }, { value: 'marketplace', label: 'Marketplace' }, { value: 'mail-bridge', label: 'Mail bridge' }, { value: 'android', label: 'Android' }, { value: 'pdf', label: 'PDF' }, { value: 'login', label: 'Login' }]} />
+          items={TABS.map((t) => (t.value === 'list' ? { ...t, count: rows.length } : t))} />
       </PageHeader>
 
       {tab === 'components' && (
@@ -269,6 +272,8 @@ function Demo() {
 
       {tab === 'accordion' && <DisclosureDemo />}
 
+      {tab === 'palette' && <PaletteDemo />}
+
       {tab === 'pdf' && <PdfDemo />}
 
       {tab === 'states' && (
@@ -315,6 +320,7 @@ function Demo() {
         footer={<Button onClick={() => setDrawerOpen(false)}>Done</Button>}>
         <p>Work on one item without leaving the list behind it.</p>
       </Modal>
+      <DemoPalette setTab={setTab} setTheme={setTheme} theme={theme} tabs={TABS} />
       <Modal open={innerOpen} onClose={() => setInnerOpen(false)} title="Edit options" size="sm"
         footer={<Button onClick={() => setInnerOpen(false)}>Done</Button>}>
         <Field label="New option"><Input defaultValue="VIP" /></Field>

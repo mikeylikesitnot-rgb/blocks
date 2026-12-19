@@ -9,6 +9,8 @@ import { useSavedPref } from './savedPref.js';
 import { orderColumns } from './ColumnOrder.jsx';
 import { ArrowUpIcon, ArrowDownIcon, GripIcon, StarIcon, EyeIcon, EyeOffIcon, ChevronDownIcon, SearchIcon } from './icons.jsx';
 import { useShell } from './shellContext.js';
+import { hotkeyBound } from './hotkeys.js';
+import { useProvidePages } from './paletteSources.js';
 
 /** Tells SidebarLayout to open its phone menu (NavMenu sends it for its search shortcut). */
 export const SHELL_OPEN_EVENT = 'mk:shell-open';
@@ -186,7 +188,7 @@ export function useNavMenu(prefKey, { load, save, defaultFolded } = {}) {
 }
 
 /** Runs searchExtra for the query after `delay` ms, dropping stale answers. */
-function useExtraSearch(fn, query, min, delay) {
+export function useExtraSearch(fn, query, min, delay) {
   const [state, setState] = useState({ q: '', sections: [], loading: false, error: false });
   const q = String(query || '').trim();
   useEffect(() => {
@@ -224,6 +226,7 @@ const typing = (el) => el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el
  *     ]} />
  *   } />
  * ⌘K / Ctrl+K or "/" focuses the search (and opens the phone menu); Enter opens the first match.
+ * With a CommandPalette on the page, ⌘K opens the palette instead (it lists these pages) and "/" stays here.
  * shortcut="/" makes it ⌘/ / Ctrl+/ only (any key works); shortcut={false} turns it off.
  * editing + onEditingChange drive edit mode from outside; editButton={false} drops the
  * built-in "Edit menu" button (Done / Reset menu still show while editing); hint={false}
@@ -246,6 +249,8 @@ export function NavMenu({
   look = 'list', favoritesIcon,
 }) {
   const nav = useNavMenu(prefKey, { load, save, defaultFolded });
+  // A CommandPalette on the page lists these pages and opens them through onChange.
+  useProvidePages({ items, value, onChange, searchExtra, searchMin, searchDelay, label });
   const { rail } = useShell();
   // look="tree": big headings with their own icon that fold, plain indented
   // pages under them (no page icons), the current page in --mk-nav-accent.
@@ -278,7 +283,9 @@ export function NavMenu({
       const mod = (e.metaKey || e.ctrlKey) && !e.altKey;
       // true: ⌘K / Ctrl+K and a bare "/". A string: ⌘ or Ctrl plus that key only
       // (shortcut="/" → ⌘/), for an app whose own search already owns ⌘K and "/".
-      const combo = typeof shortcut === 'string' ? mod && key === shortcut.toLowerCase() : mod && key === 'k';
+      let combo = typeof shortcut === 'string' ? mod && key === shortcut.toLowerCase() : mod && key === 'k';
+      // A CommandPalette (or any useHotkeys table) bound to the same key takes it; "/" stays here.
+      if (combo && hotkeyBound(`mod+${typeof shortcut === 'string' ? shortcut : 'k'}`)) combo = false;
       const slash = shortcut === true && key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(document.activeElement);
       if (!combo && !slash) return;
       e.preventDefault();

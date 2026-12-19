@@ -15,8 +15,8 @@ From the 2026-12-18 app review (in build order):
 3. **BLK-105 UI pieces from Postbox and Project Hub:** As the owner, I want the generic pieces Postbox and Project Hub built for themselves in Blocks, so any app can use them.
    - [x] `ContextMenu`: done in BLK-109
    - [ ] `PaneResizer` + `usePaneWidth` (drag-to-resize split views, remembered; Postbox `components.tsx`)
-   - [ ] `ShortcutSheet` ("?" lists every shortcut from one table; Postbox `ShortcutSheet.tsx` + `shortcuts.ts`)
-   - [ ] `CommandPalette` (Project Hub `CommandPalette.tsx`), `ChipInput` (Postbox `RecipientInput.tsx`)
+   - [x] `ShortcutSheet` and `CommandPalette`: done in BLK-111
+   - [ ] `ChipInput` (Postbox `RecipientInput.tsx`): moves to BLK-112
 4. **BLK-106 Blocks look without React:** As the owner, I want apps that aren't React (SnagIt, edge-workspace-switcher, labadmin) to load `tokens.css` + `kit.css` and use `mk-*` classes, so they look like the rest without a rewrite.
    - [ ] README section: how to link the two files from the installed package, and which `mk-*` classes work without JS (button, input, badge, card, banner)
    - [ ] Demo page that is plain HTML with only the CSS, checked at 390px and 1280px, light and dark
@@ -25,13 +25,10 @@ From the 2026-12-18 app review (in build order):
 
 From the 2026-12-19 UI research (ranked; full list and sources in [docs/research/2026-12-ui-features.md](docs/research/2026-12-ui-features.md)). After BLK-103 to BLK-106:
 
-6. **BLK-111 Command palette and shortcuts:** As the owner, I want Cmd-K and "?" from one shortcut table, so every app gets fast navigation. Takes over CommandPalette and ShortcutSheet from BLK-105.
-   - [ ] `useHotkeys(table)`, `CommandPalette` (fuzzy search, groups, nested pages, recent), `ShortcutSheet`
-   - [ ] NavMenu items show in the palette automatically
-7. **BLK-112 Combobox and ChipInput:** As the owner, I want a searchable picker (async options, "create new") and a chip input, for customers, vehicles, labels and recipients. Takes over ChipInput from BLK-105.
-8. **BLK-113 Bottom tab bar and breadcrumbs:** As the owner, I want the Shell to show a labeled bottom tab bar on phones (at most 5, from the same nav list) and `Breadcrumbs` on deep pages.
-9. **BLK-114 Date pickers:** As the owner, I want `DatePicker` and `DateRangePicker` with presets (Today, Last 7 days, This month) that work with RangeFilter and URL state.
-10. **BLK-115 Public site kit (`@mn/blocks/site`):** As the owner, I want landing-page sections in Blocks styling, so public pages are put together from parts and not written from scratch.
+6. **BLK-112 Combobox and ChipInput:** As the owner, I want a searchable picker (async options, "create new") and a chip input, for customers, vehicles, labels and recipients. Takes over ChipInput from BLK-105.
+7. **BLK-113 Bottom tab bar and breadcrumbs:** As the owner, I want the Shell to show a labeled bottom tab bar on phones (at most 5, from the same nav list) and `Breadcrumbs` on deep pages.
+8. **BLK-114 Date pickers:** As the owner, I want `DatePicker` and `DateRangePicker` with presets (Today, Last 7 days, This month) that work with RangeFilter and URL state.
+9. **BLK-115 Public site kit (`@mn/blocks/site`):** As the owner, I want landing-page sections in Blocks styling, so public pages are put together from parts and not written from scratch.
    - [ ] `SiteHeader` with mega menu (grouped, opens on click on touch) and a drill-down mobile drawer
    - [ ] `Hero`, `LogoStrip`, `FeatureGrid`, `Stats`, `Testimonials`, `Pricing`, `Faq` (uses Accordion), `CtaBand`, `SiteFooter`
    - [ ] A demo landing page made only from these, checked at 390px and 1280px in light and dark
@@ -50,6 +47,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-19: v0.106.0 Command palette and shortcuts (BLK-111): `useHotkeys` table (mod combos, sequences), `CommandPalette` (NavMenu pages, commands, records, fuzzy, nested pages, recent), `ShortcutSheet` and `Keys`; NavMenu hands ⌘K to the palette and keeps "/"; spec [docs/specs/blk-111-palette.md](docs/specs/blk-111-palette.md)
 - 2026-12-19: v0.105.0 Accordion and Disclosure (BLK-110): native `<details>`, inline/card/plain looks, `single`, `saveKey`, heading `level`, smooth open where supported; Mail bridge Server settings moved onto it; spec [docs/specs/blk-110-accordion.md](docs/specs/blk-110-accordion.md)
 - 2026-12-19: v0.104.0 Dropdown and context menus (BLK-109): `Menu` (submenus that fly out or page on phones, check/radio items, headings, shortcuts, typeahead, safe triangle), MenuButton on it with the new item options, `ContextMenu` (right-click, long press, Shift+F10); spec [docs/specs/blk-109-menus.md](docs/specs/blk-109-menus.md)
 - 2026-12-19: v0.103.1 `@mn/blocks/qa` types `QaBoardAnswer` / `QaBoardQuestion` for answerExtra and questionExtra (moved from Project Hub's blocks.d.ts as PH-345 deletes it)

@@ -85,6 +85,13 @@ export function useNavMenu(prefKey?: any, { load, save, defaultFolded }?: { load
     moveTo: (group?: any, keys?: any, value?: any, to?: any) => void;
     reset: () => any;
 };
+/** Runs searchExtra for the query after `delay` ms, dropping stale answers. */
+export function useExtraSearch(fn?: any, query?: any, min?: any, delay?: any): {
+    q: string;
+    sections: any[];
+    loading: boolean;
+    error: boolean;
+};
 /**
  * Sidebar menu people can search, star favorites in, and rearrange. Takes the
  * same items as NavList (plus `keywords` for other names a page goes by, and
@@ -97,6 +104,7 @@ export function useNavMenu(prefKey?: any, { load, save, defaultFolded }?: { load
  *     ]} />
  *   } />
  * ⌘K / Ctrl+K or "/" focuses the search (and opens the phone menu); Enter opens the first match.
+ * With a CommandPalette on the page, ⌘K opens the palette instead (it lists these pages) and "/" stays here.
  * shortcut="/" makes it ⌘/ / Ctrl+/ only (any key works); shortcut={false} turns it off.
  * editing + onEditingChange drive edit mode from outside; editButton={false} drops the
  * built-in "Edit menu" button (Done / Reset menu still show while editing); hint={false}

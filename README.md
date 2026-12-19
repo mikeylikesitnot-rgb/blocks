@@ -189,6 +189,31 @@ browser's find-in-page opens a closed section on a match.
 `plain` rows; several sections open at once unless you pass `single`. `saveKey` remembers which are open in
 this browser. Pass `open` + `onToggle` (or `value` + `onChange`) to control them.
 
+## Command palette and shortcuts
+
+v0.106.0+. One table of keys feeds both: `useHotkeys` registers them, `CommandPalette` (⌘K) offers them as
+commands next to the app's pages, and `ShortcutSheet` ("?") lists them.
+
+```jsx
+useHotkeys([
+  { keys: 'g i', label: 'Go to inventory', group: 'Go to', run: () => setTab('inventory') },
+  { keys: 'mod+s', label: 'Save', group: 'Actions', run: save },  // mod = ⌘ on a Mac, Ctrl elsewhere
+  { label: 'Export CSV', group: 'Actions', run: exportCsv },       // no key: a palette command only
+]);
+
+<CommandPalette commands={[
+  { label: 'New lead', group: 'Create', keys: 'n l', run: newLead },
+  { label: 'Theme', items: [{ label: 'Light', run: () => setTheme('light') }, { label: 'Dark', run: () => setTheme('dark') }] },
+]} />
+<ShortcutSheet />
+```
+
+Pages come from the `NavMenu` on the page with nothing extra to pass: the palette lists its items, opens
+them through its `onChange` and runs its `searchExtra` for records. With a palette mounted, NavMenu hands ⌘K
+over and keeps "/" for its own search box. Matching is fuzzy ("inv rep" finds "Inventory report"); the last
+five picks show first. Plain keys and sequences are ignored while typing in a field; keys pressed inside a
+dialog or menu are left to it.
+
 ## Saved list filters
 
 The rules are AutoDealer's `docs/decisions/list-filters.md`: checklists for categories,
