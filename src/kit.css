@@ -632,6 +632,18 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-menu-item-danger { color: var(--mk-danger); }
 .mk-menu-sep { height: 1px; margin: var(--mk-space-1) 0; background: var(--mk-border); }
 @media (pointer: coarse) { .mk-menu-item { min-height: 44px; } }
+/* Menu parts (Menu, MenuButton, ContextMenu): label, check/radio mark, shortcut, submenu arrow. */
+.mk-menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-menu-mark { width: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--mk-primary); }
+.mk-menu-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.mk-menu-shortcut { flex: none; margin-left: auto; padding-left: var(--mk-space-4); font: inherit; font-size: var(--mk-text-xs); color: var(--mk-subtle); }
+.mk-menu-more { flex: none; margin-left: auto; color: var(--mk-subtle); }
+.mk-menu-shortcut + .mk-menu-more { margin-left: var(--mk-space-2); }
+.mk-menu-item-open { background: var(--mk-surface-2); }
+.mk-menu-heading { padding: var(--mk-space-2) var(--mk-space-3) var(--mk-space-1); font-size: var(--mk-text-xs); font-weight: 600; color: var(--mk-muted); }
+.mk-menu-back { color: var(--mk-muted); font-weight: 600; }
+.mk-menu-empty { margin: 0; padding: var(--mk-space-2) var(--mk-space-3); font-size: var(--mk-text-sm); color: var(--mk-muted); }
+.mk-context-area { -webkit-touch-callout: none; }
 
 /* ───────── Popover + Tooltip: anchored boxes in the top layer ───────── */
 /* Placed by script (top/left inline). Resets the browser's [popover] centring. */

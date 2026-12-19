@@ -145,6 +145,30 @@ control must still carry its own label. `MenuButton` and `FilterMenu` open on `P
 props as before: menus no longer get cut off inside scrolling panels, and FilterMenu spans the window on
 phones. `fixed` on MenuButton now only means "close on any scroll".
 
+## Menus and right-click
+
+v0.104.0+. `MenuButton` items take the whole menu model, and `ContextMenu` puts the same menu on
+right-click:
+
+```jsx
+const items = [
+  { label: 'Archive', shortcut: 'E', onClick: archive },
+  { label: 'Move to…', items: folders.map((f) => ({ label: f, radio: true, checked: f === row.folder, onClick: () => move(f) })) },
+  { label: 'Label as…', items: labels.map((l) => ({ label: l, checked: has(l), keepOpen: true, onClick: () => toggle(l) })) },
+  'sep',
+  { heading: 'Danger' },
+  { label: 'Delete', danger: true, onClick: remove },
+];
+<MenuButton label="⋯" ariaLabel="Row actions" caret={false} items={items} />
+<ContextMenu items={items}><Row … /></ContextMenu>
+```
+
+Submenus fly out to the side on desktop and open as a page with a Back row on touch screens and
+under 640px. Keys: ↑ ↓ Home End, letters jump, → opens a submenu, ← or Esc closes one level, Tab
+closes the menu. `ContextMenu` opens at the pointer, after a 500ms press on touch, or on Shift+F10;
+`items` may be a function of the clicked element, and no items leaves the browser's menu alone.
+`Menu` is the box itself, for a menu opened some other way. Existing MenuButton props are unchanged.
+
 ## Saved list filters
 
 The rules are AutoDealer's `docs/decisions/list-filters.md`: checklists for categories,

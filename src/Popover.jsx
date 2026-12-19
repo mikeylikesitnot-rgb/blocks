@@ -4,27 +4,36 @@ import { cx } from './cx.js';
 const MARGIN = 8;
 
 /**
- * Where a popover goes: under (or over) its anchor, flipped when there is no room on the
- * asked side, and kept MARGIN px inside the window. Pure, so it is easy to test.
+ * Where a popover goes: next to its anchor on the asked side, flipped to the opposite side when
+ * there is no room, and kept MARGIN px inside the window. Pure, so it is easy to test.
  *   a: the anchor's rect, p: the popover's { width, height }, view: { width, height }
- *   placement: 'bottom-start' | 'bottom-end' | 'bottom' | 'top-start' | 'top-end' | 'top'
- * Returns { top, left, side } in window pixels; side is where it ended up ('top' | 'bottom').
+ *   placement: '<side>' or '<side>-<align>'; side 'bottom' | 'top' | 'right' | 'left',
+ *   align 'start' | 'end' (default centred). 'right-start' is a submenu: beside its item, tops level.
+ * Returns { top, left, side } in window pixels; side is where it ended up.
  */
 export function placePopover(a, p, view, placement = 'bottom-start', offset = 4) {
   const [want, align = 'center'] = String(placement).split('-');
-  const below = a.bottom + offset;
-  const above = a.top - p.height - offset;
-  const fitsBelow = below + p.height <= view.height - MARGIN;
-  const fitsAbove = above >= MARGIN;
-  let side = want === 'top' ? 'top' : 'bottom';
-  if (side === 'bottom' && !fitsBelow && fitsAbove) side = 'top';
-  else if (side === 'top' && !fitsAbove && fitsBelow) side = 'bottom';
   const clamp = (v, size, max) => Math.max(MARGIN, Math.min(v, max - size - MARGIN));
-  const rawTop = side === 'top' ? above : below;
-  const top = (side === 'top' ? fitsAbove : fitsBelow) ? rawTop : clamp(rawTop, p.height, view.height);
-  const rawLeft = align === 'start' ? a.left : align === 'end' ? a.right - p.width : a.left + (a.width - p.width) / 2;
-  const left = clamp(rawLeft, p.width, view.width);
-  return { top: Math.round(top), left: Math.round(left), side };
+  const across = want === 'left' || want === 'right';
+  // Main axis: before/after the anchor on that axis.
+  const [lo, hi, size, room] = across ? [a.left, a.right, p.width, view.width] : [a.top, a.bottom, p.height, view.height];
+  const after = hi + offset;
+  const before = lo - size - offset;
+  const fitsAfter = after + size <= room - MARGIN;
+  const fitsBefore = before >= MARGIN;
+  let first = want === 'top' || want === 'left' ? 'before' : 'after';
+  if (first === 'after' && !fitsAfter && fitsBefore) first = 'before';
+  else if (first === 'before' && !fitsBefore && fitsAfter) first = 'after';
+  const raw = first === 'before' ? before : after;
+  const main = (first === 'before' ? fitsBefore : fitsAfter) ? raw : clamp(raw, size, room);
+  // Cross axis: lined up with the anchor's start, end or centre.
+  const [cLo, cHi, cSize, cRoom] = across ? [a.top, a.bottom, p.height, view.height] : [a.left, a.right, p.width, view.width];
+  const cRaw = align === 'start' ? cLo : align === 'end' ? cHi - cSize : cLo + (cHi - cLo - cSize) / 2;
+  const cross = clamp(cRaw, cSize, cRoom);
+  const side = across ? (first === 'before' ? 'left' : 'right') : (first === 'before' ? 'top' : 'bottom');
+  return across
+    ? { top: Math.round(cross), left: Math.round(main), side }
+    : { top: Math.round(main), left: Math.round(cross), side };
 }
 
 // Open popovers, newest last. Esc closes only the top one: the newest that holds no other
@@ -62,15 +71,16 @@ export function anchorShown(anchor, view = viewport()) {
  *   const btn = useRef(null);
  *   <button ref={btn} onClick={() => setOpen(true)}>Pick</button>
  *   <Popover anchorRef={btn} open={open} onClose={() => setOpen(false)}>…</Popover>
- * Closes (calls onClose with 'outside' | 'escape' | 'scroll') on a press outside it and its
+ * The anchor may also be a point (a right-click): { getBoundingClientRect, contains: () => false, focus }.
+ * Closes (calls onClose with 'outside' | 'escape' | 'scroll'; returning false from an 'escape' keeps focus put) on a press outside it and its
  * anchor, on Esc (focus goes back to the anchor, and a Modal around it stays open), and when the
  * anchor scrolls out of view (of the window or of a scrolling box around it). It follows the anchor as the page scrolls; `closeOnScroll` closes
  * it on any scroll instead. `stretchBelow={640}` makes it as wide as the window (16px gutters) on
- * screens narrower than that. Any other prop (role, id, aria-*, onKeyDown) goes on the box.
+ * screens narrower than that. `boxRef` gets the box element. Any other prop (role, id, aria-*, onKeyDown) goes on the box.
  */
 export function Popover({
   anchorRef, open, onClose, placement = 'bottom-start', offset = 4, className, style, children,
-  closeOnScroll = false, stretchBelow = 0, ...rest
+  closeOnScroll = false, stretchBelow = 0, boxRef, ...rest
 }) {
   const box = useRef(null);
   const close = useRef(onClose);
@@ -122,8 +132,8 @@ export function Popover({
     const onKey = (e) => {
       if (e.key !== 'Escape' || topOfStack() !== me) return;
       e.preventDefault(); e.stopPropagation();
-      close.current?.('escape');
-      anchorRef?.current?.focus?.();
+      // onClose may return false to keep focus where it is (a menu stepping back one page).
+      if (close.current?.('escape') !== false) anchorRef?.current?.focus?.();
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('touchstart', onDown);
@@ -138,7 +148,7 @@ export function Popover({
 
   if (!open) return null;
   return (
-    <div {...rest} ref={box} popover="manual" className={cx('mk-popover', className)} style={style}>
+    <div {...rest} ref={(el) => { box.current = el; if (boxRef) boxRef.current = el; }} popover="manual" className={cx('mk-popover', className)} style={style}>
       {children}
     </div>
   );

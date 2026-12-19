@@ -14,6 +14,8 @@ export { SortTh, useSort, sortRows } from './SortTh.jsx';
 export { ColumnOrder, useColumnOrder, orderColumns, OrderedCells, useHeaderDrag } from './ColumnOrder.jsx';
 export { MenuButton, visibleMenuItems } from './MenuButton.jsx';
 export { Popover, placePopover } from './Popover.jsx';
+export { Menu } from './Menu.jsx';
+export { ContextMenu, pointAnchor } from './ContextMenu.jsx';
 export { Tooltip } from './Tooltip.jsx';
 export { highlight } from './highlight.jsx';
 export { SidebarLayout, NavList, InitialIcon, ThemeSwitch, initials } from './Shell.jsx';

@@ -156,8 +156,14 @@ export function CompareImages(p: { before?: string | null; after?: string | null
 export function timeAgo(value: string | number | Date, now?: Date, o?: { maxDays?: number }): string;
 export function Ago(props: { value: string | number | Date | null | undefined; prefix?: string; maxDays?: number; className?: string }): ReactNode;
 // PH-194: a short action menu (a stash's ⋯).
-export type MenuItem = { label: ReactNode; onClick: () => void; danger?: boolean; disabled?: boolean; hidden?: boolean; icon?: Icon } | "sep";
-export function MenuButton(p: { label: ReactNode; ariaLabel?: string; items: MenuItem[]; caret?: boolean; align?: "end" | "start"; variant?: ButtonVariant; size?: "xs" | "sm" | "md"; className?: string; menuClassName?: string; disabled?: boolean; fixed?: boolean; /** Go on the trigger button (tabIndex, data attributes). */ buttonProps?: Record<string, unknown> }): ReactNode;
+/** A menu row: an action, a check item (checked), a radio item (radio + checked) or a submenu (items); onClick is optional on a submenu row. */
+export type MenuItem =
+  | { label: ReactNode; onClick?: () => void; danger?: boolean; disabled?: boolean; hidden?: boolean; icon?: Icon;
+      /** Hint shown on the right, e.g. "⌘D". */ shortcut?: string; checked?: boolean; radio?: boolean;
+      /** Stay open after a pick (ticking several boxes). */ keepOpen?: boolean; items?: MenuItem[] }
+  | { heading: ReactNode; hidden?: boolean }
+  | "sep";
+export function MenuButton(p: { label: ReactNode; ariaLabel?: string; items: MenuItem[]; caret?: boolean; align?: "end" | "start"; variant?: ButtonVariant; size?: "xs" | "sm" | "md"; className?: string; menuClassName?: string; disabled?: boolean; fixed?: boolean; /** Go on the trigger button (tabIndex, data attributes). */ buttonProps?: Record<string, unknown>; /** Submenus as pages with Back (default "auto": touch screens and under 640px). */ pages?: "auto" | boolean }): ReactNode;
 /** Copies text; resolves true when it worked. Call it from the click itself. */
 export function copyText(text: string): Promise<boolean>;
 export function CopyButton(p: { text: string; label?: string; variant?: ButtonVariant; size?: "xs" | "sm" | "md"; toast?: boolean | string; onCopied?: () => void; children?: ReactNode; className?: string }): ReactNode;

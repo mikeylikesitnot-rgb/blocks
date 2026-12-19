@@ -6,6 +6,13 @@ import { FilterMenu, MenuButton, Modal, OverlayProvider, Popover, Tooltip, place
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
+// jsdom has no PointerEvent: without one, pointerType never reaches the handlers.
+if (!window.PointerEvent) {
+  window.PointerEvent = class PointerEvent extends MouseEvent {
+    constructor(type, init = {}) { super(type, init); this.pointerType = init.pointerType || 'mouse'; }
+  };
+}
+
 const view = { width: 400, height: 800 };
 const rect = (left, top, width = 40, height = 32) => ({ left, top, width, height, right: left + width, bottom: top + height });
 

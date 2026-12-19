@@ -1309,6 +1309,18 @@
       "spec": "docs/specs/blk-108-popover.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-109",
+      "name": "Dropdown and context menus",
+      "area": "Components",
+      "status": "live",
+      "since": "2026-12-19",
+      "description": "Menu, the one menu model behind MenuButton and the new ContextMenu: submenus (fly out to the side and flip left near the edge, or open as a page with a Back row on touch screens and under 640px), check and radio items, headings, shortcut hints and keepOpen items. Keys: ↑ ↓ Home End, typeahead, → opens, ← or Esc closes one level, Tab closes all; the pointer can cross diagonally to an open submenu without it closing. ContextMenu opens at the pointer on right-click, after a 500ms long press on touch and on Shift+F10, one at a time, and leaves the browser menu alone when there are no items. MenuButton keeps its props and gains the new item options. Replaces Postbox's own ContextMenu.tsx once Postbox moves over; takes the ContextMenu part of BLK-105.",
+      "branch": "blk-109-menus",
+      "spec": "docs/specs/blk-109-menus.md",
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

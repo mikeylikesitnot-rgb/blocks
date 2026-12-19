@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import {
-  Button, FilterMenu, Field, Input, MenuButton, Modal, Panel, Popover, Tooltip, CopyIcon, PlusIcon, TrashIcon,
+  Button, ContextMenu, FilterMenu, Field, Input, MenuButton, Modal, Panel, Popover, Tooltip, useToast, CopyIcon, PlusIcon, TrashIcon,
 } from '../src/index.js';
 
 const ROW_ACTIONS = [
@@ -14,6 +14,60 @@ const MAKES = [
   { value: 'ford', label: 'Ford', count: 7 }, { value: 'vw', label: 'Volkswagen', count: 4 },
 ];
 
+const MAIL = [
+  { id: 1, from: 'Carvana', subject: 'Your offer is ready', folder: 'Inbox' },
+  { id: 2, from: 'Chase', subject: 'Statement for December', folder: 'Inbox' },
+  { id: 3, from: 'Manheim', subject: 'Run list: Dallas, Tuesday', folder: 'Inbox' },
+];
+const FOLDERS = ['Inbox', 'Receipts', 'Auctions', 'Taxes'];
+const LABELS = ['Work', 'Home', 'Cars'];
+
+/** Full menus: submenus, check and radio items, shortcuts, and a right-click menu on rows. */
+function MenusDemo() {
+  const toast = useToast();
+  const [sort, setSort] = useState('date');
+  const [labels, setLabels] = useState(['Work']);
+  const [mail, setMail] = useState(MAIL);
+  const toggle = (l) => setLabels((ls) => (ls.includes(l) ? ls.filter((x) => x !== l) : [...ls, l]));
+  const rowItems = (m) => [
+    { label: 'Reply', shortcut: 'R', onClick: () => toast(`Reply to ${m.from}`) },
+    { label: 'Archive', shortcut: 'E', onClick: () => toast(`Archived “${m.subject}”`) },
+    { label: 'Move to…', items: FOLDERS.map((f) => ({ label: f, checked: m.folder === f, radio: true,
+      onClick: () => setMail((all) => all.map((x) => (x.id === m.id ? { ...x, folder: f } : x))) })) },
+    { label: 'Label as…', items: LABELS.map((l) => ({ label: l, checked: labels.includes(l), keepOpen: true, onClick: () => toggle(l) })) },
+    'sep',
+    { label: 'Delete', icon: TrashIcon, danger: true, shortcut: '⌫', onClick: () => toast(`Deleted “${m.subject}”`) },
+  ];
+  const viewItems = [
+    { heading: 'Sort by' },
+    ...['date', 'sender', 'subject'].map((k) => ({ label: k[0].toUpperCase() + k.slice(1), radio: true, checked: sort === k, onClick: () => setSort(k) })),
+    'sep',
+    { heading: 'Show labels' },
+    ...LABELS.map((l) => ({ label: l, checked: labels.includes(l), keepOpen: true, onClick: () => toggle(l) })),
+  ];
+  return (
+    <Panel title="Menus" subtitle="Hover or → to open a submenu; type to jump. Right-click a row (long-press on a phone, Shift+F10 on a keyboard).">
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+        <MenuButton label="View" align="start" items={viewItems} />
+        <MenuButton label="⋯" ariaLabel="Message actions" caret={false} items={rowItems(mail[0])} />
+      </div>
+      <div style={{ border: '1px solid var(--mk-border)', borderRadius: 'var(--mk-radius)', overflow: 'hidden' }}>
+        {mail.map((m) => (
+          <ContextMenu key={m.id} items={rowItems(m)} label={`Actions for ${m.subject}`}>
+            <button type="button" onClick={() => toast(`Open “${m.subject}”`)}
+              style={{ display: 'flex', gap: 12, width: '100%', padding: '12px 16px', border: 0, borderTop: m.id > 1 ? '1px solid var(--mk-border)' : 0, background: 'none', color: 'inherit', font: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
+              <strong style={{ minWidth: 0, flex: '0 0 30%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.from}</strong>
+              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.subject}</span>
+              <span style={{ color: 'var(--mk-muted)', fontSize: 'var(--mk-text-sm)' }}>{m.folder}</span>
+            </button>
+          </ContextMenu>
+        ))}
+      </div>
+      <p style={{ margin: '8px 0 0', color: 'var(--mk-muted)', fontSize: 'var(--mk-text-sm)' }}>Sorted by {sort}; labels shown: {labels.join(', ') || 'none'}.</p>
+    </Panel>
+  );
+}
+
 /** Popover + Tooltip: menus that no scrolling parent clips, inside a Modal, near every edge. */
 export function PopoverDemo() {
   const [make, setMake] = useState([]);
@@ -24,6 +78,8 @@ export function PopoverDemo() {
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
+      <MenusDemo />
+
       <Panel title="Inside a clipped, scrolling box" subtitle="The box has overflow: hidden and a fixed height. The menus still show in full.">
         <div style={{ height: 120, overflow: 'auto', border: '1px solid var(--mk-border)', borderRadius: 'var(--mk-radius)', padding: 12 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
