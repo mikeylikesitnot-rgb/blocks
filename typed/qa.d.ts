@@ -12,8 +12,11 @@ export function normalizeTag(raw: string): string | null;
 /** PH-334 (Blocks v0.98.0): the whole board, with status tabs for the Forum. */
 export interface QaStatusItem { value: string; label: string }
 export const QA_STATUS_ITEMS: QaStatusItem[];
+/** v0.101.0: what answerExtra and questionExtra get (first written in Project Hub for its Forum, PH-346). */
+export interface QaBoardAnswer { id: number; authorId: string; authorName: string; accepted: boolean; createdAt: string }
+export interface QaBoardQuestion { id: number; authorId: string; closed: boolean; accepted: boolean; answers: QaBoardAnswer[] }
 export function QaBoard(p: { apiBase?: string; /** In place of apiBase: a qaClient() with its own fetch or headers. */ client?: QaClient; title?: ReactNode; subtitle?: ReactNode; urlKey?: string; onSignIn?: () => void; askLabel?: string;
   /** v0.101.0: more buttons beside Ask in the list header. */ actions?: ReactNode;
   /** v0.101.0: an app's own part under an answer or a question; `reload` fetches the question again. */
-  answerExtra?: ((answer: any, ctx: { question: any; reload: () => void }) => ReactNode) | null;
-  questionExtra?: ((question: any, ctx: { reload: () => void }) => ReactNode) | null; statuses?: QaStatusItem[] | null; className?: string }): ReactNode;
+  answerExtra?: ((answer: QaBoardAnswer, ctx: { question: QaBoardQuestion; reload: () => void }) => ReactNode) | null;
+  questionExtra?: ((question: QaBoardQuestion, ctx: { reload: () => void }) => ReactNode) | null; statuses?: QaStatusItem[] | null; className?: string }): ReactNode;

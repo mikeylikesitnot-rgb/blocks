@@ -772,6 +772,8 @@ that Node knows the flag); keep vitest on the `forks` pool.
 
 Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-guide.md).
 
+**v0.103.1 Q&A board types.** No breaking changes. `@mn/blocks/qa` exports `QaBoardAnswer` and `QaBoardQuestion`, and `answerExtra`/`questionExtra` are typed with them (moved from Project Hub's Forum).
+
 **v0.102.0 TypeScript types.** No breaking changes. Every JS entry has a `types` condition (BLK-107): TypeScript apps get Blocks' types and delete their own `declare module '@mn/blocks…'` files (a leftover one hides the shipped types). Generated types are loose (every prop optional); precise ones are hand-written in `typed/`. Plain JS apps see no change.
 
 **v0.101.0 Q&A board options.** No breaking changes. `QaBoard` takes `actions` (buttons beside Ask), `answerExtra` and `questionExtra` (an app's content under an answer and under the answers, with `reload`), and a `{ value: 'mine', label: 'Mine' }` status tab; `qaRouter` answers `status=mine` with the viewer's own questions and `/counts` adds `mine` when signed in (BLK-102). Stores take `authorId` on `listQuestions` and `counts`.

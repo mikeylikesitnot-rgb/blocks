@@ -4,4 +4,4 @@ export { QA_SORT_ITEMS } from "./QaBoard.jsx";
 export { QuestionList, TagList, Ago, timeAgo } from "./QuestionList.jsx";
 export { QA_TAG_MAX } from "./tags.js";
 // Hand-written types (typed/qa.d.ts) win for the names they declare.
-export { QaClient, qaClient, TagInput, normalizeTag, QaStatusItem, QA_STATUS_ITEMS, QaBoard } from '../../typed/qa.js';
+export { QaClient, qaClient, TagInput, normalizeTag, QaStatusItem, QA_STATUS_ITEMS, QaBoardAnswer, QaBoardQuestion, QaBoard } from '../../typed/qa.js';
