@@ -46,3 +46,11 @@ Advanced toggle.
 
 - Moving AutoDealer's raw `<details>` onto it (its own story in AutoDealer).
 - NavMenu's folding sections.
+
+## Review fixes
+
+- Opening and closing animate with `overflow: clip` only while moving; an open section is `overflow: visible`, so focus rings, menus and popovers inside are not cut off. The card group rounds its first and last rows instead of clipping.
+- A disabled item stays shut even when it is listed in `defaultOpen`, `value` or the saved state, with no flicker on later renders.
+- Switching an Accordion between controlled (`value`) and uncontrolled is not supported (noted in the JSDoc), the same as React inputs.
+- Mail bridge "Server settings" uses Disclosure and still opens by itself when the server rejects the host.
+- Known, left as is: a heading put inside a `<summary>` (`level`) may be skipped by some screen readers' heading lists, since summary acts as a button. Changing `saveKey` on a mounted Accordion shows the old sections for one frame.

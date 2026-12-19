@@ -6,6 +6,7 @@
  * look: 'inline' (a quiet "▸ Server settings" toggle, the default), 'card' or 'plain' (a full-width
  * row, as in Accordion). Uncontrolled with `defaultOpen`, or controlled with `open` + `onToggle(open)`:
  * a controlled Disclosure stays as `open` says even if the person clicks (put that back in onToggle).
+ * Don't switch between the two: going from `open` to no `open` closes it (React drops the attribute).
  * `level` (2–4) makes the summary text a heading, for FAQs. `meta` sits at the row's far end.
  * `name` groups Disclosures so only one is open (the browser's own rule). `disabled` can't open.
  */

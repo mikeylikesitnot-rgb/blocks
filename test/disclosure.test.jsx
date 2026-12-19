@@ -138,6 +138,21 @@ describe('Accordion', () => {
     expect(localStorage.length).toBe(0);
   });
 
+  it('a disabled item listed as open stays shut and does not flicker on later renders', async () => {
+    const toggles = vi.fn();
+    function Parent() {
+      const [n, setN] = useState(0);
+      return <><button type="button" onClick={() => setN(n + 1)}>Rerender {n}</button>
+        <Accordion items={[{ id: 'a', title: 'Locked', content: 'x', disabled: true }]} defaultOpen={['a']} onChange={toggles} /></>;
+    }
+    render(<Parent />);
+    expect(details('Locked').open).toBe(false);
+    fireEvent.click(screen.getByText(/Rerender/));
+    await settle();
+    expect(details('Locked').open).toBe(false);
+    expect(toggles).not.toHaveBeenCalled();
+  });
+
   it('a disabled item stays shut', async () => {
     render(<Accordion items={[...FAQ, { id: 'soon', title: 'Financing', content: 'Soon.', disabled: true }]} />);
     click('Financing');

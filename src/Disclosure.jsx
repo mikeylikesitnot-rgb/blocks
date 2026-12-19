@@ -12,6 +12,7 @@ const LOOKS = ['inline', 'card', 'plain'];
  * look: 'inline' (a quiet "▸ Server settings" toggle, the default), 'card' or 'plain' (a full-width
  * row, as in Accordion). Uncontrolled with `defaultOpen`, or controlled with `open` + `onToggle(open)`:
  * a controlled Disclosure stays as `open` says even if the person clicks (put that back in onToggle).
+ * Don't switch between the two: going from `open` to no `open` closes it (React drops the attribute).
  * `level` (2–4) makes the summary text a heading, for FAQs. `meta` sits at the row's far end.
  * `name` groups Disclosures so only one is open (the browser's own rule). `disabled` can't open.
  */
@@ -84,7 +85,8 @@ export function Accordion({
   const [saved, setSaved] = useSavedPref(saveKey || `mk.accordion.unsaved.${group}`, { fallback: null });
   const ids = items.map((it) => it.id);
   const known = (list) => (Array.isArray(list) ? list.filter((x) => ids.includes(x)) : null);
-  const openIds = controlled ? known(value) : (saveKey && known(saved?.open)) || known(own);
+  const shut = new Set(items.filter((it) => it.disabled).map((it) => it.id)); // a disabled row is never open
+  const openIds = (controlled ? known(value) : (saveKey && known(saved?.open)) || known(own)).filter((x) => !shut.has(x));
   const shown = single ? openIds.slice(-1) : openIds;
   // With `single` the browser fires two toggles at once (one opens, one closes): each must see
   // the other's result, not this render's list.

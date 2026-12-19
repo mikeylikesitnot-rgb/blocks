@@ -73,11 +73,28 @@ describe('MailBridge', () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(field(dialog, 'Provider'), { target: { value: 'outlook' } });
     expect(within(dialog).getByText(/Microsoft turned off password sign-in/)).toBeTruthy();
+    const settings = () => field(dialog, 'IMAP server').closest('details');
+    expect(settings().open).toBe(false);
     fireEvent.change(field(dialog, 'Provider'), { target: { value: 'custom' } });
-    expect(field(dialog, 'IMAP server')).toBeTruthy();
+    expect(settings().open).toBe(true);
     fireEvent.change(field(dialog, 'Provider'), { target: { value: 'cpanel' } });
     fireEvent.change(field(dialog, 'Email address'), { target: { value: 'me@shop.example' } });
     expect(field(dialog, 'IMAP server').value).toBe('mail.shop.example');
+  });
+
+  it('opens Server settings by itself when the server rejects the host', async () => {
+    mount();
+    await screen.findByText('Billing (Yahoo)');
+    fireEvent.click(screen.getByRole('button', { name: /Add mailbox/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(field(dialog, 'Provider'), { target: { value: 'cpanel' } });
+    fireEvent.change(field(dialog, 'Email address'), { target: { value: 'me@shop.example' } });
+    fireEvent.change(field(dialog, 'Password'), { target: { value: 'secret-pass' } });
+    const settings = field(dialog, 'IMAP server').closest('details');
+    expect(settings.open).toBe(false);
+    fireEvent.change(field(dialog, 'IMAP server'), { target: { value: 'not a host!' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Test connection' }));
+    await waitFor(() => expect(settings.open).toBe(true));
   });
 
   it('checks now, pauses and deletes from the row', async () => {

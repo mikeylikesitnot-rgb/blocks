@@ -685,15 +685,21 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-disclosure-body { color: var(--mk-text); }
 .mk-disclosure-body > :first-child { margin-top: 0; }
 .mk-disclosure-body > :last-child { margin-bottom: 0; }
-.mk-accordion-card { background: var(--mk-surface); border: 1px solid var(--mk-border); border-radius: var(--mk-radius-lg); overflow: hidden; }
+.mk-accordion-card { background: var(--mk-surface); border: 1px solid var(--mk-border); border-radius: var(--mk-radius-lg); }
+/* No overflow: hidden on the card (it would cut off dropdowns inside a section): round the end rows instead. */
+.mk-accordion-card > .mk-disclosure:first-child > summary { border-radius: calc(var(--mk-radius-lg) - 1px) calc(var(--mk-radius-lg) - 1px) 0 0; }
+.mk-accordion-card > .mk-disclosure:last-child:not([open]) > summary { border-bottom-left-radius: calc(var(--mk-radius-lg) - 1px); border-bottom-right-radius: calc(var(--mk-radius-lg) - 1px); }
+.mk-accordion-card > .mk-disclosure:only-child:not([open]) > summary { border-radius: calc(var(--mk-radius-lg) - 1px); }
 .mk-accordion > .mk-disclosure + .mk-disclosure { border-top: 1px solid var(--mk-border); }
 .mk-accordion-plain { border-block: 1px solid var(--mk-border); }
 @media (pointer: coarse) { .mk-disclosure-inline > .mk-disclosure-summary { min-height: 44px; } }
 /* Smooth open and close where the browser can animate to height: auto; instant elsewhere. */
 @supports (interpolate-size: allow-keywords) {
   .mk-disclosure { interpolate-size: allow-keywords; }
-  .mk-disclosure::details-content { height: 0; overflow: clip; transition: height 200ms ease, content-visibility 200ms allow-discrete; }
-  .mk-disclosure[open]::details-content { height: auto; }
+  /* Clipped only while it moves: once open, overflow is visible again (after the 200ms), so focus
+     rings and any dropdown inside aren't cut off. Closing clips at once. */
+  .mk-disclosure::details-content { height: 0; overflow: clip; overflow-clip-margin: 4px; transition: height 200ms ease, content-visibility 200ms allow-discrete; }
+  .mk-disclosure[open]::details-content { height: auto; overflow: visible; transition: height 200ms ease, content-visibility 200ms allow-discrete, overflow 0s 200ms allow-discrete; }
 }
 @media (prefers-reduced-motion: reduce) {
   .mk-disclosure::details-content, .mk-disclosure-chevron { transition: none; }
