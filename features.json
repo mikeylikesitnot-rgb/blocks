@@ -1321,6 +1321,18 @@
       "spec": "docs/specs/blk-109-menus.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-110",
+      "name": "Accordion and Disclosure",
+      "area": "Components",
+      "status": "live",
+      "since": "2026-12-19",
+      "description": "Disclosure is one folding section on native <details>/<summary>: it works without script, Enter and Space toggle it, and the browser's find-in-page opens it on a match. Looks: an inline toggle (\"▸ Server settings\"), a card row or a plain row; controlled or not, with an optional heading level for FAQs, meta at the row end and disabled rows. Accordion groups them as a bordered card or plain rows: several open at once, or one at a time with `single` (the browser's <details name> rule plus a fallback); saveKey remembers the open sections. Opening animates where the browser can, instantly elsewhere, never under reduced motion. Mail bridge's Server settings moved onto it.",
+      "branch": "blk-110-accordion",
+      "spec": "docs/specs/blk-110-accordion.md",
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

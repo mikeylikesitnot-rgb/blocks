@@ -169,6 +169,26 @@ closes the menu. `ContextMenu` opens at the pointer, after a 500ms press on touc
 `items` may be a function of the clicked element, and no items leaves the browser's menu alone.
 `Menu` is the box itself, for a menu opened some other way. Existing MenuButton props are unchanged.
 
+## Accordion and Disclosure
+
+v0.105.0+. Both are native `<details>`: they work without script, Enter and Space toggle them, and the
+browser's find-in-page opens a closed section on a match.
+
+```jsx
+<Disclosure summary="Server settings">…rarely used fields…</Disclosure>
+
+<Accordion single level={3} items={[
+  { id: 'returns', title: 'Can I return it?', content: <p>Yes, within 7 days.</p> },
+  { id: 'warranty', title: 'Is there a warranty?', content: <p>90 days.</p> },
+]} />
+
+<Accordion look="plain" saveKey="cars.filters" items={[{ id: 'make', title: 'Make', meta: '2 picked', content: … }]} />
+```
+
+`Disclosure` looks: `inline` (a quiet toggle, the default), `card`, `plain`. `Accordion` is a `card` group or
+`plain` rows; several sections open at once unless you pass `single`. `saveKey` remembers which are open in
+this browser. Pass `open` + `onToggle` (or `value` + `onChange`) to control them.
+
 ## Saved list filters
 
 The rules are AutoDealer's `docs/decisions/list-filters.md`: checklists for categories,

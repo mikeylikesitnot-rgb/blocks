@@ -25,14 +25,13 @@ From the 2026-12-18 app review (in build order):
 
 From the 2026-12-19 UI research (ranked; full list and sources in [docs/research/2026-12-ui-features.md](docs/research/2026-12-ui-features.md)). After BLK-103 to BLK-106:
 
-6. **BLK-110 Accordion:** As the owner, I want an `Accordion`/`Disclosure` built on `<details name>`, for FAQs, settings and mobile filters.
-7. **BLK-111 Command palette and shortcuts:** As the owner, I want Cmd-K and "?" from one shortcut table, so every app gets fast navigation. Takes over CommandPalette and ShortcutSheet from BLK-105.
+6. **BLK-111 Command palette and shortcuts:** As the owner, I want Cmd-K and "?" from one shortcut table, so every app gets fast navigation. Takes over CommandPalette and ShortcutSheet from BLK-105.
    - [ ] `useHotkeys(table)`, `CommandPalette` (fuzzy search, groups, nested pages, recent), `ShortcutSheet`
    - [ ] NavMenu items show in the palette automatically
-8. **BLK-112 Combobox and ChipInput:** As the owner, I want a searchable picker (async options, "create new") and a chip input, for customers, vehicles, labels and recipients. Takes over ChipInput from BLK-105.
-9. **BLK-113 Bottom tab bar and breadcrumbs:** As the owner, I want the Shell to show a labeled bottom tab bar on phones (at most 5, from the same nav list) and `Breadcrumbs` on deep pages.
-10. **BLK-114 Date pickers:** As the owner, I want `DatePicker` and `DateRangePicker` with presets (Today, Last 7 days, This month) that work with RangeFilter and URL state.
-11. **BLK-115 Public site kit (`@mn/blocks/site`):** As the owner, I want landing-page sections in Blocks styling, so public pages are put together from parts and not written from scratch.
+7. **BLK-112 Combobox and ChipInput:** As the owner, I want a searchable picker (async options, "create new") and a chip input, for customers, vehicles, labels and recipients. Takes over ChipInput from BLK-105.
+8. **BLK-113 Bottom tab bar and breadcrumbs:** As the owner, I want the Shell to show a labeled bottom tab bar on phones (at most 5, from the same nav list) and `Breadcrumbs` on deep pages.
+9. **BLK-114 Date pickers:** As the owner, I want `DatePicker` and `DateRangePicker` with presets (Today, Last 7 days, This month) that work with RangeFilter and URL state.
+10. **BLK-115 Public site kit (`@mn/blocks/site`):** As the owner, I want landing-page sections in Blocks styling, so public pages are put together from parts and not written from scratch.
    - [ ] `SiteHeader` with mega menu (grouped, opens on click on touch) and a drill-down mobile drawer
    - [ ] `Hero`, `LogoStrip`, `FeatureGrid`, `Stats`, `Testimonials`, `Pricing`, `Faq` (uses Accordion), `CtaBand`, `SiteFooter`
    - [ ] A demo landing page made only from these, checked at 390px and 1280px in light and dark
@@ -51,6 +50,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-19: v0.105.0 Accordion and Disclosure (BLK-110): native `<details>`, inline/card/plain looks, `single`, `saveKey`, heading `level`, smooth open where supported; Mail bridge Server settings moved onto it; spec [docs/specs/blk-110-accordion.md](docs/specs/blk-110-accordion.md)
 - 2026-12-19: v0.104.0 Dropdown and context menus (BLK-109): `Menu` (submenus that fly out or page on phones, check/radio items, headings, shortcuts, typeahead, safe triangle), MenuButton on it with the new item options, `ContextMenu` (right-click, long press, Shift+F10); spec [docs/specs/blk-109-menus.md](docs/specs/blk-109-menus.md)
 - 2026-12-19: v0.103.1 `@mn/blocks/qa` types `QaBoardAnswer` / `QaBoardQuestion` for answerExtra and questionExtra (moved from Project Hub's blocks.d.ts as PH-345 deletes it)
 - 2026-12-19: v0.103.0 Popover and Tooltip (BLK-108): `Popover` in the top layer (fixed fallback), flips and stays 8px inside the window, follows its anchor, Esc closes only the top one and leaves a Modal open; `Tooltip` (500ms hover, keyboard focus, never touch); MenuButton and FilterMenu moved onto it with unchanged props; spec [docs/specs/blk-108-popover.md](docs/specs/blk-108-popover.md)

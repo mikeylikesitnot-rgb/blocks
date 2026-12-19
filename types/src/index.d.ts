@@ -18,6 +18,7 @@ export { orderColumns, OrderedCells, useHeaderDrag } from "./ColumnOrder.jsx";
 export { visibleMenuItems } from "./MenuButton.jsx";
 export { Popover, placePopover } from "./Popover.jsx";
 export { ContextMenu, pointAnchor } from "./ContextMenu.jsx";
+export { Disclosure, Accordion } from "./Disclosure.jsx";
 export { SidebarLayout, NavList, InitialIcon, initials } from "./Shell.jsx";
 export { NavMenu, useNavMenu, arrangeNav, searchNav, navGroups, orderKeys, SHELL_OPEN_EVENT } from "./NavMenu.jsx";
 export { SectionTab, useCurrentSection } from "./SectionTab.jsx";

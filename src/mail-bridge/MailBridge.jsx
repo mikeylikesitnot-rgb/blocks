@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge } from '../Badge.jsx';
 import { Button } from '../Button.jsx';
 import { CopyButton } from '../CopyButton.jsx';
+import { Disclosure } from '../Disclosure.jsx';
 import { Field, Input, Select } from '../Inputs.jsx';
 import { Panel } from '../Layout.jsx';
 import { MenuButton } from '../MenuButton.jsx';
@@ -171,12 +172,7 @@ function AccountForm({ open, account, data, client, onClose, onSaved }) {
           <input type="checkbox" checked={form.neverSpam} onChange={set('neverSpam')} /> Never send copied mail to Gmail's Spam folder
         </label>
 
-        <div>
-          <Button variant="ghost" size="sm" aria-expanded={showAdvanced} onClick={() => setAdvanced((a) => !a)}>
-            {showAdvanced ? 'Hide server settings' : 'Server settings'}
-          </Button>
-        </div>
-        {showAdvanced && (
+        <Disclosure summary="Server settings" open={showAdvanced} onToggle={setAdvanced}>
           <div className="mk-mail-bridge-advanced">
             <Field label="Name" htmlFor="mb-name" hint="Shown in this list. Defaults to the address.">
               <Input id="mb-name" value={form.name} onChange={set('name')} />
@@ -199,7 +195,7 @@ function AccountForm({ open, account, data, client, onClose, onSaved }) {
               <Input id="mb-folder" value={form.folder} onChange={set('folder')} />
             </Field>
           </div>
-        )}
+        </Disclosure>
         {test && (
           <Banner tone={test.ok ? 'success' : 'danger'}>
             {test.ok ? `Signed in. The folder has ${test.messages} message${test.messages === 1 ? '' : 's'}.` : test.error}
