@@ -111,6 +111,28 @@ describe('Popover', () => {
     expect(onClose).toHaveBeenCalledWith('scroll');
   });
 
+  it('closes when the anchor scrolls out of a scrolling box that is still on screen', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    let r = rect(50, 100);
+    const onClose = vi.fn();
+    function InBox() {
+      const ref = useRef(null);
+      return (
+        <div ref={(el) => { if (el) el.getBoundingClientRect = () => rect(0, 80, 300, 200); }} style={{ overflow: 'auto' }}>
+          <button ref={(el) => { ref.current = el; if (el) el.getBoundingClientRect = () => r; }}>A</button>
+          <Popover anchorRef={ref} open role="dialog" onClose={onClose}>x</Popover>
+        </div>
+      );
+    }
+    render(<InBox />);
+    r = rect(50, 200);
+    act(() => { fireEvent.scroll(window); vi.advanceTimersToNextFrame(); });
+    expect(onClose).not.toHaveBeenCalled();
+    r = rect(50, 30); // above the box's top (80), still inside the window
+    act(() => { fireEvent.scroll(window); vi.advanceTimersToNextFrame(); });
+    expect(onClose).toHaveBeenCalledWith('scroll');
+  });
+
   it('closeOnScroll closes on any scroll except inside the box', () => {
     const onClose = vi.fn();
     render(<Harness closeOnScroll onClose={onClose} />);
@@ -199,6 +221,37 @@ describe('Tooltip', () => {
     fireEvent.focus(btn);
     act(() => { vi.advanceTimersByTime(1000); });
     expect(tip()).toBeNull();
+  });
+
+  it('adds its id to an aria-describedby the child already has', () => {
+    render(<Tooltip label="Archive"><button aria-describedby="err">A</button></Tooltip>);
+    const btn = screen.getByRole('button');
+    fireEvent.focus(btn);
+    expect(btn.getAttribute('aria-describedby')).toBe(`err ${tip().id}`);
+    fireEvent.blur(btn);
+    expect(btn.getAttribute('aria-describedby')).toBe('err');
+  });
+
+  it('shows nothing for focus inside a menu or coming back from one, so one Esc closes the menu', () => {
+    render(<Tooltip label="More actions"><MenuButton label="More" items={[{ label: 'Duplicate', onClick() {} }]} /></Tooltip>);
+    fireEvent.click(screen.getByRole('button', { name: /More/ }));
+    expect(document.activeElement).toBe(screen.getByRole('menuitem'));
+    expect(tip()).toBeNull();
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(tip()).toBeNull();
+  });
+
+  it('a click only quiets the focus that follows it: later keyboard focus still shows the tip', () => {
+    vi.useFakeTimers();
+    render(<Tooltip label="Archive"><button>A</button></Tooltip>);
+    const btn = screen.getByRole('button');
+    fireEvent.pointerDown(btn);
+    fireEvent.focus(btn);
+    expect(tip()).toBeNull();
+    act(() => { vi.advanceTimersByTime(1000); });
+    fireEvent.focus(btn); // no blur in between, as after a click in Safari
+    expect(tip()).toBeTruthy();
   });
 
   it('renders just the child when there is no label', () => {

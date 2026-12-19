@@ -5,7 +5,11 @@
  * so it must never be the only place a label lives: an icon-only button still needs its own
  * aria-label (Button's `label`).
  *   <Tooltip label="Archive (E)"><Button variant="ghost" label="Archive" icon={ArchiveIcon} /></Tooltip>
- * The child gets aria-describedby while the tip shows. `placement` as on Popover, default 'top'.
+ * The child gets aria-describedby (added to any it has) while the tip shows; a component child must pass
+ * unknown props on to its control for that (Button, Input do; MenuButton, FilterMenu don't). Focus coming
+ * back from a menu or other Popover shows nothing. Inside a Modal the first Esc hides a shown tip and the
+ * next closes the Modal (WCAG 1.4.13: a tip can be dismissed without moving focus).
+ * `placement` as on Popover, default 'top'.
  */
 export function Tooltip({ label, children, placement, delay }?: {
     label?: any;

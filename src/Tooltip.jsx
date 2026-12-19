@@ -7,13 +7,17 @@ import { Popover } from './Popover.jsx';
  * so it must never be the only place a label lives: an icon-only button still needs its own
  * aria-label (Button's `label`).
  *   <Tooltip label="Archive (E)"><Button variant="ghost" label="Archive" icon={ArchiveIcon} /></Tooltip>
- * The child gets aria-describedby while the tip shows. `placement` as on Popover, default 'top'.
+ * The child gets aria-describedby (added to any it has) while the tip shows; a component child must pass
+ * unknown props on to its control for that (Button, Input do; MenuButton, FilterMenu don't). Focus coming
+ * back from a menu or other Popover shows nothing. Inside a Modal the first Esc hides a shown tip and the
+ * next closes the Modal (WCAG 1.4.13: a tip can be dismissed without moving focus).
+ * `placement` as on Popover, default 'top'.
  */
 export function Tooltip({ label, children, placement = 'top', delay = 500 }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef(null);
   const timer = useRef(0);
-  const pressed = useRef(false); // focus that follows a press (mouse, tap) shows nothing
+  const pressedAt = useRef(0); // focus right after a press (mouse, tap) shows nothing
   const id = useId();
   useEffect(() => () => clearTimeout(timer.current), []);
   if (!label) return children;
@@ -24,7 +28,10 @@ export function Tooltip({ label, children, placement = 'top', delay = 500 }) {
     else timer.current = setTimeout(() => setOpen(true), delay);
   };
   const hide = () => { clearTimeout(timer.current); setOpen(false); };
-  const child = isValidElement(children) && open ? cloneElement(children, { 'aria-describedby': id }) : children;
+  const child = isValidElement(children) && open
+    ? cloneElement(children, { 'aria-describedby': [children.props['aria-describedby'], id].filter(Boolean).join(' ') })
+    : children;
+  const fromPopover = (el) => el instanceof Element && Boolean(el.closest('.mk-popover'));
 
   return (
     <span
@@ -32,9 +39,12 @@ export function Tooltip({ label, children, placement = 'top', delay = 500 }) {
       className="mk-tooltip-wrap"
       onPointerEnter={(e) => { if (e.pointerType !== 'touch') show(false); }}
       onPointerLeave={hide}
-      onPointerDown={() => { pressed.current = true; hide(); }}
-      onFocus={() => { if (!pressed.current) show(true); }}
-      onBlur={() => { pressed.current = false; hide(); }}
+      onPointerDown={() => { pressedAt.current = Date.now(); hide(); }}
+      onFocus={(e) => {
+        if (Date.now() - pressedAt.current < 600 || fromPopover(e.target) || fromPopover(e.relatedTarget)) return;
+        show(true);
+      }}
+      onBlur={hide}
     >
       {child}
       <Popover anchorRef={wrap} open={open} onClose={hide} placement={placement} offset={6} id={id} role="tooltip" className="mk-tooltip">

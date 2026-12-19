@@ -11,6 +11,11 @@ export function placePopover(a?: any, p?: any, view?: any, placement?: string, o
     left: number;
     side: string;
 };
+/** False once the anchor has scrolled out of the window or out of any scrolling box around it. */
+export function anchorShown(anchor?: any, view?: {
+    width?: number;
+    height?: number;
+}): boolean;
 /**
  * A box anchored to another element (a button, a field), drawn above everything else.
  * Where the browser has the popover API it sits in the top layer, so no scrolling or
@@ -22,7 +27,7 @@ export function placePopover(a?: any, p?: any, view?: any, placement?: string, o
  *   <Popover anchorRef={btn} open={open} onClose={() => setOpen(false)}>…</Popover>
  * Closes (calls onClose with 'outside' | 'escape' | 'scroll') on a press outside it and its
  * anchor, on Esc (focus goes back to the anchor, and a Modal around it stays open), and when the
- * anchor scrolls out of view. It follows the anchor as the page scrolls; `closeOnScroll` closes
+ * anchor scrolls out of view (of the window or of a scrolling box around it). It follows the anchor as the page scrolls; `closeOnScroll` closes
  * it on any scroll instead. `stretchBelow={640}` makes it as wide as the window (16px gutters) on
  * screens narrower than that. Any other prop (role, id, aria-*, onKeyDown) goes on the box.
  */

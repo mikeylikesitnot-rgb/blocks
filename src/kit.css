@@ -532,7 +532,7 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-filter-menu {
   position: absolute; top: calc(100% + 4px); left: 0; z-index: 60;
   min-width: 220px; max-width: min(320px, calc(100vw - 32px)); max-height: 320px; overflow-y: auto;
-  padding: var(--mk-space-1); background: var(--mk-surface);
+  padding: var(--mk-space-1); background: var(--mk-surface); color: var(--mk-text);
   border: 1px solid var(--mk-border); border-radius: var(--mk-radius); box-shadow: var(--mk-shadow-lg);
 }
 .mk-filter-menu-end { left: auto; right: 0; }

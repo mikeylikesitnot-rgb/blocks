@@ -102,7 +102,7 @@
 /* The current page gets a faint accent edge (only when there are others to tell it from). */
 .mk-pdf-slot-cur { box-shadow: 0 0 0 1px color-mix(in srgb, var(--mk-primary) 45%, transparent), 0 1px 2px rgb(0 0 0 / .14), 0 6px 18px rgb(0 0 0 / .12); }
 .mk-pdf-slot:last-child { margin-bottom: 0 !important; }
-.mk-pdf-zoommenu { top: auto; bottom: calc(100% + 4px); max-height: min(60vh, 420px); overflow-y: auto; min-width: 150px; }
+.mk-pdf-zoommenu { max-height: min(60vh, 420px); overflow-y: auto; min-width: 150px; }
 .mk-pdf-big { max-width: none; }
 .mk-pdf-hint { margin: 0; color: var(--mk-muted); font-size: var(--mk-text-xs); }
 .mk-pdf-status { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--mk-space-1); padding: var(--mk-space-1) var(--mk-space-2); border-top: 1px solid var(--mk-border); background: var(--mk-surface); color: var(--mk-muted); font-size: var(--mk-text-sm); }

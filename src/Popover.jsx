@@ -32,10 +32,26 @@ export function placePopover(a, p, view, placement = 'bottom-start', offset = 4)
 const stack = [];
 const topOfStack = () => stack.filter((s) => !stack.some((o) => o !== s && s.box.current?.contains(o.box.current))).pop();
 
+// clientWidth leaves out a classic scrollbar; jsdom reports 0 there, so fall back to inner*.
 const viewport = () => ({
-  width: window.innerWidth || document.documentElement.clientWidth,
-  height: window.innerHeight || document.documentElement.clientHeight,
+  width: document.documentElement.clientWidth || window.innerWidth,
+  height: document.documentElement.clientHeight || window.innerHeight,
 });
+
+/** False once the anchor has scrolled out of the window or out of any scrolling box around it. */
+export function anchorShown(anchor, view = viewport()) {
+  const a = anchor.getBoundingClientRect();
+  if (a.bottom < 0 || a.top > view.height || a.right < 0 || a.left > view.width) return false;
+  for (let el = anchor.parentElement; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+    const cs = getComputedStyle(el);
+    if (cs.position === 'fixed') break;
+    if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
+    const c = el.getBoundingClientRect();
+    if (!c.width && !c.height) continue;
+    if (a.bottom <= c.top || a.top >= c.bottom || a.right <= c.left || a.left >= c.right) return false;
+  }
+  return true;
+}
 
 /**
  * A box anchored to another element (a button, a field), drawn above everything else.
@@ -48,7 +64,7 @@ const viewport = () => ({
  *   <Popover anchorRef={btn} open={open} onClose={() => setOpen(false)}>…</Popover>
  * Closes (calls onClose with 'outside' | 'escape' | 'scroll') on a press outside it and its
  * anchor, on Esc (focus goes back to the anchor, and a Modal around it stays open), and when the
- * anchor scrolls out of view. It follows the anchor as the page scrolls; `closeOnScroll` closes
+ * anchor scrolls out of view (of the window or of a scrolling box around it). It follows the anchor as the page scrolls; `closeOnScroll` closes
  * it on any scroll instead. `stretchBelow={640}` makes it as wide as the window (16px gutters) on
  * screens narrower than that. Any other prop (role, id, aria-*, onKeyDown) goes on the box.
  */
@@ -68,8 +84,8 @@ export function Popover({
       const anchor = anchorRef?.current;
       if (!anchor || !box.current) return;
       const view = viewport();
+      if (!anchorShown(anchor, view)) { close.current?.('scroll'); return; }
       const a = anchor.getBoundingClientRect();
-      if (a.bottom < 0 || a.top > view.height) { close.current?.('scroll'); return; }
       const wide = stretchBelow && view.width < stretchBelow;
       el.style.width = wide ? `${view.width - 32}px` : '';
       const r = el.getBoundingClientRect();
