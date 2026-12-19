@@ -1232,7 +1232,7 @@
       "area": "UI",
       "status": "live",
       "since": "2026-12-19",
-      "description": "QaBoard takes actions (more header buttons beside Ask), answerExtra and questionExtra (an app's own content under an answer and under the answers, with a reload), and a Mine status tab; qaRouter's status=mine lists the signed-in viewer's own questions and /counts gains mine (all three stores). Built for Project Hub's Ask with Claude (PH-341/PH-342).",
+      "description": "QaBoard takes actions (more header buttons beside Ask), answerExtra and questionExtra (an app's own content under an answer and under the answers, with a reload), and a Mine status tab; qaRouter's status=mine lists the signed-in viewer's own questions and /counts gains mine (all three stores). Built for Project Hub's Ask with Claude (PH-344/PH-345).",
       "branch": "qa-onask",
       "spec": null,
       "mockup": "https://claude.ai/artifact/Nmt1iRVu9gRyJqcNQqUP5e",
