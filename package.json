@@ -1,6 +1,6 @@
 {
   "name": "@mn/blocks",
-  "version": "0.100.0",
+  "version": "0.102.0",
   "description": "Blocks: Michael's shared building blocks. React UI (tokens, components, login page, attachments, optional rich text editor), Express server pieces (auth, email, rate limits), mail bridge (any IMAP mailbox into Gmail), siteapi (any website to a JSON API), ops scripts (nightly VPS backup) and a one-line-per-export CATALOG.md.",
   "type": "module",
   "license": "UNLICENSED",
@@ -8,43 +8,128 @@
   "private": true,
   "main": "src/index.js",
   "exports": {
-    ".": "./src/index.js",
+    ".": {
+      "types": "./types/src/index.d.ts",
+      "default": "./src/index.js"
+    },
     "./tokens.css": "./src/tokens.css",
     "./kit.css": "./src/kit.css",
     "./premium.css": "./src/premium.css",
-    "./editor": "./src/editor/index.js",
-    "./editor/lite": "./src/editor/lite.js",
-    "./editor/markdown": "./src/editor/markdown.js",
+    "./editor": {
+      "types": "./types/src/editor/index.d.ts",
+      "default": "./src/editor/index.js"
+    },
+    "./editor/lite": {
+      "types": "./types/src/editor/lite.d.ts",
+      "default": "./src/editor/lite.js"
+    },
+    "./editor/markdown": {
+      "types": "./types/src/editor/markdown.d.ts",
+      "default": "./src/editor/markdown.js"
+    },
     "./editor.css": "./src/editor/editor.css",
-    "./qa": "./src/qa/index.js",
-    "./drive": "./src/drive/index.js",
-    "./marketplace": "./src/marketplace/index.js",
-    "./mail-bridge": "./src/mail-bridge/index.js",
-    "./pdf": "./src/pdf/index.js",
+    "./qa": {
+      "types": "./types/src/qa/index.d.ts",
+      "default": "./src/qa/index.js"
+    },
+    "./drive": {
+      "types": "./types/src/drive/index.d.ts",
+      "default": "./src/drive/index.js"
+    },
+    "./marketplace": {
+      "types": "./types/src/marketplace/index.d.ts",
+      "default": "./src/marketplace/index.js"
+    },
+    "./mail-bridge": {
+      "types": "./types/src/mail-bridge/index.d.ts",
+      "default": "./src/mail-bridge/index.js"
+    },
+    "./pdf": {
+      "types": "./types/src/pdf/index.d.ts",
+      "default": "./src/pdf/index.js"
+    },
     "./package.json": "./package.json",
-    "./server": "./server/index.js",
-    "./server/changelog": "./server/changelog.js",
-    "./server/richtext": "./server/richText.js",
-    "./server/ui-prefs": "./server/uiPrefs.js",
-    "./server/qa": "./server/qa.js",
-    "./server/drive": "./server/drive.js",
-    "./server/marketplace": "./server/marketplace.js",
-    "./server/mail-bridge": "./server/mailBridge.js",
-    "./email": "./server/email.js",
-    "./browser": "./server/browser.js",
-    "./siteapi": "./server/siteapi.js",
-    "./server/spam": "./server/spam.js",
-    "./server/capture": "./server/capture.js",
-    "./desktop-update": "./server/desktopUpdate.js",
-    "./ext-update": "./src/extUpdate.js",
-    "./android": "./src/android/index.js",
-    "./tab-check": "./server/tabCheck.js",
-    "./server/app-release": "./server/appRelease.js",
-    "./server/push": "./server/push.js"
+    "./server": {
+      "types": "./types/server/index.d.ts",
+      "default": "./server/index.js"
+    },
+    "./server/changelog": {
+      "types": "./types/server/changelog.d.ts",
+      "default": "./server/changelog.js"
+    },
+    "./server/richtext": {
+      "types": "./types/server/richText.d.ts",
+      "default": "./server/richText.js"
+    },
+    "./server/ui-prefs": {
+      "types": "./types/server/uiPrefs.d.ts",
+      "default": "./server/uiPrefs.js"
+    },
+    "./server/qa": {
+      "types": "./types/server/qa.d.ts",
+      "default": "./server/qa.js"
+    },
+    "./server/drive": {
+      "types": "./types/server/drive.d.ts",
+      "default": "./server/drive.js"
+    },
+    "./server/marketplace": {
+      "types": "./types/server/marketplace.d.ts",
+      "default": "./server/marketplace.js"
+    },
+    "./server/mail-bridge": {
+      "types": "./types/server/mailBridge.d.ts",
+      "default": "./server/mailBridge.js"
+    },
+    "./email": {
+      "types": "./types/server/email.d.ts",
+      "default": "./server/email.js"
+    },
+    "./browser": {
+      "types": "./types/server/browser.d.ts",
+      "default": "./server/browser.js"
+    },
+    "./siteapi": {
+      "types": "./types/server/siteapi.d.ts",
+      "default": "./server/siteapi.js"
+    },
+    "./server/spam": {
+      "types": "./types/server/spam.d.ts",
+      "default": "./server/spam.js"
+    },
+    "./server/capture": {
+      "types": "./types/server/capture.d.ts",
+      "default": "./server/capture.js"
+    },
+    "./desktop-update": {
+      "types": "./types/server/desktopUpdate.d.ts",
+      "default": "./server/desktopUpdate.js"
+    },
+    "./ext-update": {
+      "types": "./types/src/extUpdate.d.ts",
+      "default": "./src/extUpdate.js"
+    },
+    "./android": {
+      "types": "./types/src/android/index.d.ts",
+      "default": "./src/android/index.js"
+    },
+    "./tab-check": {
+      "types": "./types/server/tabCheck.d.ts",
+      "default": "./server/tabCheck.js"
+    },
+    "./server/app-release": {
+      "types": "./types/server/appRelease.d.ts",
+      "default": "./server/appRelease.js"
+    },
+    "./server/push": {
+      "types": "./types/server/push.d.ts",
+      "default": "./server/push.js"
+    }
   },
   "files": [
     "src",
     "server",
+    "types",
     "agents",
     "docs/decisions/handoff.md",
     "ops",
@@ -61,7 +146,9 @@
     "example": "node examples/server.js",
     "catalog": "node scripts/catalog.mjs",
     "catalog:check": "node scripts/catalog.mjs --check",
-    "verify": "npm run catalog:check && npm test && npm run build:demo"
+    "verify": "npm run catalog:check && npm run types:check && npm test && npm run build:demo",
+    "types": "node scripts/types.mjs",
+    "types:check": "node scripts/types.mjs --check"
   },
   "peerDependencies": {
     "@tiptap/extension-list": "^3.34.0",
@@ -92,6 +179,9 @@
     "@tiptap/pm": "^3.20.1",
     "@tiptap/react": "^3.20.1",
     "@tiptap/starter-kit": "^3.20.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.5.2",
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^13.2.0",
@@ -111,6 +201,7 @@
     "sanitize-html": "^2.18.2",
     "supertest": "^7.3.2",
     "tesseract.js": "^7.0.0",
+    "typescript": "6.0.3",
     "vite": "^6.3.5",
     "vitest": "^3.2.4"
   },

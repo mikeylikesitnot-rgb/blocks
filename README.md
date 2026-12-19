@@ -78,6 +78,20 @@ Add `class="mk-root"` to `<body>` for the kit's base font, colour and background
 
 **Dark mode** follows the OS. Force it with `<html data-theme="dark">`, or use `const [theme, setTheme] = useTheme()`.
 
+## TypeScript
+
+Blocks ships its own types (v0.102.0+): `import { Button } from '@mn/blocks'` is typed in any app whose
+`moduleResolution` is `bundler`, `node16` or `nodenext`. Delete any `declare module '@mn/blocks…'` file the
+app wrote for itself (a leftover one hides the shipped types).
+
+- Most types are generated from the source by `npm run types` into `types/` (checked in; `npm run verify`
+  fails when they are stale). Plain JS never says what is required, so every generated argument and prop is
+  optional, typed by its default or `any`.
+- Precise types (tones, menu items, table columns, hooks' return values) are hand-written in
+  `typed/<entry>.d.ts` (`typed/index.d.ts` for `@mn/blocks`, `typed/server/drive.d.ts` for
+  `@mn/blocks/server/drive`). They win for the names they declare. To tighten a type, add or edit it there
+  and run `npm run types`; a test fails if a hand-written name isn't really exported.
+
 ## A Project Hub style page
 
 ```jsx

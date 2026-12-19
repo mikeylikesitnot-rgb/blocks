@@ -1225,6 +1225,78 @@
       "spec": null,
       "mockup": "https://claude.ai/artifact/1rcJuiTXcDKxmPK5E8HwMB",
       "fromRequest": null
+    },
+    {
+      "id": "BLK-102",
+      "name": "Q&A board: app actions, answer extras and Mine",
+      "area": "UI",
+      "status": "live",
+      "since": "2026-12-19",
+      "description": "QaBoard takes actions (more header buttons beside Ask), answerExtra and questionExtra (an app's own content under an answer and under the answers, with a reload), and a Mine status tab; qaRouter's status=mine lists the signed-in viewer's own questions and /counts gains mine (all three stores). Built for Project Hub's Ask with Claude (PH-341/PH-342).",
+      "branch": "qa-onask",
+      "spec": null,
+      "mockup": "https://claude.ai/artifact/Nmt1iRVu9gRyJqcNQqUP5e",
+      "fromRequest": null
+    },
+    {
+      "id": "BLK-103",
+      "name": "CSV and number formatting",
+      "area": "UI",
+      "status": "planned",
+      "since": null,
+      "description": "toCsv/downloadCsv with a formula-injection guard (from AutoDealer csv.js), fmtDate/fmtDay/fmtTime/fmtMoney, and NumberInput (grouped money/mileage), so AutoDealer and TuroApp drop their copies. From the 2026-12-18 app review.",
+      "branch": null,
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
+    },
+    {
+      "id": "BLK-104",
+      "name": "Server jobs, health and live updates",
+      "area": "Server",
+      "status": "planned",
+      "since": null,
+      "description": "createBeat (timed jobs: no overlap, errors logged, status, once a day), healthRouter, openSse + useEventStream, usePoll, for Project Hub, AutoDealer and TuroApp. From the 2026-12-18 app review.",
+      "branch": null,
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
+    },
+    {
+      "id": "BLK-105",
+      "name": "UI pieces from Postbox and Project Hub",
+      "area": "UI",
+      "status": "planned",
+      "since": null,
+      "description": "ContextMenu, PaneResizer/usePaneWidth, ShortcutSheet, CommandPalette and ChipInput, promoted from Postbox and Project Hub. From the 2026-12-18 app review.",
+      "branch": null,
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
+    },
+    {
+      "id": "BLK-106",
+      "name": "Blocks look without React",
+      "area": "Foundation",
+      "status": "planned",
+      "since": null,
+      "description": "How SnagIt, edge-workspace-switcher and labadmin load tokens.css + kit.css and use mk-* classes without React, with a plain HTML demo page. From the 2026-12-18 app review.",
+      "branch": null,
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
+    },
+    {
+      "id": "BLK-107",
+      "name": "TypeScript declarations",
+      "area": "Foundation",
+      "status": "live",
+      "since": "2026-12-19",
+      "description": "Blocks ships its own types: every JS entry in package.json exports has a `types` condition pointing at types/, generated from the source by `npm run types` (TypeScript 6 compiler, dev only) and checked in verify. Generated props and arguments are all optional (plain JS never says what is required) and forwardRef components keep their props; hand-written declarations in typed/<entry>.d.ts (moved from Project Hub's blocks.d.ts and the switcher's env.d.ts) win for the names they declare, and a test fails if one names an export that doesn't exist. Project Hub and the switcher type-check with their own Blocks declarations deleted.",
+      "branch": "blk-102-types",
+      "spec": "docs/specs/blk-107-types.md",
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

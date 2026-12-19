@@ -1,0 +1,3 @@
+# Generated and hand-written type declarations stay LF on every computer (types:check compares text).
+types/** text eol=lf
+typed/** text eol=lf
