@@ -23,6 +23,27 @@ From the 2026-12-18 app review (in build order):
    - [ ] labadmin (Python, no npm) gets the files at a pinned tag by a script, never edited by hand
 5. **Later from the review:** web push (AutoDealer `pushStore.js` + `sw.js`, Postbox `push.ts`), field change history (AutoDealer `changeLog.js` + `ChangeHistory.jsx`), task board (TuroApp Tasks, Project Hub Board), Switch row and shortcut recorder for settings pages, Auto/Notify/Off update setting (SnagIt builds it by hand), Tauri updater (vitals), `useTheme` forced theme (vitals forces dark in CSS).
 
+From the 2026-12-19 UI research (ranked; full list and sources in [docs/research/2026-12-ui-features.md](docs/research/2026-12-ui-features.md)). After BLK-103 to BLK-106:
+
+6. **BLK-108 Popover and Tooltip:** As the owner, I want one anchored popover in Blocks, so every menu, picker and tooltip opens, positions and closes the same way.
+   - [ ] `Popover` on the native `popover` attribute + CSS anchor positioning, flips at screen edges, a fallback where anchoring is missing
+   - [ ] `Tooltip` (hover delay, shows on focus, never the only place a label lives)
+   - [ ] MenuButton and FilterMenu moved onto it with no prop changes
+7. **BLK-109 Dropdown and context menus:** As the owner, I want full menus (submenus, check/radio items, shortcut hints, right-click), so apps stop building their own (Postbox `ContextMenu.tsx`). Takes over the ContextMenu line of BLK-105.
+   - [ ] Arrow keys, typeahead, Esc closes one level, submenu stays open while the pointer crosses to it
+   - [ ] `ContextMenu` opens at the pointer, and from a long press on touch
+8. **BLK-110 Accordion:** As the owner, I want an `Accordion`/`Disclosure` built on `<details name>`, for FAQs, settings and mobile filters.
+9. **BLK-111 Command palette and shortcuts:** As the owner, I want Cmd-K and "?" from one shortcut table, so every app gets fast navigation. Takes over CommandPalette and ShortcutSheet from BLK-105.
+   - [ ] `useHotkeys(table)`, `CommandPalette` (fuzzy search, groups, nested pages, recent), `ShortcutSheet`
+   - [ ] NavMenu items show in the palette automatically
+10. **BLK-112 Combobox and ChipInput:** As the owner, I want a searchable picker (async options, "create new") and a chip input, for customers, vehicles, labels and recipients. Takes over ChipInput from BLK-105.
+11. **BLK-113 Bottom tab bar and breadcrumbs:** As the owner, I want the Shell to show a labeled bottom tab bar on phones (at most 5, from the same nav list) and `Breadcrumbs` on deep pages.
+12. **BLK-114 Date pickers:** As the owner, I want `DatePicker` and `DateRangePicker` with presets (Today, Last 7 days, This month) that work with RangeFilter and URL state.
+13. **BLK-115 Public site kit (`@mn/blocks/site`):** As the owner, I want landing-page sections in Blocks styling, so public pages are put together from parts and not written from scratch.
+   - [ ] `SiteHeader` with mega menu (grouped, opens on click on touch) and a drill-down mobile drawer
+   - [ ] `Hero`, `LogoStrip`, `FeatureGrid`, `Stats`, `Testimonials`, `Pricing`, `Faq` (uses Accordion), `CtaBand`, `SiteFooter`
+   - [ ] A demo landing page made only from these, checked at 390px and 1280px in light and dark
+
 Before the review:
 
 1. **Adopt in apps:** TuroApp and AIAgent are on the kit; BigLoveInstall is being moved; AutoDealer last (largest CSS surface).
