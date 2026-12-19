@@ -7,8 +7,9 @@ export function visibleMenuItems(items?: any): any[];
  * Closes on a pick, Esc (handled here, so a Modal around it stays open), Tab
  * or a click outside. Opening focuses the first item; ↑ ↓ Home End move.
  * An icon-only `label` needs `ariaLabel` and usually `caret={false}`.
- * `fixed` places the menu against the window instead of the button's box, so it isn't clipped by a scrolling
- * parent (a thumbnail strip, a side panel); it flips above the button near the bottom and closes when the page scrolls.
+ * The menu is a Popover: never clipped by a scrolling parent, flipped above the button near the
+ * bottom of the window, kept inside its edges, and it follows the button as the page scrolls.
+ * `fixed` closes it on any scroll instead (a thumbnail strip, a side panel).
  * `buttonProps` go on the trigger (e.g. tabIndex, data attributes).
  */
 export function MenuButton({ label, ariaLabel, items, caret, align, variant, size, className, menuClassName, disabled, fixed, buttonProps, }?: {

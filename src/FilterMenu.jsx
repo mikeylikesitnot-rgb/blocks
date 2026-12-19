@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { cx } from './cx.js';
 import { ChevronDownIcon } from './icons.jsx';
+import { Popover } from './Popover.jsx';
 
 /** What the closed button says: "All makes", "Honda, Toyota", "Make: 3 selected". */
 export function filterSummary(label, options, value, allLabel) {
@@ -13,7 +14,8 @@ export function filterSummary(label, options, value, allLabel) {
 
 /**
  * Checklist dropdown for category filters. Nothing ticked = no filter.
- * Stays open while boxes are ticked; closes on outside click or Esc.
+ * Stays open while boxes are ticked; closes on outside click or Esc. The menu is a Popover
+ * (never clipped by a scrolling parent); on phones it spans the window with 16px gutters.
  *   <FilterMenu label="Status" allLabel="All statuses" value={status} onChange={setStatus}
  *     options={[{ value: 'live', label: 'Live', count: 12 }]} />
  * Rows pass when they match ANY ticked value; separate menus combine with AND.
@@ -26,26 +28,11 @@ export function filterSummary(label, options, value, allLabel) {
 export function FilterMenu({ label, allLabel, options = [], value = [], onChange, className = '', align = 'start', search = false, searchPlaceholder = 'Search' }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const root = useRef(null);
   const btn = useRef(null);
   const searchBox = useRef(null);
   const menuId = useId();
 
-  useEffect(() => {
-    if (!open) { setQuery(''); return undefined; }
-    const onDown = (e) => { if (!root.current?.contains(e.target)) setOpen(false); };
-    // Capture phase, and marked handled: a Modal around the menu listens on document
-    // too and would otherwise close along with the menu.
-    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); btn.current?.focus(); } };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('touchstart', onDown);
-    document.addEventListener('keydown', onKey, true);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('touchstart', onDown);
-      document.removeEventListener('keydown', onKey, true);
-    };
-  }, [open]);
+  useEffect(() => { if (!open) setQuery(''); }, [open]);
 
   const toggle = (v) => {
     const next = value.includes(v) ? value.filter((x) => x !== v) : [...value, v];
@@ -60,7 +47,7 @@ export function FilterMenu({ label, allLabel, options = [], value = [], onChange
   const shown = showSearch && q ? options.filter((o) => String(o.label ?? o.value).toLowerCase().includes(q)) : options;
 
   return (
-    <div ref={root} className={cx('mk-filter', className)}>
+    <div className={cx('mk-filter', className)}>
       <button
         ref={btn}
         type="button"
@@ -74,7 +61,8 @@ export function FilterMenu({ label, allLabel, options = [], value = [], onChange
         <ChevronDownIcon className="mk-filter-chevron" />
       </button>
       {open && (
-        <div id={menuId} className={cx('mk-filter-menu', align === 'end' && 'mk-filter-menu-end')} role="group" aria-label={label}>
+        <Popover anchorRef={btn} open={open} onClose={() => setOpen(false)} placement={align === 'end' ? 'bottom-end' : 'bottom-start'} stretchBelow={640}
+          id={menuId} className={cx('mk-filter-menu', align === 'end' && 'mk-filter-menu-end')} role="group" aria-label={label}>
           {showSearch && (
             <input
               type="search"
@@ -105,7 +93,7 @@ export function FilterMenu({ label, allLabel, options = [], value = [], onChange
               <button type="button" className="mk-link-btn" onClick={() => onChange([])}>Clear</button>
             </div>
           )}
-        </div>
+        </Popover>
       )}
     </div>
   );

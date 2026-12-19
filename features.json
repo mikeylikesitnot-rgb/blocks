@@ -1297,6 +1297,18 @@
       "spec": "docs/specs/blk-107-types.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-108",
+      "name": "Popover and Tooltip",
+      "area": "Components",
+      "status": "live",
+      "since": "2026-12-19",
+      "description": "One anchored box for every menu, picker and hint. Popover sits in the browser's top layer (position: fixed where that is missing), so no scrolling or overflow:hidden parent clips it and no Modal covers it; it flips above near the bottom, stays 8px inside the window, follows its anchor as the page scrolls and closes when the anchor leaves the screen, on a press outside, or on Esc (only the top popover, and a Modal around it stays open). placePopover is the pure placement maths. Tooltip shows after 500ms of hover or at once on keyboard focus, never on touch. MenuButton and FilterMenu now open on it with unchanged props; FilterMenu spans the window on phones.",
+      "branch": "blk-108-popover",
+      "spec": "docs/specs/blk-108-popover.md",
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

@@ -3,7 +3,8 @@
 export function filterSummary(label?: any, options?: any, value?: any, allLabel?: any): any;
 /**
  * Checklist dropdown for category filters. Nothing ticked = no filter.
- * Stays open while boxes are ticked; closes on outside click or Esc.
+ * Stays open while boxes are ticked; closes on outside click or Esc. The menu is a Popover
+ * (never clipped by a scrolling parent); on phones it spans the window with 16px gutters.
  *   <FilterMenu label="Status" allLabel="All statuses" value={status} onChange={setStatus}
  *     options={[{ value: 'live', label: 'Live', count: 12 }]} />
  * Rows pass when they match ANY ticked value; separate menus combine with AND.

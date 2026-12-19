@@ -633,6 +633,21 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-menu-sep { height: 1px; margin: var(--mk-space-1) 0; background: var(--mk-border); }
 @media (pointer: coarse) { .mk-menu-item { min-height: 44px; } }
 
+/* ───────── Popover + Tooltip: anchored boxes in the top layer ───────── */
+/* Placed by script (top/left inline). Resets the browser's [popover] centring. */
+.mk-popover { position: fixed; inset: auto; margin: 0; z-index: 1200; animation: mk-pop-in 120ms ease-out; }
+.mk-popover[data-side="top"] { animation-name: mk-pop-in-up; }
+.mk-menu.mk-popover { max-height: calc(100dvh - 16px); overflow-y: auto; }
+@keyframes mk-pop-in { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes mk-pop-in-up { from { opacity: 0; transform: translateY(4px); } }
+.mk-tooltip-wrap { display: inline-flex; }
+.mk-tooltip {
+  max-width: min(260px, calc(100vw - 16px)); padding: var(--mk-space-1) var(--mk-space-2);
+  border: 0; border-radius: var(--mk-radius-sm, 6px); background: var(--mk-text); color: var(--mk-surface);
+  font-size: var(--mk-text-xs); line-height: 1.4; box-shadow: var(--mk-shadow-lg); pointer-events: none; overflow: visible;
+}
+@media (prefers-reduced-motion: reduce) { .mk-popover { animation: none; } }
+
 /* ───────── GroupedList ───────── */
 .mk-glist { background: var(--mk-surface); border: 1px solid var(--mk-border); border-radius: var(--mk-radius-lg); overflow: hidden; }
 .mk-glist-head, .mk-glist-row {

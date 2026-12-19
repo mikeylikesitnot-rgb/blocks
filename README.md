@@ -122,6 +122,29 @@ const [status, setStatus] = useUrlList('status');           // ?status=live,plan
 A row passes when it matches any value ticked in a menu, and every menu together.
 See the demo's **Project hub** tab for a full page.
 
+## Popover and Tooltip
+
+v0.103.0+. `Popover` is the one anchored box every menu and picker opens in. It sits in the
+browser's top layer, so a scrolling or `overflow: hidden` parent never clips it and a Modal never
+covers it. It flips above its anchor near the bottom of the window, stays 8px inside the edges,
+follows the anchor as the page scrolls, and closes on a press outside, on Esc (only the newest
+popover; a Modal around it stays open) or when the anchor scrolls out of view.
+
+```jsx
+const btn = useRef(null);
+<Button ref={btn} onClick={() => setOpen((o) => !o)}>Snooze</Button>
+<Popover anchorRef={btn} open={open} onClose={() => setOpen(false)} placement="bottom-start" role="dialog" aria-label="Snooze">
+  …
+</Popover>
+
+<Tooltip label="Archive (E)"><Button variant="ghost" icon={ArchiveIcon} aria-label="Archive" /></Tooltip>
+```
+
+`Tooltip` shows after 500ms of hover or at once on keyboard focus, and never on touch screens, so a
+control must still carry its own label. `MenuButton` and `FilterMenu` open on `Popover` with the same
+props as before: menus no longer get cut off inside scrolling panels, and FilterMenu spans the window on
+phones. `fixed` on MenuButton now only means "close on any scroll".
+
 ## Saved list filters
 
 The rules are AutoDealer's `docs/decisions/list-filters.md`: checklists for categories,

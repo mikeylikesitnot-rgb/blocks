@@ -1,6 +1,7 @@
-import { isValidElement, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { isValidElement, useEffect, useId, useRef, useState } from 'react';
 import { cx } from './cx.js';
 import { ChevronDownIcon } from './icons.jsx';
+import { Popover } from './Popover.jsx';
 
 const BTN = { primary: 'mk-btn-primary', secondary: 'mk-btn-secondary', ghost: 'mk-btn-ghost' };
 
@@ -22,8 +23,9 @@ export function visibleMenuItems(items) {
  * Closes on a pick, Esc (handled here, so a Modal around it stays open), Tab
  * or a click outside. Opening focuses the first item; ↑ ↓ Home End move.
  * An icon-only `label` needs `ariaLabel` and usually `caret={false}`.
- * `fixed` places the menu against the window instead of the button's box, so it isn't clipped by a scrolling
- * parent (a thumbnail strip, a side panel); it flips above the button near the bottom and closes when the page scrolls.
+ * The menu is a Popover: never clipped by a scrolling parent, flipped above the button near the
+ * bottom of the window, kept inside its edges, and it follows the button as the page scrolls.
+ * `fixed` closes it on any scroll instead (a thumbnail strip, a side panel).
  * `buttonProps` go on the trigger (e.g. tabIndex, data attributes).
  */
 export function MenuButton({
@@ -31,61 +33,18 @@ export function MenuButton({
   variant = 'secondary', size = 'sm', className, menuClassName, disabled = false, fixed = false, buttonProps,
 }) {
   const [open, setOpen] = useState(false);
-  const [at, setAt] = useState(null); // fixed: { top, left } in the window
-  // The side the menu actually opens to: `align`, unless that would push it off screen.
-  const [side, setSide] = useState(align);
-  const root = useRef(null);
   const btn = useRef(null);
   const menuId = useId();
   const btnId = useId();
   const shown = visibleMenuItems(items);
 
-  useLayoutEffect(() => {
-    if (!open) { setSide(align); setAt(null); return; }
-    const menu = root.current?.querySelector('.mk-menu');
-    if (!menu) return;
-    const r = menu.getBoundingClientRect();
-    const vw = window.innerWidth || document.documentElement.clientWidth;
-    if (fixed) {
-      const vh = window.innerHeight || document.documentElement.clientHeight;
-      const b = btn.current.getBoundingClientRect();
-      const left = Math.max(8, Math.min(vw - r.width - 8, align === 'end' ? b.right - r.width : b.left));
-      const below = b.bottom + 4;
-      const top = below + r.height > vh - 8 && b.top - r.height - 4 >= 8 ? b.top - r.height - 4 : Math.max(8, Math.min(below, vh - r.height - 8));
-      setAt({ top, left });
-      return;
-    }
-    if (r.left < 8 && align === 'end') setSide('start');
-    else if (r.right > vw - 8 && align !== 'end') setSide('end');
-  }, [open, align]);
-
   useEffect(() => {
-    if (!open) return undefined;
-    const onDown = (e) => { if (!root.current?.contains(e.target)) setOpen(false); };
-    const onKey = (e) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault(); e.stopPropagation();
-      setOpen(false); btn.current?.focus();
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('touchstart', onDown);
-    document.addEventListener('keydown', onKey, true);
-    root.current?.querySelector('.mk-menu-item:not(:disabled)')?.focus(fixed ? { preventScroll: true } : undefined);
-    // A fixed menu would be left behind by a scroll (of the page or a panel), so it closes instead.
-    const onScroll = (e) => { if (!(e.target instanceof Node && root.current?.contains(e.target))) setOpen(false); };
-    if (fixed) { window.addEventListener('scroll', onScroll, true); window.addEventListener('resize', onScroll); }
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('touchstart', onDown);
-      document.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('scroll', onScroll, true);
-      window.removeEventListener('resize', onScroll);
-    };
-  }, [open, fixed]);
+    if (open) document.getElementById(menuId)?.querySelector('.mk-menu-item:not(:disabled)')?.focus({ preventScroll: true });
+  }, [open, menuId]);
 
   const onMenuKey = (e) => {
     if (e.key === 'Tab') { setOpen(false); return; }
-    const all = [...root.current.querySelectorAll('.mk-menu-item:not(:disabled)')];
+    const all = [...e.currentTarget.querySelectorAll('.mk-menu-item:not(:disabled)')];
     if (!all.length) return;
     const i = all.indexOf(document.activeElement);
     let next;
@@ -101,7 +60,7 @@ export function MenuButton({
   const btnClass = className || cx('mk-btn', BTN[variant] || BTN.secondary, size !== 'md' && `mk-btn-${size}`, !caret && 'mk-btn-icon');
 
   return (
-    <div ref={root} className="mk-menu-wrap">
+    <div className="mk-menu-wrap">
       <button
         {...buttonProps}
         ref={btn}
@@ -119,9 +78,9 @@ export function MenuButton({
         {label}
         {caret && <ChevronDownIcon className="mk-menu-caret" aria-hidden />}
       </button>
-      {open && (
-        <div id={menuId} role="menu" aria-labelledby={btnId} tabIndex={-1} className={cx('mk-menu', side === 'end' && 'mk-menu-end', fixed && 'mk-menu-fixed', menuClassName)} onKeyDown={onMenuKey}
-          style={fixed ? { top: at?.top ?? 0, left: at?.left ?? 0 } : undefined}>
+      <Popover anchorRef={btn} open={open} onClose={() => setOpen(false)} placement={align === 'end' ? 'bottom-end' : 'bottom-start'}
+        closeOnScroll={fixed} id={menuId} role="menu" aria-labelledby={btnId} tabIndex={-1}
+        className={cx('mk-menu', align === 'end' && 'mk-menu-end', fixed && 'mk-menu-fixed', menuClassName)} onKeyDown={onMenuKey}>
           {shown.map((it, i) => (it === 'sep' ? (
             <div key={`sep-${i}`} className="mk-menu-sep" role="separator" />
           ) : (
@@ -137,8 +96,7 @@ export function MenuButton({
               <span>{it.label}</span>
             </button>
           )))}
-        </div>
-      )}
+      </Popover>
     </div>
   );
 }
