@@ -132,6 +132,40 @@ describe('QaBoard status tabs and agent questions', () => {
   });
 });
 
+describe('QaBoard app options (BLK-102)', () => {
+  it('actions sit beside Ask; Mine lists the viewer\'s questions with a count', async () => {
+    const statuses = [{ value: 'mine', label: 'Mine' }, { value: 'all', label: 'All' }];
+    const { client } = await board(ANA, { statuses, actions: <button type="button">Ask with Claude</button> });
+    const list = vi.spyOn(client, 'list');
+    expect(await screen.findByRole('button', { name: 'Ask with Claude' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ask a question' })).toBeTruthy();
+    const mineTab = await screen.findByRole('button', { name: /^Mine \d+$/ });
+    const n = Number(mineTab.textContent.replace(/\D/g, ''));
+    const mine = await client.list({ status: 'mine' });
+    expect(mine.total).toBe(n);
+    expect(n).toBeGreaterThan(0);
+    expect(mine.items.every((i) => i.authorId === ANA.id)).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ status: '' })));
+  });
+
+  it('answerExtra renders under each answer and questionExtra under the answers, with a reload', async () => {
+    const { ids, client } = await board(ANA);
+    cleanup();
+    const get = vi.spyOn(client, 'get');
+    window.history.replaceState(null, '', `/?qa=${ids.q1}`);
+    render(<OverlayProvider><QaBoard client={client}
+      answerExtra={(a, { question }) => <span>extra for {a.authorName} on {question.id}</span>}
+      questionExtra={(q, { reload }) => <button type="button" onClick={reload}>Reload {q.answers.length}</button>} /></OverlayProvider>);
+    const btn = await screen.findByRole('button', { name: /^Reload \d+$/ });
+    const answers = Number(btn.textContent.replace(/\D/g, ''));
+    expect(screen.getAllByText(/^extra for /)).toHaveLength(answers);
+    const calls = get.mock.calls.length;
+    fireEvent.click(btn);
+    await waitFor(() => expect(get.mock.calls.length).toBe(calls + 1));
+  });
+});
+
 describe('QaBoard question page', () => {
   it('opens from the list, shows the accepted answer first, and Back returns', async () => {
     await board(BEN);

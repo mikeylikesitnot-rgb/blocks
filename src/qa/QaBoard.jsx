@@ -52,8 +52,13 @@ function useDebounced(value, ms) {
  * so links to a question work and Back returns to the list. Needs OverlayProvider,
  * and the editor's Tiptap peers (loaded only when someone writes).
  * statuses (e.g. QA_STATUS_ITEMS) adds status tabs with counts above the list (?qaStatus=open); the
- * first is the default. A question with meta (agent boards, qaRouter allowMeta) shows who asked,
- * from which project and machine, and an Open session link.
+ * first is the default; a { value: 'mine', label: 'Mine' } tab lists the viewer's own questions. A
+ * question with meta (agent boards, qaRouter allowMeta) shows who asked, from which project and
+ * machine, and an Open session link.
+ * actions: more buttons beside Ask in the list header (e.g. an app's own guided ask flow).
+ * answerExtra(answer, { question, reload }) and questionExtra(question, { reload }): an app's own
+ * content under an answer's body and under the answers (sources, a progress line, Retry); reload
+ * fetches the question again.
  */
 export function QaBoard({
   apiBase = '/api/qa',
@@ -64,6 +69,9 @@ export function QaBoard({
   onSignIn,
   askLabel = 'Ask a question',
   statuses = null,
+  actions = null,
+  answerExtra = null,
+  questionExtra = null,
   className = '',
 }) {
   const client = useMemo(() => clientProp || qaClient(apiBase), [clientProp, apiBase]);
@@ -99,8 +107,8 @@ export function QaBoard({
       {view === 'ask'
         ? <AskView {...shared} />
         : id
-          ? <QuestionView key={id} id={id} {...shared} />
-          : <ListView {...shared} title={title} subtitle={subtitle} urlKey={urlKey} hrefFor={hrefFor} statuses={statuses} />}
+          ? <QuestionView key={id} id={id} {...shared} answerExtra={answerExtra} questionExtra={questionExtra} />
+          : <ListView {...shared} title={title} subtitle={subtitle} urlKey={urlKey} hrefFor={hrefFor} statuses={statuses} actions={actions} />}
     </div>
   );
 }
@@ -112,7 +120,7 @@ function SignInButton({ onSignIn, children }) {
 
 // ---- list ------------------------------------------------------------------
 
-function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, title, subtitle, urlKey, hrefFor, statuses }) {
+function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, title, subtitle, urlKey, hrefFor, statuses, actions }) {
   const [sort, setSort] = useUrlState(`${urlKey}Sort`, 'active');
   const firstStatus = statuses?.length ? statuses[0].value : '';
   const [statusRaw, setStatus] = useUrlState(`${urlKey}Status`, firstStatus);
@@ -185,7 +193,7 @@ function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, tit
 
   return (
     <>
-      <PageHeader title={title} subtitle={subtitle} actions={askButton} />
+      <PageHeader title={title} subtitle={subtitle} actions={actions ? <div className="mk-qa-header-actions">{actions}{askButton}</div> : askButton} />
       {statuses?.length > 0 && (
         <Segmented label="Show questions" items={statusItems} value={status} onChange={changeStatus} className="mk-qa-status" />
       )}
@@ -296,7 +304,7 @@ function AskView({ client, go, tags, loadTags, viewer, onSignIn }) {
 
 // ---- question page -------------------------------------------------------------
 
-function QuestionView({ id, client, go, setViewer, tags, loadTags, onSignIn }) {
+function QuestionView({ id, client, go, setViewer, tags, loadTags, onSignIn, answerExtra, questionExtra }) {
   const [q, setQ] = useState(null);
   const [error, setError] = useState(null);
   const [editing, setEditing] = useState(false);
@@ -379,6 +387,7 @@ function QuestionView({ id, client, go, setViewer, tags, loadTags, onSignIn }) {
   }
 
   const isAsker = viewer && (viewer.id === q.authorId || viewer.acceptAny);
+  const reloadQuestion = () => setReload((r) => r + 1);
   const answers = q.answers || [];
   return (
     <>
@@ -427,8 +436,10 @@ function QuestionView({ id, client, go, setViewer, tags, loadTags, onSignIn }) {
           run={run}
           confirm={confirm}
           setQ={setQ}
+          extra={answerExtra ? answerExtra(a, { question: q, reload: reloadQuestion }) : null}
         />
       ))}
+      {questionExtra && questionExtra(q, { reload: reloadQuestion })}
 
       {!q.closed && (viewer
         ? <AnswerForm onPost={(body) => run(() => client.answer(q.id, body), 'Answer posted')} />
@@ -480,7 +491,7 @@ function QuestionSkeleton() {
   );
 }
 
-function Post({ kind, post, vote, tags, viewer, client, onComments, actions, side, badge, children, className }) {
+function Post({ kind, post, vote, tags, viewer, client, onComments, actions, side, badge, extra, children, className }) {
   return (
     <article className={cx('mk-qa-post', className)} aria-label={kind === 'question' ? 'Question' : `Answer by ${post.authorName}`}>
       <div className="mk-qa-post-side">
@@ -490,6 +501,7 @@ function Post({ kind, post, vote, tags, viewer, client, onComments, actions, sid
       <div className="mk-qa-post-main">
         {badge}
         {children || <RichText html={post.body} className="mk-qa-body" clean />}
+        {extra && <div className="mk-qa-post-extra">{extra}</div>}
         {tags && <TagList tags={tags} />}
         <div className="mk-qa-post-foot">
           <div className="mk-qa-post-actions">{actions}</div>
@@ -507,7 +519,7 @@ function Post({ kind, post, vote, tags, viewer, client, onComments, actions, sid
   );
 }
 
-function AnswerPost({ answer: a, q, viewer, isAsker, client, voteProps, canEdit, run, confirm, setQ }) {
+function AnswerPost({ answer: a, q, viewer, isAsker, client, voteProps, canEdit, run, confirm, setQ, extra }) {
   const [editing, setEditing] = useState(false);
   const accept = () => run(() => client.accept(q.id, a.accepted ? null : a.id), a.accepted ? 'Unaccepted' : 'Answer accepted');
   const remove = async () => {
@@ -537,6 +549,7 @@ function AnswerPost({ answer: a, q, viewer, isAsker, client, voteProps, canEdit,
       client={client}
       className={a.accepted ? 'mk-qa-post-accepted' : undefined}
       side={side}
+      extra={editing ? null : extra}
       badge={a.accepted && <p className="mk-qa-accepted-label"><CheckIcon className="mk-icon" aria-hidden /> Accepted answer</p>}
       onComments={(update) => setQ((cur) => ({ ...cur, answers: cur.answers.map((x) => (x.id === a.id ? { ...x, comments: update(x.comments || []) } : x)) }))}
       actions={canEdit && !editing && (

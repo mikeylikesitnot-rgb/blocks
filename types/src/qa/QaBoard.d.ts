@@ -8,10 +8,15 @@
  * so links to a question work and Back returns to the list. Needs OverlayProvider,
  * and the editor's Tiptap peers (loaded only when someone writes).
  * statuses (e.g. QA_STATUS_ITEMS) adds status tabs with counts above the list (?qaStatus=open); the
- * first is the default. A question with meta (agent boards, qaRouter allowMeta) shows who asked,
- * from which project and machine, and an Open session link.
+ * first is the default; a { value: 'mine', label: 'Mine' } tab lists the viewer's own questions. A
+ * question with meta (agent boards, qaRouter allowMeta) shows who asked, from which project and
+ * machine, and an Open session link.
+ * actions: more buttons beside Ask in the list header (e.g. an app's own guided ask flow).
+ * answerExtra(answer, { question, reload }) and questionExtra(question, { reload }): an app's own
+ * content under an answer's body and under the answers (sources, a progress line, Retry); reload
+ * fetches the question again.
  */
-export function QaBoard({ apiBase, client: clientProp, title, subtitle, urlKey, onSignIn, askLabel, statuses, className, }?: {
+export function QaBoard({ apiBase, client: clientProp, title, subtitle, urlKey, onSignIn, askLabel, statuses, actions, answerExtra, questionExtra, className, }?: {
     apiBase?: string;
     client?: any;
     title?: string;
@@ -20,6 +25,9 @@ export function QaBoard({ apiBase, client: clientProp, title, subtitle, urlKey, 
     onSignIn?: any;
     askLabel?: string;
     statuses?: any;
+    actions?: any;
+    answerExtra?: any;
+    questionExtra?: any;
     className?: string;
 }): import("react").JSX.Element;
 /** Status tabs for QaBoard's `statuses` prop; 'all' is every question. Pick the ones a board needs. */

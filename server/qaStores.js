@@ -4,7 +4,7 @@
  *
  *   list item  {id, title, excerpt, tags, authorId, authorName, createdAt, activityAt,
  *               score, answerCount, views, accepted, closed, meta}   meta: object or null
- *   counts     {open, answered, stale, waiting}   (see QA_STATUSES in qa.js)
+ *   counts     {open, answered, stale, waiting, mine}   (see QA_STATUSES in qa.js; mine only with authorId)
  *   question   list item fields + {body, editedAt, acceptedAnswerId, myVote, comments,
  *               answers: [{id, questionId, body, authorId, authorName, createdAt, editedAt,
  *                          score, myVote, accepted, comments}]}   accepted first, then votes
@@ -52,10 +52,11 @@ export function memoryQaStore({ now = () => new Date() } = {}) {
 
   return {
     db,
-    async listQuestions(board, { sort = 'active', status = null, staleBefore = null, tags = [], q = '', limit = 20, offset = 0 } = {}) {
+    async listQuestions(board, { sort = 'active', status = null, staleBefore = null, tags = [], q = '', limit = 20, offset = 0, authorId = null } = {}) {
       const words = String(q).toLowerCase().split(/\s+/).filter(Boolean);
       let rows = db.questions.filter((x) => x.board === board
         && matchStatus(x, status, staleBefore)
+        && (authorId == null || x.authorId === String(authorId))
         && (!tags.length || tags.some((t) => x.tags.includes(t)))
         && words.every((w) => `${x.title} ${x.bodyText}`.toLowerCase().includes(w)));
       if (sort === 'unanswered') rows = rows.filter((x) => answerCount(x.id) === 0);
@@ -68,10 +69,12 @@ export function memoryQaStore({ now = () => new Date() } = {}) {
       rows = [...rows].sort(cmp);
       return { items: rows.slice(offset, offset + limit).map(item), total: rows.length };
     },
-    async counts(board, { staleBefore = null } = {}) {
+    async counts(board, { staleBefore = null, authorId = null } = {}) {
       const mine = db.questions.filter((x) => x.board === board);
       const n = (status) => mine.filter((x) => matchStatus(x, status, staleBefore)).length;
-      return { open: n('open'), answered: n('answered'), stale: n('stale'), waiting: n('waiting') };
+      const out = { open: n('open'), answered: n('answered'), stale: n('stale'), waiting: n('waiting') };
+      if (authorId != null) out.mine = mine.filter((x) => x.authorId === String(authorId)).length;
+      return out;
     },
     async tags(board) {
       const counts = new Map();
@@ -291,13 +294,14 @@ export function pgQaStore(pool, { prefix = 'qa_' } = {}) {
   };
 
   return {
-    async listQuestions(board, { sort = 'active', status = null, staleBefore = null, tags = [], q = '', limit = 20, offset = 0 } = {}) {
+    async listQuestions(board, { sort = 'active', status = null, staleBefore = null, tags = [], q = '', limit = 20, offset = 0, authorId = null } = {}) {
       const where = ['q.board = $1'];
       const args = [board];
       if (status && STATUS_SQL[status]) {
         if (status === 'stale') args.push(staleBefore || new Date(0).toISOString());
         where.push(STATUS_SQL[status].replace('$s', `$${args.length}`));
       }
+      if (authorId != null) { args.push(String(authorId)); where.push(`q.author_id = $${args.length}`); }
       if (tags.length) { args.push(tags); where.push(`q.tags && $${args.length}::text[]`); } // any ticked tag, like every FilterMenu
       if (q) { args.push(q); where.push(`to_tsvector('english', q.title || ' ' || q.body_text) @@ websearch_to_tsquery('english', $${args.length})`); }
       if (sort === 'unanswered') where.push('q.answer_count = 0');
@@ -314,13 +318,15 @@ export function pgQaStore(pool, { prefix = 'qa_' } = {}) {
       ]);
       return { items: rows.map(item), total: n };
     },
-    async counts(board, { staleBefore = null } = {}) {
+    async counts(board, { staleBefore = null, authorId = null } = {}) {
       const { rows: [r] } = await pool.query(
         `SELECT count(*) FILTER (WHERE ${STATUS_SQL.open})::int AS open,
                 count(*) FILTER (WHERE ${STATUS_SQL.answered})::int AS answered,
                 count(*) FILTER (WHERE ${STATUS_SQL.stale.replace('$s', '$2')})::int AS stale,
-                count(*) FILTER (WHERE ${STATUS_SQL.waiting})::int AS waiting
-         FROM ${t.q} q WHERE q.board = $1`, [board, staleBefore || new Date(0).toISOString()]);
+                count(*) FILTER (WHERE ${STATUS_SQL.waiting})::int AS waiting,
+                count(*) FILTER (WHERE q.author_id = $3)::int AS mine
+         FROM ${t.q} q WHERE q.board = $1`, [board, staleBefore || new Date(0).toISOString(), authorId == null ? null : String(authorId)]);
+      if (authorId == null) delete r.mine;
       return r;
     },
     async tags(board) {
@@ -567,13 +573,14 @@ export function sqliteQaStore(db, { prefix = 'qa_', now = () => new Date() } = {
   const like = (w) => `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
   return {
-    async listQuestions(board, { sort = 'active', status = null, staleBefore = null, tags = [], q = '', limit = 20, offset = 0 } = {}) {
+    async listQuestions(board, { sort = 'active', status = null, staleBefore = null, tags = [], q = '', limit = 20, offset = 0, authorId = null } = {}) {
       const where = ['q.board = ?'];
       const args = [board];
       if (status && STATUS_SQL[status]) {
         where.push(STATUS_SQL[status]);
         if (status === 'stale') args.push(staleBefore || new Date(0).toISOString());
       }
+      if (authorId != null) { where.push('q.author_id = ?'); args.push(String(authorId)); }
       if (tags.length) {
         where.push(`EXISTS (SELECT 1 FROM json_each(q.tags) j WHERE j.value IN (${tags.map(() => '?').join(', ')}))`);
         args.push(...tags);
@@ -594,13 +601,16 @@ export function sqliteQaStore(db, { prefix = 'qa_', now = () => new Date() } = {
       const { n } = one(`SELECT count(*) AS n FROM ${t.q} q WHERE ${sqlWhere}`, ...args);
       return { items: rows.map(item), total: n };
     },
-    async counts(board, { staleBefore = null } = {}) {
+    async counts(board, { staleBefore = null, authorId = null } = {}) {
       const r = one(`SELECT coalesce(sum(CASE WHEN ${STATUS_SQL.open} THEN 1 ELSE 0 END), 0) AS open,
         coalesce(sum(CASE WHEN ${STATUS_SQL.answered} THEN 1 ELSE 0 END), 0) AS answered,
         coalesce(sum(CASE WHEN ${STATUS_SQL.stale} THEN 1 ELSE 0 END), 0) AS stale,
-        coalesce(sum(CASE WHEN ${STATUS_SQL.waiting} THEN 1 ELSE 0 END), 0) AS waiting
-        FROM ${t.q} q WHERE q.board = ?`, staleBefore || new Date(0).toISOString(), board);
-      return { open: r.open, answered: r.answered, stale: r.stale, waiting: r.waiting };
+        coalesce(sum(CASE WHEN ${STATUS_SQL.waiting} THEN 1 ELSE 0 END), 0) AS waiting,
+        coalesce(sum(CASE WHEN q.author_id = ? THEN 1 ELSE 0 END), 0) AS mine
+        FROM ${t.q} q WHERE q.board = ?`, staleBefore || new Date(0).toISOString(), authorId == null ? null : String(authorId), board);
+      const out = { open: r.open, answered: r.answered, stale: r.stale, waiting: r.waiting };
+      if (authorId != null) out.mine = r.mine;
+      return out;
     },
     async tags(board) {
       return all(`SELECT j.value AS tag, count(*) AS count FROM ${t.q} q, json_each(q.tags) j WHERE q.board = ?

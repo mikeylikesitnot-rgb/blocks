@@ -11,7 +11,7 @@ export function memoryQaStore({ now }?: {
         views: Set<any>;
         seq: number;
     };
-    listQuestions(board?: any, { sort, status, staleBefore, tags, q, limit, offset }?: {
+    listQuestions(board?: any, { sort, status, staleBefore, tags, q, limit, offset, authorId }?: {
         sort?: string;
         status?: any;
         staleBefore?: any;
@@ -19,6 +19,7 @@ export function memoryQaStore({ now }?: {
         q?: string;
         limit?: number;
         offset?: number;
+        authorId?: any;
     }): Promise<{
         items: {
             id: any;
@@ -38,8 +39,9 @@ export function memoryQaStore({ now }?: {
         }[];
         total: number;
     }>;
-    counts(board?: any, { staleBefore }?: {
+    counts(board?: any, { staleBefore, authorId }?: {
         staleBefore?: any;
+        authorId?: any;
     }): Promise<{
         open: number;
         answered: number;
@@ -154,7 +156,7 @@ export function qaSchemaSql({ prefix }?: {
 export function pgQaStore(pool?: any, { prefix }?: {
     prefix?: string;
 }): {
-    listQuestions(board?: any, { sort, status, staleBefore, tags, q, limit, offset }?: {
+    listQuestions(board?: any, { sort, status, staleBefore, tags, q, limit, offset, authorId }?: {
         sort?: string;
         status?: any;
         staleBefore?: any;
@@ -162,12 +164,14 @@ export function pgQaStore(pool?: any, { prefix }?: {
         q?: string;
         limit?: number;
         offset?: number;
+        authorId?: any;
     }): Promise<{
         items: any;
         total: any;
     }>;
-    counts(board?: any, { staleBefore }?: {
+    counts(board?: any, { staleBefore, authorId }?: {
         staleBefore?: any;
+        authorId?: any;
     }): Promise<any>;
     tags(board?: any): Promise<any>;
     getQuestion(board?: any, id?: any, userId?: any): Promise<{
@@ -255,7 +259,7 @@ export function sqliteQaStore(db?: any, { prefix, now }?: {
     prefix?: string;
     now?: () => Date;
 }): {
-    listQuestions(board?: any, { sort, status, staleBefore, tags, q, limit, offset }?: {
+    listQuestions(board?: any, { sort, status, staleBefore, tags, q, limit, offset, authorId }?: {
         sort?: string;
         status?: any;
         staleBefore?: any;
@@ -263,12 +267,14 @@ export function sqliteQaStore(db?: any, { prefix, now }?: {
         q?: string;
         limit?: number;
         offset?: number;
+        authorId?: any;
     }): Promise<{
         items: any;
         total: any;
     }>;
-    counts(board?: any, { staleBefore }?: {
+    counts(board?: any, { staleBefore, authorId }?: {
         staleBefore?: any;
+        authorId?: any;
     }): Promise<{
         open: any;
         answered: any;

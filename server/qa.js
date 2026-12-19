@@ -19,9 +19,9 @@
  * Bodies are cleaned with cleanRich (needs the optional peer sanitize-html); comments are plain text.
  *
  * Routes (JSON):
- *   GET    /questions?sort=newest|active|votes|unanswered&status=open|answered|stale|waiting&tag=a,b (any of them)&q=&page=1
+ *   GET    /questions?sort=newest|active|votes|unanswered&status=open|answered|stale|waiting|mine&tag=a,b (any of them)&q=&page=1
  *                                                         -> {items, total, page, pageSize, viewer}
- *   GET    /counts                                        -> {open, answered, stale, waiting}
+ *   GET    /counts                                        -> {open, answered, stale, waiting, mine (signed in)}
  *   POST   /questions {title, body, tags, meta?}          -> question (meta kept only when allowMeta(req))
  *   GET    /questions/:id                                 -> question with answers + comments (counts a view)
  *   PATCH  /questions/:id {title?, body?, tags?, closed?}  -> question
@@ -53,8 +53,9 @@ export const QA_SORTS = Object.freeze(['newest', 'active', 'votes', 'unanswered'
  *   answered  has an accepted answer
  *   stale     open, and no activity for staleDays
  *   waiting   open, no answers yet, and meta.blocking (someone, e.g. an agent, is stuck on it)
+ *   mine      asked by the signed-in viewer (none when signed out)
  */
-export const QA_STATUSES = Object.freeze(['open', 'answered', 'stale', 'waiting']);
+export const QA_STATUSES = Object.freeze(['open', 'answered', 'stale', 'waiting', 'mine']);
 
 /** Keys a question's meta may carry (anything else is dropped). */
 export const QA_META_KEYS = Object.freeze(['askedBy', 'project', 'machine', 'story', 'sessionUrl', 'blocking']);
@@ -229,13 +230,16 @@ export function qaRouter({
     const tags = String(req.query.tag || '').split(',').map(normalizeTag).filter(Boolean).slice(0, 10);
     const q = String(req.query.q || '').trim().slice(0, 200);
     const pageSize = QA_LIMITS.pageSize;
+    // mine is the viewer's own questions: an author filter, not a status the store knows. Signed out, it is empty.
+    if (status === 'mine' && !viewer) return { items: [], total: 0, page, pageSize, viewer };
     const { items, total } = await store.listQuestions(boardOf(req), {
-      sort, status, staleBefore: staleBefore(), tags, q, limit: pageSize, offset: (page - 1) * pageSize,
+      sort, status: status === 'mine' ? null : status, authorId: status === 'mine' ? viewer.id : null,
+      staleBefore: staleBefore(), tags, q, limit: pageSize, offset: (page - 1) * pageSize,
     });
     return { items, total, page, pageSize, viewer };
   }));
 
-  router.get('/counts', handle(async (req) => store.counts(boardOf(req), { staleBefore: staleBefore() })));
+  router.get('/counts', handle(async (req) => store.counts(boardOf(req), { staleBefore: staleBefore(), authorId: viewerOf(req)?.id ?? null })));
 
   router.get('/tags', handle(async (req) => store.tags(boardOf(req))));
   router.get('/me', handle(async (req) => ({ viewer: viewerOf(req) })));

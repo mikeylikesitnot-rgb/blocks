@@ -58,6 +58,7 @@ export const QA_SORTS: readonly string[];
  *   answered  has an accepted answer
  *   stale     open, and no activity for staleDays
  *   waiting   open, no answers yet, and meta.blocking (someone, e.g. an agent, is stuck on it)
+ *   mine      asked by the signed-in viewer (none when signed out)
  */
 export const QA_STATUSES: readonly string[];
 /** Keys a question's meta may carry (anything else is dropped). */
