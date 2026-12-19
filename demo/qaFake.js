@@ -35,11 +35,15 @@ export function fakeQaClient({ store = memoryQaStore(), getViewer = () => null, 
     store,
     async list({ sort = 'active', status = null, tags = [], q = '', page = 1 } = {}) {
       await wait();
-      const { items, total } = await store.listQuestions(board, { sort, status, staleBefore: staleBefore(), tags, q, limit: 20, offset: (page - 1) * 20 });
+      // Same rule as qaRouter: mine is an author filter, empty when signed out.
+      const viewer = me();
+      if (status === 'mine' && !viewer) return { items: [], total: 0, page, pageSize: 20, viewer };
+      const mine = status === 'mine';
+      const { items, total } = await store.listQuestions(board, { sort, status: mine ? null : status, authorId: mine ? viewer.id : null, staleBefore: staleBefore(), tags, q, limit: 20, offset: (page - 1) * 20 });
       return { items, total, page, pageSize: 20, viewer: me() };
     },
     async tags() { return store.tags(board); },
-    async counts() { return store.counts(board, { staleBefore: staleBefore() }); },
+    async counts() { return store.counts(board, { staleBefore: staleBefore(), authorId: me()?.id ?? null }); },
     async me() { return { viewer: me() }; },
     async get(id) {
       await wait();

@@ -301,6 +301,16 @@ describe('qaRouter: status, counts and meta', () => {
     expect((await as().get('/counts')).body).toMatchObject({ open: 2, waiting: 0 });
   });
 
+  it('mine lists and counts the viewer\'s own questions; signed out it is empty (BLK-102)', async () => {
+    const { as } = agentApp();
+    const own = (await as('ana').post('/questions', { ...Q, title: 'A question Ana asked herself' })).body;
+    await as('ben').post('/questions', { ...Q, title: 'A question that Ben asked instead' });
+    expect(titles(await as('ana').get('/questions?status=mine'))).toEqual([own.title]);
+    expect((await as('ana').get('/counts')).body.mine).toBe(1);
+    expect((await as().get('/questions?status=mine')).body.total).toBe(0);
+    expect((await as().get('/counts')).body.mine).toBeUndefined();
+  });
+
   it('counts open questions with no recent activity as stale', async () => {
     const { as } = agentApp({ staleDays: 0 });
     await as('ana').post('/questions', Q);
