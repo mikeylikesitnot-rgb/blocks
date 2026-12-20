@@ -1433,6 +1433,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-119",
+      "name": "Android kit: test builds and cookies",
+      "area": "Ops",
+      "status": "live",
+      "since": "2026-12-20",
+      "description": "build --url http:// test builds open their server (cleartext set before sync, repo put back after), and MainActivity saves cookies on pause so a fresh sign-in survives a kill.",
+      "branch": "android-kit-fixes",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

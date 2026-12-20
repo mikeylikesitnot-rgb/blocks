@@ -43,6 +43,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-20: v0.113.2 Android kit: `build --url http://…` test builds open their server (cleartext reaches the project through sync, then the repo is put back), and the template's MainActivity saves cookies on pause so a sign-in survives a quick kill (BLK-119)
 - 2026-12-20: v0.113.1 webmail builds after its nightly update too (BLK-118), now that the Postbox key is on the mini
 - 2026-12-20: v0.113.0 ops/apps.mjs: a code-repo with `"build": true` runs `npm run build` after pulling and `npm ci` (BLK-118), so the Hub's nightly update rebuilds AutoDealer's and TuroApp's APKs on the mini; a failed build reads as pending and is retried. webmail stays off until its Postbox key is on the mini (a build without it empties dist/app)
 - 2026-12-20: v0.112.0 MenuButton `className` adds to the trigger's button classes instead of replacing them (BLK-117); new `unstyled` keeps the old replace behaviour (Breadcrumbs uses it)

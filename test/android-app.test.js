@@ -7,7 +7,7 @@ import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   capacitorConfig, checkSetupOptions, packageScripts, releaseInfo, renderTemplate, setupAndroid, slugOf,
-  templateFiles, withServerUrl, OFFLINE_DIR, outputName, toolEnv, CAPACITOR_PACKAGES, withoutShare,
+  templateFiles, withServerUrl, syncForTestServer, OFFLINE_DIR, outputName, toolEnv, CAPACITOR_PACKAGES, withoutShare,
 } from '../ops/android-app.mjs';
 import { appReleaseRouter, appVersionInfo, readAppRelease } from '../server/appRelease.js';
 
@@ -161,6 +161,30 @@ describe('android-app setup', () => {
     expect(() => setupAndroid({ dir, ...OPTS, run: fail, log: () => {} })).toThrow(/cap add android failed .*run setup again/);
     for (const p of ['capacitor.config.json', OFFLINE_DIR, 'android']) expect(existsSync(join(dir, p)), p).toBe(false);
     expect(setupAndroid({ dir, ...OPTS, run: () => {}, log: () => {} })).toContain('capacitor.config.json');
+  });
+
+  it('syncs a test build with its server already in the config, then puts the config back', () => {
+    const dir = tmp();
+    const config = JSON.stringify({ appId: OPTS.id, server: { url: 'https://nextgencarstrucks.com/admin', cleartext: false } }, null, 2);
+    writeFileSync(join(dir, 'capacitor.config.json'), config);
+    const seen = [];
+    const read = () => JSON.parse(readFileSync(join(dir, 'capacitor.config.json'), 'utf8')).server;
+    syncForTestServer({ root: dir, url: 'http://10.0.2.2:3001', sync: () => seen.push(['sync', read()]), build: () => seen.push(['build', read()]) });
+    expect(seen).toEqual([
+      ['sync', { url: 'http://10.0.2.2:3001', cleartext: true }],
+      ['build', { url: 'http://10.0.2.2:3001', cleartext: true }],
+      ['sync', { url: 'https://nextgencarstrucks.com/admin', cleartext: false }],
+    ]);
+    expect(readFileSync(join(dir, 'capacitor.config.json'), 'utf8')).toBe(config);
+    // A failed build still leaves the repo as it was.
+    expect(() => syncForTestServer({ root: dir, url: 'http://10.0.2.2:3001', sync: () => {}, build: () => { throw new Error('gradle'); } })).toThrow('gradle');
+    expect(readFileSync(join(dir, 'capacitor.config.json'), 'utf8')).toBe(config);
+  });
+
+  it('saves cookies when the app goes to the background', () => {
+    const main = templateFiles({ id: OPTS.id }).find(([, to]) => to.endsWith('MainActivity.java'));
+    const src = readFileSync(main[0], 'utf8');
+    expect(src).toMatch(/public void onPause\(\)[\s\S]*CookieManager\.getInstance\(\)\.flush\(\)/);
   });
 
   it('names test builds apart from releases', () => {

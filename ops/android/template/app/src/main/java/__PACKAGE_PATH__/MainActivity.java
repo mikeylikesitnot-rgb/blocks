@@ -3,6 +3,7 @@ package __APP_ID__;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.webkit.CookieManager;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.webkit.WebViewCompat;
@@ -48,6 +49,14 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         alertTapped(intent);
         shared(intent);
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        // The web view keeps cookies in memory for about 30 seconds; a phone that kills the app
+        // in that time would lose a sign-in made just before.
+        CookieManager.getInstance().flush();
     }
 
     /** Something shared with the app (onShared in @mn/blocks/android listens). */

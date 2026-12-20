@@ -26,6 +26,15 @@ share-into-app. Capacitor can, and it keeps one interface to maintain, not a nat
   The app declares no CAMERA permission, since the camera app takes the photo; declaring it would
   make Android require it. The file provider shares only `cache/camera/`. Postbox shared the
   whole external storage root, which nothing needed.
+- Sign-ins survive a quick kill: `MainActivity.onPause` flushes the CookieManager. The web view
+  keeps new cookies in memory for about 30 seconds, and a phone that killed the app in that time
+  lost the sign-in just made (found on AutoDealer's staff app). Apps set up before v0.113.2 add
+  the `onPause` override to their own `MainActivity.java` by hand.
+- Test builds (`build --url http://…`): the server goes into `capacitor.config.json` *before*
+  `cap sync`, because Capacitor writes the cleartext permission into the Android project during
+  sync; set afterwards, an http:// server failed with ERR_CLEARTEXT_NOT_PERMITTED. The config is
+  put back and synced again after the build, so the repo is unchanged and release APKs stay
+  https-only.
 - Back button (`initAndroidApp` in `@mn/blocks/android`): menu, then the top modal, then the
   app's own steps, then `canGoBack`, else the app goes to the background and keeps its place.
 - Updates: `@mn/blocks/server/app-release` serves `version.json` and the APK to signed-in people.

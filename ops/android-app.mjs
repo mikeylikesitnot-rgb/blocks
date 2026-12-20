@@ -15,7 +15,8 @@
  *   appReleaseRouter serves). The version code is the commit count. The signing key lives in
  *   ~/.<name>-android/ (made on the first build; back it up). --if-available exits 0 with a note
  *   when Java, the Android SDK or the key is missing, so `npm run build` works anywhere.
- *   --url points a test build at another server without touching the repo; it is written as
+ *   --url points a test build at another server (the config and the Android project are put back
+ *   after it; http:// gets the cleartext permission only in that APK); it is written as
  *   dist/app/<name>-test.apk with no version.json, so a deploy never offers it.
  * install: `adb install -r` the built APK on the phone plugged in over USB.
  *
@@ -113,6 +114,24 @@ export function templateFiles({ id }, dir = TEMPLATE_DIR) {
 export function withServerUrl(config, url) {
   const server = normalUrl(url);
   return { ...config, server: { ...(config.server || {}), url: server, cleartext: server.startsWith('http://') } };
+}
+
+/**
+ * Syncs and builds with the config pointed at a test server, then puts the config and the
+ * Android project back. Capacitor writes the cleartext permission into the project during sync,
+ * so a server set after sync opens as ERR_CLEARTEXT_NOT_PERMITTED over http://.
+ */
+export function syncForTestServer({ root, url, sync, build }) {
+  const configPath = join(root, CONFIG_FILE);
+  const original = readFileSync(configPath, 'utf8');
+  writeFileSync(configPath, JSON.stringify(withServerUrl(JSON.parse(original), url), null, 2) + '\n');
+  try {
+    sync();
+    build();
+  } finally {
+    writeFileSync(configPath, original);
+    sync();
+  }
 }
 
 /** dist/app/version.json: what appReleaseRouter offers and the app compares with. */
@@ -278,18 +297,20 @@ function buildAndroid({ dir = process.cwd(), ifAvailable = false, url = null, lo
   if (existsSync(services)) copyFileSync(services, servicesInApp);
   else if (existsSync(servicesInApp)) rmSync(servicesInApp);
 
-  run('npx', ['cap', 'sync', 'android']);
-  if (url) {
-    const synced = join(root, 'android', 'app', 'src', 'main', 'assets', CONFIG_FILE);
-    writeFileSync(synced, JSON.stringify(withServerUrl(JSON.parse(readFileSync(synced, 'utf8')), url), null, 2));
-    log(`Test build: opens ${normalUrl(url)}.`);
-  }
-
   const versionCode = read('git', ['rev-list', '--count', 'HEAD']);
   const versionName = `1.0.${versionCode} (${read('git', ['rev-parse', '--short', 'HEAD'])})`;
-  run(WIN ? 'gradlew.bat' : './gradlew', [
+  const assemble = () => run(WIN ? 'gradlew.bat' : './gradlew', [
     'assembleRelease', '--quiet', `-PappVersionCode=${versionCode}`, `-PappVersionName=${versionName}`,
   ], join(root, 'android'));
+
+  const sync = () => run('npx', ['cap', 'sync', 'android']);
+  if (url) {
+    syncForTestServer({ root, url, sync, build: assemble });
+    log(`Test build: opens ${normalUrl(url)}.`);
+  } else {
+    sync();
+    assemble();
+  }
 
   const outDir = join(root, 'dist', 'app');
   const apk = join(outDir, outputName(slug, !!url));
