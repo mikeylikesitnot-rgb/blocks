@@ -42,7 +42,8 @@ import { BottomTabBar, useNavTabs } from './TabBar.jsx';
  * phones (under 640px): each tab takes its label, icon, count and current state from
  * the NavMenu in the sidebar and opens its page through NavMenu's onChange. The last
  * tab is Menu, which slides the full menu out (the top bar's ☰ then goes away);
- * `menuTab={false}` drops it. At most 5 tabs in all (4 pages and Menu).
+ * `menuTab={false}` drops it and keeps ☰. At most 5 tabs in all (4 pages and Menu).
+ * Tabs show even for pages someone hid in their NavMenu; the newest NavMenu on the page feeds them.
  */
 export function SidebarLayout({
   brand, sidebar, footer, children, label = 'Main', className = '', style,
@@ -95,6 +96,8 @@ export function SidebarLayout({
   const barRef = useRef(null);
   const mainRef = useRef(null);
   const tabsRef = useRef(null);
+  const menuTabRef = useRef(null);
+  const sideId = useId();
 
   useEffect(() => {
     if (!open) return undefined;
@@ -115,9 +118,12 @@ export function SidebarLayout({
       const a = document.activeElement;
       if (!a || a === document.body || sideRef.current?.contains(a)) {
         // With the tab bar on screen (phones), its Menu tab opened the menu and gets focus back.
-        const menuTabEl = tabsRef.current?.querySelector('[aria-haspopup="dialog"]');
-        const tabShown = menuTabEl && menuTabEl.offsetParent !== null;
-        (tabShown ? menuTabEl : railRef.current ? pinBtn.current : menuBtn.current)?.focus();
+        // Whatever button is meant to take it may be hidden (the keyboard hid the bar): then the page does.
+        const tab = menuTabRef.current;
+        const target = tab && tab.offsetParent !== null ? tab : railRef.current ? pinBtn.current : menuBtn.current;
+        target?.focus();
+        // A hidden button can't take focus: then the page does.
+        if (!target || document.activeElement !== target) mainRef.current?.focus();
       }
     };
   }, [open]);
@@ -206,7 +212,7 @@ export function SidebarLayout({
 
   return (
     <ShellContext.Provider value={railed ? RAILED : NOT_RAILED}>
-    <div className={cx('mk-shell', hasTabs && 'mk-shell-has-tabs', open && 'mk-shell-open', !pinned && (railMode ? 'mk-shell-rail' : 'mk-shell-unpinned'), railed && 'mk-shell-railed', resizable && 'mk-shell-resizable', className)} style={shellStyle}>
+    <div className={cx('mk-shell', hasTabs && 'mk-shell-has-tabs', hasTabs && menuTab && 'mk-shell-menu-tab', open && 'mk-shell-open', !pinned && (railMode ? 'mk-shell-rail' : 'mk-shell-unpinned'), railed && 'mk-shell-railed', resizable && 'mk-shell-resizable', className)} style={shellStyle}>
       {skipLabel && (
         <a
           href={`#${mainId}`}
@@ -223,7 +229,7 @@ export function SidebarLayout({
         {brand && <div className="mk-shell-brand">{brand}</div>}
       </div>
       <div className="mk-shell-backdrop" onClick={() => setOpen(false)} aria-hidden />
-      <aside ref={sideRef} tabIndex={-1} className="mk-shell-side" aria-label={label} onClick={onSideClick}>
+      <aside ref={sideRef} id={sideId} tabIndex={-1} className="mk-shell-side" aria-label={label} onClick={onSideClick}>
         <div className="mk-shell-side-head">
           {brand && <div className="mk-shell-brand">{brand}</div>}
           {collapsible && (
@@ -270,6 +276,8 @@ export function SidebarLayout({
             onChange={(v) => navTabs.pick(v)}
             onMenu={menuTab ? () => setOpen(true) : undefined}
             menuOpen={open}
+            menuRef={menuTabRef}
+            menuControls={sideId}
             menuLabel={menuTabLabel}
           />
         </div>

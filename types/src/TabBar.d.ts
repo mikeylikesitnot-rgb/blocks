@@ -7,22 +7,27 @@
  *   ]} onMenu={() => setMenuOpen(true)} />
  * SidebarLayout draws one for you from its `tabs` prop (values from the NavMenu on the page);
  * use this directly only outside the Shell. Items take href or onClick like NavList items.
- * `onMenu` adds a last Menu tab (`menuLabel`). Shown under 640px only; hidden while the
- * on-screen keyboard is up.
+ * `onMenu` adds a last Menu tab (`menuLabel`; `menuRef` gets its button). Shown under 640px only;
+ * hidden while the on-screen keyboard is up. Counts show as in the icon rail: numbers (99+ at
+ * most), a dot for words; the full count or `note` is read out.
  */
-export function BottomTabBar({ items, value, onChange, onMenu, menuLabel, menuOpen, label, className }?: {
+export function BottomTabBar({ items, value, onChange, onMenu, menuLabel, menuOpen, menuRef, menuControls, label, className, }?: {
     items?: any;
     value?: any;
     onChange?: any;
     onMenu?: any;
     menuLabel?: string;
     menuOpen?: boolean;
+    menuRef?: any;
+    menuControls?: any;
     label?: string;
     className?: string;
 }): import("react").JSX.Element;
+/** The badge for a count, as the icon rail shows it: a number (99+ at most), "•" for words, nothing for 0 or empty. */
+export function badgeOf(count?: any): string;
 /**
  * The NavMenu's items for these values, in this order (unknown values skipped, a warning while
- * developing), plus its current value and a pick that goes through its onChange.
+ * developing; repeats dropped), plus its current value and a pick that goes through its onChange.
  */
 export function useNavTabs(values?: any): {
     items: any[];
@@ -30,5 +35,5 @@ export function useNavTabs(values?: any): {
     pick: (v?: any) => any;
     ready: boolean;
 };
-/** Tests: forget which unknown tab values were already warned about. */
+/** Tests: forget which warnings were already given. */
 export function resetTabWarnings(): void;

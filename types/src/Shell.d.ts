@@ -32,7 +32,8 @@
  * phones (under 640px): each tab takes its label, icon, count and current state from
  * the NavMenu in the sidebar and opens its page through NavMenu's onChange. The last
  * tab is Menu, which slides the full menu out (the top bar's ☰ then goes away);
- * `menuTab={false}` drops it. At most 5 tabs in all (4 pages and Menu).
+ * `menuTab={false}` drops it and keeps ☰. At most 5 tabs in all (4 pages and Menu).
+ * Tabs show even for pages someone hid in their NavMenu; the newest NavMenu on the page feeds them.
  */
 export function SidebarLayout({ brand, sidebar, footer, children, label, className, style, collapsible, pinned: pinnedProp, defaultPinned, onPinnedChange, resizable, sidebarWidth: widthProp, defaultSidebarWidth, onSidebarWidthChange, minWidth, maxWidth, skipLabel, rail, tabs, menuTab, menuTabLabel, }?: {
     brand?: any;

@@ -294,7 +294,7 @@ function Demo() {
       )}
 
       {tab === 'hub' && (
-        <Panel flush style={{ overflow: 'hidden' }}><HubDemo /></Panel>
+        <Panel flush style={{ overflow: 'clip' }}><HubDemo /></Panel>
       )}
 
       {tab === 'editor' && <EditorDemo />}

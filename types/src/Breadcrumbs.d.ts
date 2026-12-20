@@ -3,9 +3,9 @@
  * Where a deep page sits: Inventory › 2019 Camry › Photos. The last item is the
  * current page; the others are links (href) or buttons (onClick).
  *   <Breadcrumbs items={[{ label: 'Inventory', href: '/cars' }, { label: '2019 Camry', onClick: openCar }, { label: 'Photos' }]} />
- * With more than `max` (4) items the middle folds into a … menu. On phones only
- * "‹ Parent" shows: a back link to the item before the current page.
- * PageHeader takes the same list as `breadcrumbs`.
+ * With more than `max` (4, at least 3) items it shows the first, a … menu with the middle ones,
+ * and the last max − 2. On phones only "‹ Parent" shows: a back link to the nearest item before
+ * the current page that is a link. PageHeader takes the same list as `breadcrumbs`.
  */
 export function Breadcrumbs({ items, max, label, className }?: {
     items?: any;

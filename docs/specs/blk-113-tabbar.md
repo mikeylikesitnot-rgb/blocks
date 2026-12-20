@@ -37,3 +37,18 @@ As the owner, I want the Shell to show a labelled bottom tab bar on phones and `
 ## Noticed, not changed
 
 - The demo's Components tab already scrolls sideways at 390px (its panels are 454px wide); not from this change.
+
+## Review fixes
+
+- `menuTab={false}` keeps ☰ in the top bar (class `mk-shell-menu-tab` hides it only when the Menu tab is there).
+- Menu tab: `aria-controls` points at the sidebar; no `aria-haspopup`. Focus goes back to it after Esc, else ☰ or the pin, else the page.
+- Badges: digits (99+ at most), a dot for words or nodes, nothing for 0 or empty; hot counts use the NavMenu amber. Label and badge at `--mk-text-xs`.
+- Toasts sit above the tab bar on phones.
+- Tabs: repeated values dropped; no "unknown value" warning while NavMenu items are empty; one warning when the sidebar has no NavMenu.
+- Breadcrumbs: `max` above 4 keeps the last `max − 2`; folded items run onClick, then follow href; items with neither are left out of the … menu; the phone back link goes to the nearest earlier item that is a link.
+- Demo: the hub panel uses `overflow: clip` so the sticky bar works.
+
+## Known limits
+
+- Pages someone hid in their NavMenu still show as tabs (the app chose them).
+- With more than one NavMenu on the page, the newest one feeds the tabs.

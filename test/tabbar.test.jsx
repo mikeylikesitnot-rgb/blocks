@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { SidebarLayout, NavMenu, BottomTabBar, Breadcrumbs, PageHeader, InboxIcon } from '../src/index.js';
-import { resetTabWarnings } from '../src/TabBar.jsx';
+import { resetTabWarnings, badgeOf } from '../src/TabBar.jsx';
+import { NavList } from '../src/index.js';
 
 beforeEach(() => {
   resetTabWarnings();
@@ -71,9 +72,45 @@ describe('tab bar in SidebarLayout', () => {
     expect(warn.mock.calls.map((c) => c[0]).join('\n')).toMatch(/only 4 fit/);
   });
 
-  it('menuTab={false} gives five pages and no Menu tab', () => {
+  it('menuTab={false} gives five pages, no Menu tab, and keeps ☰', () => {
     render(<App tabs={['home', 'leads', 'cars', 'tasks', 'users']} menuTab={false} />);
     expect(tabNames()).toEqual(['Home', 'Leads', 'Inventory', 'Tasks', 'Users']);
+    expect(document.querySelector('.mk-shell').classList.contains('mk-shell-menu-tab')).toBe(false);
+  });
+
+  it('the Menu tab points at the menu it opens, and ☰ hides only then', () => {
+    render(<App />);
+    const menu = within(bar()).getByRole('button', { name: 'Menu' });
+    const side = document.getElementById(menu.getAttribute('aria-controls'));
+    expect(side.classList.contains('mk-shell-side')).toBe(true);
+    expect(menu.hasAttribute('aria-haspopup')).toBe(false);
+    expect(document.querySelector('.mk-shell').classList.contains('mk-shell-menu-tab')).toBe(true);
+  });
+
+  it('drops repeated values', () => {
+    render(<App tabs={['home', 'leads', 'home', 'leads']} />);
+    expect(tabNames()).toEqual(['Home', 'Leads', 'Menu']);
+  });
+
+  it('no false warning while the NavMenu items are still loading', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(
+      <SidebarLayout tabs={['home', 'leads']} sidebar={<NavMenu prefKey="t.load" items={[]} value="" onChange={() => {}} />}>
+        <p>x</p>
+      </SidebarLayout>,
+    );
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('warns once when the sidebar has no NavMenu', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(
+      <SidebarLayout tabs={['home']} sidebar={<NavList items={[{ value: 'home', label: 'Home' }]} value="home" onChange={() => {}} />}>
+        <p>x</p>
+      </SidebarLayout>,
+    );
+    await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+    expect(warn.mock.calls.map((c) => c[0]).join('\n')).toMatch(/needs a NavMenu/);
   });
 
   it('no tabs prop: no bar, no class', () => {
@@ -90,6 +127,20 @@ describe('BottomTabBar on its own', () => {
     expect(screen.getByRole('button', { name: 'Alpha' }).getAttribute('aria-current')).toBe('page');
     fireEvent.click(screen.getByRole('link', { name: 'Beta' }));
     expect(onChange).toHaveBeenCalledWith('b', expect.anything());
+  });
+});
+
+describe('badgeOf', () => {
+  it('numbers, 99+, a dot for words, nothing for 0 or empty', () => {
+    expect(badgeOf(5)).toBe('5');
+    expect(badgeOf('12')).toBe('12');
+    expect(badgeOf(210)).toBe('99+');
+    expect(badgeOf(0)).toBe('');
+    expect(badgeOf('0')).toBe('');
+    expect(badgeOf('')).toBe('');
+    expect(badgeOf(null)).toBe('');
+    expect(badgeOf('new')).toBe('•');
+    expect(badgeOf(<b>3</b>)).toBe('•');
   });
 });
 
@@ -117,6 +168,38 @@ describe('Breadcrumbs', () => {
     const back = document.querySelector('.mk-crumbs-back a');
     expect(back.getAttribute('href')).toBe('#a');
     expect(back.textContent).toBe('Ana Lopez');
+  });
+
+  it('max above 4 keeps more of the trail; folded items with neither link nor action are left out', () => {
+    const items = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((l) => ({ label: l, href: l === 'C' || l === 'G' ? undefined : `#${l}` }));
+    render(<Breadcrumbs items={items} max={6} />);
+    const list = document.querySelector('.mk-crumbs-list');
+    expect([...list.children].map((li) => li.textContent.replace('/', ''))).toEqual(['A', '…', 'D', 'E', 'F', 'G']);
+    expect(within(list).getByRole('button', { name: '1 more' })).toBeTruthy();
+  });
+
+  it('a folded item runs its onClick and then follows its href', async () => {
+    const assign = vi.fn();
+    const orig = window.location;
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...orig, assign } });
+    try {
+      const hit = vi.fn();
+      render(<Breadcrumbs items={[{ label: 'A', href: '#a' }, { label: 'B', href: '#b', onClick: hit }, { label: 'C', href: '#c' }, { label: 'D', href: '#d' }, { label: 'E' }]} />);
+      fireEvent.click(screen.getByRole('button', { name: '2 more' }));
+      await act(async () => {});
+      fireEvent.click(screen.getByRole('menuitem', { name: 'B' }));
+      expect(hit).toHaveBeenCalled();
+      expect(assign).toHaveBeenCalledWith('#b');
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: orig });
+    }
+  });
+
+  it('the back link skips a parent that is plain text', () => {
+    render(<Breadcrumbs items={[{ label: 'Inventory', href: '#cars' }, { label: '2019 Camry' }, { label: 'Photos' }]} />);
+    const back = document.querySelector('.mk-crumbs-back a');
+    expect(back.getAttribute('href')).toBe('#cars');
+    expect(back.textContent).toBe('Inventory');
   });
 
   it('needs two items, and PageHeader puts them above the title', () => {

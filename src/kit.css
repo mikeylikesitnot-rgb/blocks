@@ -673,7 +673,7 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-tabbar-tab {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   width: 100%; min-height: 56px; padding: 6px 2px 4px; border: 0; background: none;
-  color: var(--mk-muted); font: inherit; font-size: 11px; font-weight: 500; line-height: 1.2; text-decoration: none; cursor: pointer;
+  color: var(--mk-muted); font: inherit; font-size: var(--mk-text-xs); font-weight: 500; line-height: 1.2; text-decoration: none; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 .mk-tabbar-tab:focus-visible { outline: 2px solid var(--mk-focus); outline-offset: -4px; border-radius: var(--mk-radius); }
@@ -688,15 +688,19 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-tabbar-icon { isolation: isolate; }
 .mk-tabbar-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mk-tabbar-badge {
-  position: absolute; top: -4px; left: 18px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
+  position: absolute; top: -5px; left: 17px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px;
   background: var(--mk-surface-2); color: var(--mk-text); border: 1px solid var(--mk-border);
-  font-size: 10px; font-weight: 600; line-height: 14px; text-align: center; font-variant-numeric: tabular-nums;
+  font-size: var(--mk-text-xs); font-weight: 600; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums;
 }
-.mk-tabbar-badge-hot { background: var(--mk-danger); border-color: var(--mk-danger); color: #fff; }
+/* Same colour as a hot count in the sidebar and the icon rail. */
+.mk-tabbar-badge-hot { background: var(--mk-tint-warning-bg); border-color: var(--mk-tint-warning-fg); color: var(--mk-tint-warning-fg); }
+.mk-tabbar-badge-dot { min-width: 10px; width: 10px; height: 10px; top: -2px; left: 20px; padding: 0; }
 @media (max-width: 639px) {
   .mk-shell-has-tabs { grid-template-rows: auto minmax(0, 1fr) auto; }
-  .mk-shell-has-tabs .mk-shell-menu { display: none; }
-  .mk-shell-has-tabs .mk-shell-bar { padding-left: max(var(--mk-space-4), env(safe-area-inset-left, 0px)); }
+  .mk-shell-menu-tab .mk-shell-menu { display: none; }
+  .mk-shell-menu-tab .mk-shell-bar { padding-left: max(var(--mk-space-4), env(safe-area-inset-left, 0px)); }
+  /* Toasts sit above the tab bar, not over its labels. */
+  body:has(.mk-shell-has-tabs) .mk-toasts { bottom: calc(57px + var(--mk-space-4) + env(safe-area-inset-bottom, 0px)); }
   .mk-shell-tabs { display: block; position: sticky; bottom: 0; z-index: 30; }
 }
 @media (min-width: 640px) { .mk-tabbar { display: none; } }
