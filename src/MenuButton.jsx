@@ -19,16 +19,19 @@ const BTN = { primary: 'mk-btn-primary', secondary: 'mk-btn-secondary', ghost: '
  * bottom of the window, kept inside its edges, and it follows the button as the page scrolls.
  * `fixed` closes it on any scroll instead (a thumbnail strip, a side panel).
  * `buttonProps` go on the trigger (e.g. tabIndex, data attributes).
+ * `className` adds to the trigger's button classes (a red label, a width); `unstyled` drops them, so
+ * `className` alone styles the trigger (an app's own button system, a link-like trigger).
  */
 export function MenuButton({
   label, ariaLabel, items, caret = true, align = 'end',
-  variant = 'secondary', size = 'sm', className, menuClassName, disabled = false, fixed = false, buttonProps, pages,
+  variant = 'secondary', size = 'sm', className, menuClassName, disabled = false, fixed = false, buttonProps, pages, unstyled = false,
 }) {
   const [open, setOpen] = useState(false);
   const btn = useRef(null);
   const menuId = useId();
   const btnId = useId();
-  const btnClass = className || cx('mk-btn', BTN[variant] || BTN.secondary, size !== 'md' && `mk-btn-${size}`, !caret && 'mk-btn-icon');
+  const btnClass = unstyled ? className
+    : cx('mk-btn', BTN[variant] || BTN.secondary, size !== 'md' && `mk-btn-${size}`, !caret && 'mk-btn-icon', className);
 
   return (
     <div className="mk-menu-wrap">

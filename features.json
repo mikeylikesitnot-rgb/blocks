@@ -1409,6 +1409,18 @@
       "spec": "docs/specs/blk-115-site.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-117",
+      "name": "MenuButton className adds",
+      "area": "Components",
+      "status": "live",
+      "since": "2026-12-20",
+      "description": "MenuButton's className is added to the trigger's own button classes (variant, size, icon), so an app can colour or size one trigger without losing the button look. `unstyled` drops the button classes so className alone styles the trigger, for an app with its own button system or a link-like trigger (Breadcrumbs' … uses it).",
+      "branch": "blk-menubutton-class",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

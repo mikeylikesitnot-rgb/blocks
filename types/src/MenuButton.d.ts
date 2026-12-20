@@ -11,8 +11,10 @@
  * bottom of the window, kept inside its edges, and it follows the button as the page scrolls.
  * `fixed` closes it on any scroll instead (a thumbnail strip, a side panel).
  * `buttonProps` go on the trigger (e.g. tabIndex, data attributes).
+ * `className` adds to the trigger's button classes (a red label, a width); `unstyled` drops them, so
+ * `className` alone styles the trigger (an app's own button system, a link-like trigger).
  */
-export function MenuButton({ label, ariaLabel, items, caret, align, variant, size, className, menuClassName, disabled, fixed, buttonProps, pages, }?: {
+export function MenuButton({ label, ariaLabel, items, caret, align, variant, size, className, menuClassName, disabled, fixed, buttonProps, pages, unstyled, }?: {
     label?: any;
     ariaLabel?: any;
     items?: any;
@@ -26,5 +28,6 @@ export function MenuButton({ label, ariaLabel, items, caret, align, variant, siz
     fixed?: boolean;
     buttonProps?: any;
     pages?: any;
+    unstyled?: boolean;
 }): import("react").JSX.Element;
 export { visibleMenuItems } from "./Menu.jsx";

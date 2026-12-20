@@ -51,6 +51,7 @@ export function Breadcrumbs({ items, max = 4, label = 'Breadcrumb', className = 
                 ariaLabel={`${c.more.length} more`}
                 caret={false}
                 align="start"
+                unstyled
                 className="mk-crumbs-link mk-crumbs-more"
                 items={c.more.map((it) => ({ label: it.label, onClick: follow(it) }))}
               />

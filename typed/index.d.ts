@@ -163,7 +163,7 @@ export type MenuItem =
       /** Stay open after a pick (ticking several boxes). */ keepOpen?: boolean; items?: MenuItem[] }
   | { heading: ReactNode; hidden?: boolean }
   | "sep";
-export function MenuButton(p: { label: ReactNode; ariaLabel?: string; items: MenuItem[]; caret?: boolean; align?: "end" | "start"; variant?: ButtonVariant; size?: "xs" | "sm" | "md"; className?: string; menuClassName?: string; disabled?: boolean; fixed?: boolean; /** Go on the trigger button (tabIndex, data attributes). */ buttonProps?: Record<string, unknown>; /** Submenus as pages with Back (default "auto": touch screens and under 640px). */ pages?: "auto" | boolean }): ReactNode;
+export function MenuButton(p: { label: ReactNode; ariaLabel?: string; items: MenuItem[]; caret?: boolean; align?: "end" | "start"; variant?: ButtonVariant; size?: "xs" | "sm" | "md"; /** Added to the trigger's button classes. */ className?: string; /** Drop the button classes: className alone styles the trigger. */ unstyled?: boolean; menuClassName?: string; disabled?: boolean; fixed?: boolean; /** Go on the trigger button (tabIndex, data attributes). */ buttonProps?: Record<string, unknown>; /** Submenus as pages with Back (default "auto": touch screens and under 640px). */ pages?: "auto" | boolean }): ReactNode;
 /** Copies text; resolves true when it worked. Call it from the click itself. */
 export function copyText(text: string): Promise<boolean>;
 export function CopyButton(p: { text: string; label?: string; variant?: ButtonVariant; size?: "xs" | "sm" | "md"; toast?: boolean | string; onCopied?: () => void; children?: ReactNode; className?: string }): ReactNode;

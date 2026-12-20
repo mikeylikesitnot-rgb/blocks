@@ -360,3 +360,15 @@ describe('ContextMenu', () => {
     expect(screen.getByRole('menuitem', { name: 'Two' })).toBeTruthy();
   });
 });
+
+describe('MenuButton trigger classes', () => {
+  it('className adds to the button classes', () => {
+    render(<MenuButton label="Mac" variant="ghost" size="xs" className="text-red-600" items={ITEMS()} />);
+    const b = screen.getByRole('button', { name: /Mac/ });
+    expect(b.className.split(' ')).toEqual(expect.arrayContaining(['mk-btn', 'mk-btn-ghost', 'mk-btn-xs', 'text-red-600']));
+  });
+  it('unstyled leaves only className', () => {
+    render(<MenuButton label="More" unstyled className="btn btn-sm" items={ITEMS()} />);
+    expect(screen.getByRole('button', { name: /More/ }).className).toBe('btn btn-sm');
+  });
+});

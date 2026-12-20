@@ -43,6 +43,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-20: v0.112.0 MenuButton `className` adds to the trigger's button classes instead of replacing them (BLK-117); new `unstyled` keeps the old replace behaviour (Breadcrumbs uses it)
 - 2026-12-20: v0.111.0 Public site kit (BLK-115): `@mn/blocks/site` + `site.css` with `SiteHeader` (mega menu, phone drill-down menu, sticky), `Hero`, `Section`, `FeatureGrid`, `LogoStrip`, `Stats`, `Testimonials`, `Pricing`, `Faq`, `CtaBand`, `SiteFooter`; demo Site tab; spec [docs/specs/blk-115-site.md](docs/specs/blk-115-site.md)
 - 2026-12-20: v0.110.0 Date pickers (BLK-116): `DatePicker` (typed or picked day, min/max/isDisabled, in Field), `DateRangePicker` (presets, From/To, two months), `DateRangeFilter` with `dateRangeParam`/`dateRangeValue` (presets stay rolling in the URL), `Calendar`, and day helpers (`inDateRange`, `resolveRange`, `parseDay`); spec [docs/specs/blk-116-dates.md](docs/specs/blk-116-dates.md)
 - 2026-12-20: v0.109.0 `@mn/blocks/server/app-signin` (BLK-114): `appSignIn` exported on its own, so an app with its own sign-in (AutoDealer) mounts the Android Google sign-in without createAuth
