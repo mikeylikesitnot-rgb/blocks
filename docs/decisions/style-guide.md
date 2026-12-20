@@ -34,6 +34,10 @@ as before. For quiet status in lists use `<Badge plain>` (tone dot + muted text,
 
 Spacing is a 4px grid (`--mk-space-N` = N x 4px). Hairlines and 1-2px nudges stay literal.
 
+Public pages (`@mn/blocks/site`) use a larger marketing scale on top of this one: `--mk-site-hero-title`,
+`--mk-site-title` (section titles, and the big figures in Stats and Pricing) and `--mk-site-lead`, with the
+eyebrow above a section title at `--mk-text-sm` in the primary colour. App screens never use these.
+
 ## One button system
 `<Button>` only. Never style a raw `<button>` as an action, and never start
 a second family. That is how AutoDealer ended up with `.action-btn` next to `.btn`.

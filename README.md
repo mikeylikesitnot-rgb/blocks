@@ -255,6 +255,37 @@ may be null) or null for any date; `resolveRange(value)` gives `[from, to]` and 
 `presets` to replace `DATE_PRESETS` (each `{ key, label, range: (today) => [from, to] }`), or `presets={false}` to hide them.
 `inDateRange` takes a day, an ISO timestamp (read on the device's clock) or a Date, and counts both ends.
 
+## Public site sections
+
+v0.111.0+. `@mn/blocks/site` builds landing and product pages from parts. Load its CSS after the other two:
+
+```js
+import '@mn/blocks/tokens.css';
+import '@mn/blocks/kit.css';
+import '@mn/blocks/site.css';
+import { SiteHeader, Hero, Section, FeatureGrid, Pricing, Faq, CtaBand, SiteFooter } from '@mn/blocks/site';
+```
+
+```jsx
+<SiteHeader brand={<Logo />} current="/pricing" actions={<Button href="/signup">Start free</Button>} nav={[
+  { label: 'Product', groups: [{ title: 'Run the lot', items: [{ label: 'Inventory', href: '/inventory', description: 'Every car', icon: <CarIcon /> }] }] },
+  { label: 'Pricing', href: '/pricing' },
+]} />
+<Hero layout="split" title="Run your lot from one screen" lead="…" actions={<Button size="lg" href="/signup">Start free</Button>} media={<img src="/shot.png" alt="…" />} />
+<Section id="features" eyebrow="Why us" title="Everything in one place"><FeatureGrid items={features} /></Section>
+<Section id="pricing" title="Pricing"><Pricing plans={plans} per={{ monthly: '/month', yearly: '/month, billed yearly' }} /></Section>
+<Section title="Questions" width="narrow"><Faq items={[{ q: 'Can I cancel?', a: 'Yes.' }]} /></Section>
+<CtaBand title="Ready?" actions={…} />
+<SiteFooter brand={<Logo />} columns={[{ title: 'Product', links: [{ label: 'Pricing', href: '/pricing' }] }]} legal="© 2026 …" />
+```
+
+Every part is plain semantic HTML that server rendering can send; only SiteHeader's panels and phone menu need
+script, and its links are ordinary `<a href>` (pass `onNavigate(event, href)` to route them yourself). Content grids
+(FeatureGrid, LogoStrip, Stats, Testimonials, Pricing, Faq) go inside a `Section`, which gives the width, spacing,
+tint and heading. Sizes are `--mk-site-*` tokens (page width, gutter, section spacing, title sizes); colours come
+from the kit's tokens, so `--mk-primary*` re-brands it and `premium.css` applies. Pricing takes prices as text
+('$29', 'Talk to us') so each app formats its own currency.
+
 ## Command palette and shortcuts
 
 v0.106.0+. One table of keys feeds both: `useHotkeys` registers them, `CommandPalette` (⌘K) offers them as

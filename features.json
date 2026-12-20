@@ -1397,6 +1397,18 @@
       "spec": "docs/specs/blk-116-dates.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-115",
+      "name": "Public site kit (@mn/blocks/site)",
+      "area": "Components",
+      "status": "live",
+      "since": "2026-12-20",
+      "description": "Sections for public pages in Blocks styling, in their own entry with their own CSS (@mn/blocks/site and site.css, loaded after tokens.css and kit.css). SiteHeader stays at the top with a border once scrolled; it has links and mega-menu panels of grouped links that open on click, ↓ or a short mouse hover (arrows move, Esc or a press outside closes), and under 900px a full-screen menu where a group opens as its own page with Back. Also Hero (centred or split with media), Section (width, spacing, tint and the shared eyebrow/title/lead), FeatureGrid, LogoStrip, Stats, Testimonials, Pricing (Monthly/Yearly switch, highlighted plan, check and cross features), Faq (on Accordion), CtaBand and SiteFooter (columns fold on phones). Every part renders as plain semantic HTML that server rendering can send; colours come from tokens only, so apps re-brand through --mk-primary and premium.css applies. A made-up product page on the demo's Site tab is built from these alone.",
+      "branch": "blk-115-site",
+      "spec": "docs/specs/blk-115-site.md",
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

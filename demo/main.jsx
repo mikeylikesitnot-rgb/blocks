@@ -45,8 +45,9 @@ import { DisclosureDemo } from './DisclosureDemo.jsx';
 import { DemoPalette, PaletteDemo } from './PaletteDemo.jsx';
 import { ComboboxDemo } from './ComboboxDemo.jsx';
 import { DateDemo } from './DateDemo.jsx';
+import { SiteDemo } from './SiteDemo.jsx';
 
-const TABS = [{ value: 'components', label: 'Components' }, { value: 'list', label: 'List page' }, { value: 'table', label: 'Table' }, { value: 'filters', label: 'Filters' }, { value: 'popover', label: 'Popover' }, { value: 'accordion', label: 'Accordion' }, { value: 'palette', label: 'Palette' }, { value: 'pickers', label: 'Pickers' }, { value: 'states', label: 'States' }, { value: 'hub', label: 'Project hub' }, { value: 'editor', label: 'Editor' }, { value: 'attachments', label: 'Attachments' }, { value: 'changelog', label: 'Changelog' }, { value: 'autosave', label: 'Autosave' }, { value: 'sections', label: 'Long page' }, { value: 'sidepane', label: 'Side pane' }, { value: 'qa', label: 'Q&A' }, { value: 'drive', label: 'Files' }, { value: 'marketplace', label: 'Marketplace' }, { value: 'mail-bridge', label: 'Mail bridge' }, { value: 'android', label: 'Android' }, { value: 'pdf', label: 'PDF' }, { value: 'login', label: 'Login' }];
+const TABS = [{ value: 'components', label: 'Components' }, { value: 'list', label: 'List page' }, { value: 'table', label: 'Table' }, { value: 'filters', label: 'Filters' }, { value: 'popover', label: 'Popover' }, { value: 'accordion', label: 'Accordion' }, { value: 'palette', label: 'Palette' }, { value: 'pickers', label: 'Pickers' }, { value: 'site', label: 'Site' }, { value: 'states', label: 'States' }, { value: 'hub', label: 'Project hub' }, { value: 'editor', label: 'Editor' }, { value: 'attachments', label: 'Attachments' }, { value: 'changelog', label: 'Changelog' }, { value: 'autosave', label: 'Autosave' }, { value: 'sections', label: 'Long page' }, { value: 'sidepane', label: 'Side pane' }, { value: 'qa', label: 'Q&A' }, { value: 'drive', label: 'Files' }, { value: 'marketplace', label: 'Marketplace' }, { value: 'mail-bridge', label: 'Mail bridge' }, { value: 'android', label: 'Android' }, { value: 'pdf', label: 'PDF' }, { value: 'login', label: 'Login' }];
 
 const TRIPS = Array.from({ length: 40 }, (_, i) => ({
   id: i + 1,
@@ -280,6 +281,8 @@ function Demo() {
       {tab === 'palette' && <PaletteDemo />}
 
       {tab === 'pickers' && <div style={{ display: 'grid', gap: 16 }}><ComboboxDemo /><DateDemo /></div>}
+
+      {tab === 'site' && <SiteDemo />}
 
       {tab === 'pdf' && <PdfDemo />}
 

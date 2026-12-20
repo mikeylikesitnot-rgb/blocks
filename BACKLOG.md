@@ -27,10 +27,7 @@ From the 2026-12-18 app review (in build order):
 
 From the 2026-12-19 UI research (ranked; full list and sources in [docs/research/2026-12-ui-features.md](docs/research/2026-12-ui-features.md)). After BLK-103 to BLK-106:
 
-6. **BLK-115 Public site kit (`@mn/blocks/site`):** As the owner, I want landing-page sections in Blocks styling, so public pages are put together from parts and not written from scratch.
-   - [ ] `SiteHeader` with mega menu (grouped, opens on click on touch) and a drill-down mobile drawer
-   - [ ] `Hero`, `LogoStrip`, `FeatureGrid`, `Stats`, `Testimonials`, `Pricing`, `Faq` (uses Accordion), `CtaBand`, `SiteFooter`
-   - [ ] A demo landing page made only from these, checked at 390px and 1280px in light and dark
+6. **Site kit next:** a contact or newsletter form section and a blog/article layout for `@mn/blocks/site`; move a real public page onto it (Project Hub's landing first, AutoDealer's public site later). The rest of the ranked research list (BLK-108 to BLK-116 shipped) is in the research doc.
 
 Before the review:
 
@@ -46,6 +43,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-20: v0.111.0 Public site kit (BLK-115): `@mn/blocks/site` + `site.css` with `SiteHeader` (mega menu, phone drill-down menu, sticky), `Hero`, `Section`, `FeatureGrid`, `LogoStrip`, `Stats`, `Testimonials`, `Pricing`, `Faq`, `CtaBand`, `SiteFooter`; demo Site tab; spec [docs/specs/blk-115-site.md](docs/specs/blk-115-site.md)
 - 2026-12-20: v0.110.0 Date pickers (BLK-116): `DatePicker` (typed or picked day, min/max/isDisabled, in Field), `DateRangePicker` (presets, From/To, two months), `DateRangeFilter` with `dateRangeParam`/`dateRangeValue` (presets stay rolling in the URL), `Calendar`, and day helpers (`inDateRange`, `resolveRange`, `parseDay`); spec [docs/specs/blk-116-dates.md](docs/specs/blk-116-dates.md)
 - 2026-12-20: v0.109.0 `@mn/blocks/server/app-signin` (BLK-114): `appSignIn` exported on its own, so an app with its own sign-in (AutoDealer) mounts the Android Google sign-in without createAuth
 - 2026-12-20: v0.108.0 Phone tab bar and breadcrumbs (BLK-113): `SidebarLayout tabs` (from the NavMenu, Menu tab last, ☰ hidden), `BottomTabBar`, `Breadcrumbs` (… fold, phone back link), PageHeader `breadcrumbs`; spec [docs/specs/blk-113-tabbar.md](docs/specs/blk-113-tabbar.md)
