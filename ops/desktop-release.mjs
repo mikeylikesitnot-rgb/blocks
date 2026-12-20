@@ -18,7 +18,7 @@
  * undoes the local commit and tag; a failed `gh release create` prints the command to retry.
  * Mac only: the macOS zip has to be built on a Mac, and the Windows installer builds there too.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,6 +76,14 @@ function main() {
   if (sh('git', ['tag', '--list', `v${version}`], { quiet: true }).trim()) die(`tag v${version} already exists`);
   try { sh('gh', ['--version'], { quiet: true }); } catch { die('the GitHub CLI (gh) is needed'); }
 
+  // A macOS build signed with a different identity (or ad-hoc, when the cert is missing) is a new app
+  // to macOS: installs lose Screen Recording and other privacy grants. So the named cert must be here.
+  const macIdentity = pkg.build?.mac?.identity;
+  if (doMac && macIdentity) {
+    const ids = sh('security', ['find-identity', '-v', '-p', 'codesigning'], { quiet: true });
+    if (!ids.includes(`"${macIdentity}"`)) die(`the signing identity "${macIdentity}" (build.mac.identity) is not in this Mac's keychain: import it, or release from the Mac that has it. An ad-hoc build would lose users' privacy permissions.`);
+  }
+
   console.log(`Releasing ${product} ${pkg.version} -> ${version} (${[doMac && 'macOS', doWin && 'Windows'].filter(Boolean).join(' + ')})${DRY ? ' [dry run]' : ''}`);
   const restore = () => { if (!DRY) { writeFileSync(pkgPath, original); try { sh('git', ['checkout', '--', 'package-lock.json'], { quiet: true }); } catch { /* no lock */ } } };
   try {
@@ -93,6 +101,14 @@ function main() {
   const files = DRY ? [] : releaseFiles(readdirSync(outDir), version).map((n) => join(outDir, n));
   if (!DRY && !files.length) { restore(); die(`no release files for ${version} in ${outDir}/`); }
   if (!DRY && doMac && !files.some((f) => f.endsWith('.zip'))) { restore(); die('no macOS .zip built: the updater needs it'); }
+  if (!DRY && doMac && macIdentity) {
+    const apps = readdirSync(outDir).filter((d) => d.startsWith('mac')).map((d) => join(outDir, d, `${product}.app`)).filter((a) => existsSync(a));
+    for (const a of apps) {
+      const r = spawnSync('codesign', ['-dvv', a], { encoding: 'utf8' }); // prints to stderr
+      const info = `${r.stdout || ''}${r.stderr || ''}`;
+      if (/Signature=adhoc/.test(info) || !info.includes(`Authority=${macIdentity}`)) { restore(); die(`${a} is not signed with "${macIdentity}": nothing was committed or published`); }
+    }
+  }
   console.log(files.length ? `Files:\n  ${files.join('\n  ')}` : '');
 
   const lock = existsSync('package-lock.json') ? ['package-lock.json'] : [];
