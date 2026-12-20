@@ -25,3 +25,4 @@ as a git dependency: `npm install github:mikeylikesitnot-rgb/blocks`.
 - deploy: none (apps pull it with `npm update @mn/blocks`)
 - features: `features.json`
 - hub: blocks
+- preview: `npm run dev -- --port 5183 --strictPort -> http://localhost:5183 /`
