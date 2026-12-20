@@ -1373,6 +1373,18 @@
       "spec": "docs/specs/blk-113-tabbar.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-114",
+      "name": "Android Google sign-in for apps with their own auth",
+      "area": "Server",
+      "status": "live",
+      "since": "2026-12-20",
+      "description": "`@mn/blocks/server/app-signin` exports appSignIn, the Chrome-tab Google sign-in createAuth mounts for google.app, so an app that keeps its own sign-in (AutoDealer) can mount the same start, callback and redeem steps with its own session and access rule.",
+      "branch": "app-signin-export",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

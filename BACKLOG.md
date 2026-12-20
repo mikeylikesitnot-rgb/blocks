@@ -46,6 +46,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-20: v0.109.0 `@mn/blocks/server/app-signin` (BLK-114): `appSignIn` exported on its own, so an app with its own sign-in (AutoDealer) mounts the Android Google sign-in without createAuth
 - 2026-12-20: v0.108.0 Phone tab bar and breadcrumbs (BLK-113): `SidebarLayout tabs` (from the NavMenu, Menu tab last, ☰ hidden), `BottomTabBar`, `Breadcrumbs` (… fold, phone back link), PageHeader `breadcrumbs`; spec [docs/specs/blk-113-tabbar.md](docs/specs/blk-113-tabbar.md)
 - 2026-12-19: v0.107.0 Combobox and ChipInput (BLK-112): searchable picker (options or async search, Add "X" with onCreate) and chip input (picked or validated typed text, paste, Backspace removal, max), both in Field; spec [docs/specs/blk-112-combobox.md](docs/specs/blk-112-combobox.md)
 - 2026-12-19: v0.106.0 Command palette and shortcuts (BLK-111): `useHotkeys` table (mod combos, sequences), `CommandPalette` (NavMenu pages, commands, records, fuzzy, nested pages, recent), `ShortcutSheet` and `Keys`; NavMenu hands ⌘K to the palette and keeps "/"; spec [docs/specs/blk-111-palette.md](docs/specs/blk-111-palette.md)

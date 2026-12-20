@@ -52,6 +52,7 @@ const ENTRIES = [
   { sub: '/android', file: 'src/android/index.js' },
   { sub: '/server/app-release', file: 'server/appRelease.js' },
   { sub: '/server/push', file: 'server/push.js' },
+  { sub: '/server/app-signin', file: 'server/appSignIn.js' },
   { sub: '/tab-check', file: 'server/tabCheck.js' },
   { sub: '/email', file: 'server/email.js', subsetOf: '/server',
     note: 'just the email templates, no Express or nodemailer needed.' },
@@ -318,6 +319,9 @@ const AREAS = [
   ] },
   { title: 'Server: Android app releases (needs express)', sub: '/server/app-release', items: [
     { name: 'appReleaseRouter', also: ['readAppRelease', 'appVersionInfo'], does: 'GET /version -> {build, android {versionCode, versionName, size, sha256, builtAt} | null} and GET /download (the APK as <name>-<code>.apk) from the folder the deploy copies dist/app into; a missing or half-copied APK offers nothing; signed-in only (signedIn defaults to req.user, so a router mounted without requireAuth still refuses).', props: '({dir, build (commit; \'\' in dev), name (APK base name), signedIn(req)})' },
+  ] },
+  { title: 'Server: Android Google sign-in for an app with its own auth (needs express)', sub: '/server/app-signin', items: [
+    { name: 'appSignIn', also: ['checkAppSignIn', 'APP_TICKET_TTL_SEC', 'APP_STATE_TTL_SEC'], does: 'The three handlers createAuth mounts for google.app, for an app that keeps its own sign-in: start (binding cookie + Google address), callback (in Chrome: code to ID token, nonce, admit, back to <scheme>://login with a ticket) and redeem (ticket once, two minutes, only next to the binding cookie). Mount them at <auth>/google/app/start (POST), /callback (GET) and /redeem (POST) with your own rate limits; the app side is startAppGoogleSignIn.', props: '({secret (32+), clientId, clientSecret, app {scheme, redirectUri}, cookieName, secureCookie, verifyIdToken(idToken) -> claims, admit(claims) -> user|null, findUser(email) -> user|null, signIn(res, user) -> what redeem returns as user}) -> {start, callback, redeem}' },
   ] },
   { title: 'Tab setup check (tests, Node)', sub: '/tab-check', items: [
     { name: 'checkTabSetup', also: ['TAB_APP_MAX'], does: 'Call from one app test so verify fails when index.html has no tab icon (Chrome shows a grey globe), the icon file is missing from public/, the static <title> is not the short app name, or the app name is over 6 characters (docs/tab-titles.md).', props: '({html (index.html text), app ("Hub"), publicDir ("web/public"; checks the icon file), base ("/questions/"), title (false for a public site whose <title> is for search engines)}) -> problems [] (empty = fine)' },
