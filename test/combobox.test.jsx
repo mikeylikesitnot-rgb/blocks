@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useState } from 'react';
-import { Combobox, ChipInput, Field, splitText } from '../src/index.js';
+import { StrictMode, useState } from 'react';
+import { Combobox, ChipInput, Field, Modal, splitText } from '../src/index.js';
 
 afterEach(() => cleanup());
 
@@ -226,5 +226,109 @@ describe('ChipInput', () => {
 
   it('splitText splits on separators, newlines and tabs', () => {
     expect(splitText(' a, b;c\n\td ')).toEqual(['a', 'b', 'c', 'd']);
+  });
+});
+
+describe('review fixes', () => {
+  it('ChipInput: an async create adds to the chips as they are then, not as they were', async () => {
+    let finish;
+    const onCreate = vi.fn(() => new Promise((r) => { finish = () => r({ value: 'zed', label: 'Zed' }); }));
+    render(<Chips options={[{ value: 'beta', label: 'Beta' }]} onCreate={onCreate} />);
+    type('Zed');
+    key('Enter');
+    type('Beta');
+    key('Enter');
+    expect(chips()).toBe('beta');
+    await act(async () => { finish(); });
+    expect(chips()).toBe('beta|zed');
+  });
+
+  it('ChipInput: text over max stays with an error, and only what fit is announced', () => {
+    render(<Chips max={2} />);
+    fireEvent.paste(box(), { clipboardData: { getData: () => 'a, b, c' } });
+    expect(chips()).toBe('a|b');
+    expect(box().value).toBe('c');
+    expect(screen.getByRole('alert').textContent).toBe('Up to 2');
+    expect(document.querySelector('[aria-live]').textContent).toBe('Added a, b');
+  });
+
+  it('ChipInput: Enter in an empty box adds nothing, and Enter keeps a typed address over suggestions', async () => {
+    const submit = vi.fn((e) => e.preventDefault());
+    const search = async () => [{ value: 'ana@x.com', label: 'Ana' }];
+    render(<form onSubmit={submit}><Chips options={COLORS} /></form>);
+    fireEvent.focus(box());
+    key('Enter');
+    expect(chips()).toBe('');
+    cleanup();
+    render(<Chips search={search} searchDelay={0} validate={EMAIL} />);
+    type('an@x.com');
+    await waitFor(() => expect(opts()).toEqual(['Ana']));
+    key('Enter');
+    expect(chips()).toBe('an@x.com');
+  });
+
+  it('ChipInput: Tab leaves even when the text is not valid', () => {
+    render(<Chips validate={EMAIL} />);
+    type('nope');
+    expect(fireEvent.keyDown(box(), { key: 'Tab' })).toBe(true); // not prevented: focus moves on
+    expect(screen.getByRole('alert').textContent).toMatch(/email/);
+  });
+
+  it('ChipInput: Esc in a Modal clears the text and leaves the Modal open', async () => {
+    const close = vi.fn();
+    render(<Modal open onClose={close} title="Send"><Chips search={async () => []} searchDelay={0} validate={EMAIL} /></Modal>);
+    type('bob');
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    key('Escape');
+    expect(close).not.toHaveBeenCalled();
+    expect(box().value).toBe('');
+  });
+
+  it('Combobox: Enter waits while a search runs, name submits the value, inline search does not refetch', async () => {
+    const calls = [];
+    function Host() {
+      const [v, setV] = useState('navy');
+      const [, tick] = useState(0);
+      return (
+        <form data-testid="f" onSubmit={(e) => e.preventDefault()}>
+          <Combobox name="color" value={v} onChange={setV} selected={COLORS[2]} search={async (q) => { calls.push(q); return COLORS; }} searchDelay={0} aria-label="Color" />
+          <button type="button" onClick={() => tick((n) => n + 1)}>Rerender</button>
+        </form>
+      );
+    }
+    render(<Host />);
+    expect(new FormData(screen.getByTestId('f')).get('color')).toBe('navy');
+    type('re');
+    expect(fireEvent.keyDown(box(), { key: 'Enter' })).toBe(false); // prevented: the form waits
+    await waitFor(() => expect(opts().length).toBeGreaterThan(0));
+    fireEvent.click(screen.getByText('Rerender'));
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    expect(calls).toEqual(['re']);
+  });
+
+  it('Combobox: a value set from outside ends the edit', () => {
+    function Host() {
+      const [v, setV] = useState('red');
+      return <><Combobox options={COLORS} value={v} onChange={setV} aria-label="Color" /><button type="button" onClick={() => setV('green')}>Set green</button></>;
+    }
+    render(<Host />);
+    type('Na');
+    fireEvent.click(screen.getByText('Set green'));
+    expect(box().value).toBe('Green');
+  });
+});
+
+describe('StrictMode', () => {
+  it('both controls still pick what an async onCreate returns', async () => {
+    const onCreate = async (t) => ({ value: t.toLowerCase(), label: t });
+    render(<StrictMode><Pick options={COLORS} onCreate={onCreate} /></StrictMode>);
+    type('Teal');
+    key('Enter');
+    await waitFor(() => expect(screen.getByText('Value: teal')).toBeTruthy());
+    cleanup();
+    render(<StrictMode><Chips options={COLORS} onCreate={onCreate} /></StrictMode>);
+    type('Ready');
+    key('Enter');
+    await waitFor(() => expect(chips()).toBe('ready'));
   });
 });

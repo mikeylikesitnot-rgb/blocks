@@ -20,8 +20,6 @@ export function useOptionSearch({ options, search, query, active, min, delay, li
     error: boolean;
     q: string;
 };
-/** Marks the matched pieces of `text`. */
-export function marked(text?: any, ranges?: any): any;
 /** Rows for the list: the found options, then an Add "X" row when `create` says so. */
 export function optionRows(found?: any, { createText, createLabel }?: {
     createText?: any;
@@ -55,7 +53,8 @@ export function OptionList({ anchorRef, open, onClose, listId, rows, active, set
  *   without picking puts the picked label back; clearing the text and leaving clears the value.
  * - With `search`, pass `selected` (the option for the current value) so its label shows before a search.
  * - `onCreate(text)` adds an Add "X" row when nothing matches exactly; it may be async and returns the
- *   new option, which is then picked. A thrown error shows under the list and the text stays.
+ *   new option, which is then picked. A thrown error shows under the list (while you are in the box) and the text stays.
+ * - `name` submits the value (a hidden input), not the label.
  * Keys: ↓ / Alt+↓ open, ↑ ↓ move, Enter picks, Esc closes (again: clears the text), Tab leaves.
  * Works inside Field (label, hint and error wire to the text box).
  */
@@ -87,3 +86,5 @@ export function Combobox({ value, onChange, options, search, selected: selectedP
 export namespace Combobox {
     let mkField: boolean;
 }
+export function labelOf(o?: any): string;
+export function same(a?: any, b?: any): boolean;

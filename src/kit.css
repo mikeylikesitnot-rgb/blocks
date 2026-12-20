@@ -715,7 +715,7 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-chip-icon svg { width: 14px; height: 14px; }
 .mk-chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mk-chip-remove {
-  display: grid; place-items: center; width: 28px; height: 28px; margin: -2px 0; padding: 0;
+  display: grid; place-items: center; width: 32px; height: 32px; margin: -4px -2px -4px 0; padding: 0;
   background: none; border: 0; border-radius: 50%; color: var(--mk-muted); cursor: pointer;
 }
 .mk-chip-remove:hover { background: var(--mk-border); color: var(--mk-text); }

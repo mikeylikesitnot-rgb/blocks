@@ -8,7 +8,9 @@
  *   are no options and no search, or when `validate` is given). validate(text) returns an error
  *   message, or nothing when the text is fine; `toValue(text)` turns good text into the value (trimmed).
  * - Comma, semicolon (`separators`), Enter, Tab with text in the box and a pasted list make chips;
- *   text that fails stays in the box with its error. Duplicates are skipped; `max` caps the count.
+ *   text that fails (or doesn't fit under `max`) stays in the box with its error. Duplicates are skipped.
+ * - Nothing in the list is highlighted until you type (with options only) or press ↓, so Enter in an
+ *   empty box submits the form and Enter after a typed address keeps the address.
  * - Backspace in the empty box marks the last chip, a second removes it; ← → move between chips.
  * - onChange(values, options): options are the known options for each value (null for free text).
  * - `options`, `search`, `onCreate` and the list work as in Combobox; picked values leave the list.

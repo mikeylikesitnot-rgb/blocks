@@ -1,10 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { cx } from './cx.js';
 import { XIcon } from './icons.jsx';
-import { OptionList, optionRows, useOptionSearch } from './Combobox.jsx';
-
-const labelOf = (o) => (o == null ? '' : o.label != null ? String(o.label) : String(o.value ?? ''));
-const same = (a, b) => a != null && b != null && String(a) === String(b);
+import { OptionList, optionRows, useOptionSearch, labelOf, same } from './Combobox.jsx';
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -16,7 +13,9 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  *   are no options and no search, or when `validate` is given). validate(text) returns an error
  *   message, or nothing when the text is fine; `toValue(text)` turns good text into the value (trimmed).
  * - Comma, semicolon (`separators`), Enter, Tab with text in the box and a pasted list make chips;
- *   text that fails stays in the box with its error. Duplicates are skipped; `max` caps the count.
+ *   text that fails (or doesn't fit under `max`) stays in the box with its error. Duplicates are skipped.
+ * - Nothing in the list is highlighted until you type (with options only) or press ↓, so Enter in an
+ *   empty box submits the form and Enter after a typed address keeps the address.
  * - Backspace in the empty box marks the last chip, a second removes it; ← → move between chips.
  * - onChange(values, options): options are the known options for each value (null for free text).
  * - `options`, `search`, `onCreate` and the list work as in Combobox; picked values leave the list.
@@ -50,33 +49,47 @@ export function ChipInput({
   const [createError, setCreateError] = useState('');
   const values = Array.isArray(value) ? value : [];
   const full = values.length >= max;
+  // The latest chips: several adds in one go (or an add after an async create) build on each other, not on a stale copy.
+  const latest = useRef(values);
+  latest.current = values;
+  const live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []); // StrictMode mounts twice
+  const seq = useRef(0);
 
   const found = useOptionSearch({ options, search, query: text, active: open && !full, min: searchMin, delay: searchDelay, limit, exclude: values });
   const q = text.trim();
   const exact = found.items.some((o) => labelOf(o).trim().toLowerCase() === q.toLowerCase());
   const createText = onCreate && q && !exact && !found.loading ? q : '';
   const rows = full ? [] : optionRows(found, { createText, createLabel });
-  const at = rows.length ? Math.min(active, rows.length - 1) : -1;
-  useEffect(() => { setActive(0); }, [q, found.loading]);
+  const at = rows.length && active >= 0 ? Math.min(active, rows.length - 1) : -1;
+  // Nothing is highlighted until you type (so Enter in an empty box submits the form) or, when typed text
+  // can be a chip (an email), until you press ↓, so Enter keeps what you typed.
+  useEffect(() => { setActive(q && !textOk ? 0 : -1); }, [q, found.loading, textOk]);
+  const shown = open && !disabled && !full && (rows.length > 0 || found.loading || (!!q && !textOk));
   useEffect(() => { if (armed >= values.length) setArmed(-1); }, [armed, values.length]);
 
-  const emit = (next) => onChange?.(next, next.map(optionFor));
+  const emit = (next) => { latest.current = next; onChange?.(next, next.map(optionFor)); };
+  /** Adds what fits; returns the pieces over `max` (duplicates are skipped quietly). */
   const add = (list) => {
-    const next = [...values];
-    for (const { v, o } of list) {
-      if (next.length >= max) break;
+    const next = [...latest.current];
+    const added = [];
+    const over = [];
+    for (const item of list) {
+      const { v, o } = item;
+      if (next.some((x) => same(x, v))) continue;
+      if (next.length >= max) { over.push(item); continue; }
       if (o) known.current.set(String(v), o);
-      if (!next.some((x) => same(x, v))) next.push(v);
+      next.push(v);
+      added.push(o ? labelOf(o) : String(v));
     }
-    if (next.length !== values.length) {
-      emit(next);
-      setSaid(`Added ${list.map(({ v, o }) => (o ? labelOf(o) : String(v))).join(', ')}`);
-    }
+    if (added.length) { emit(next); setSaid(`Added ${added.join(', ')}`); }
+    return over;
   };
   const remove = (i) => {
-    const v = values[i];
+    const cur = latest.current;
+    const v = cur[i];
     if (v === undefined) return;
-    const next = values.filter((_, j) => j !== i);
+    const next = cur.filter((_, j) => j !== i);
     emit(next);
     setSaid(`Removed ${labelOf(optionFor(v)) || String(v)}`);
   };
@@ -90,42 +103,52 @@ export function ChipInput({
     for (const part of parts) {
       // Typed text that names an option exactly picks it.
       const match = [...(options || []), ...found.items].find((o) => o && !o.disabled && labelOf(o).trim().toLowerCase() === part.toLowerCase());
-      if (match) { good.push({ v: match.value, o: match }); continue; }
+      if (match) { good.push({ v: match.value, o: match, text: part }); continue; }
       if (!textOk) { bad.push(part); firstError ||= 'Pick one from the list'; continue; }
       const msg = validate?.(part);
       if (msg) { bad.push(part); firstError ||= String(msg); continue; }
-      good.push({ v: toValue(part), o: null });
+      good.push({ v: toValue(part), o: null, text: part });
     }
-    if (good.length) add(good);
+    const over = good.length ? add(good) : [];
+    if (over.length) { bad.push(...over.map((x) => x.text)); firstError ||= `Up to ${max}`; }
     setError(bad.length ? firstError : '');
     return bad;
   };
 
   const pickOption = (o) => {
     if (!o || o.disabled) return;
-    add([{ v: o.value, o }]);
+    const over = add([{ v: o.value, o, text: labelOf(o) }]);
+    if (over.length) { setError(`Up to ${max}`); return; }
     setText('');
     setError('');
     setCreateError('');
-    setOpen(!!options && values.length + 1 < max);
+    setOpen(!!options && latest.current.length < max);
   };
   const create = async (t) => {
     if (creating) return;
     setCreating(true);
     setCreateError('');
+    const mine = ++seq.current;
     try {
       const o = await onCreate(t);
-      if (o && o.value != null) pickOption(o);
+      if (live.current && o && o.value != null) {
+        // Text typed meanwhile stays; only a box still holding the created text is cleared.
+        const still = mine === seq.current;
+        const over = add([{ v: o.value, o, text: labelOf(o) }]);
+        if (over.length) setError(`Up to ${max}`);
+        else if (still) { setText((cur) => (cur.trim() === t ? '' : cur)); setError(''); }
+      }
     } catch (err) {
-      setCreateError(err?.message ? `Couldn’t add: ${err.message}` : 'Couldn’t add it');
+      if (live.current && mine === seq.current) setCreateError(err?.message ? `Couldn’t add: ${err.message}` : 'Couldn’t add it');
     } finally {
-      setCreating(false);
+      if (live.current) setCreating(false);
     }
   };
   const pick = (r) => { if (r?.kind === 'create') create(r.text); else if (r) pickOption(r.option); };
 
   const onInput = (e) => {
     const v = e.target.value;
+    seq.current += 1;
     setArmed(-1);
     setCreateError('');
     if (separators.some((s) => v.includes(s))) {
@@ -141,25 +164,23 @@ export function ChipInput({
   };
 
   const onKeyDown = (e) => {
-    if (e.isComposing) return;
+    if (e.isComposing || e.keyCode === 229) return;
     const n = rows.length;
     const empty = text === '';
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      if (!open) setOpen(true); else if (n) setActive((at + 1) % n);
+      if (!open) setOpen(true); else if (n) setActive(at < 0 ? 0 : (at + 1) % n);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      if (open && n) setActive((at - 1 + n) % n);
+      if (open && n) setActive(at < 0 ? n - 1 : (at - 1 + n) % n);
     } else if (e.key === 'Enter') {
       // A highlighted row wins; otherwise the typed text becomes chips.
-      if (open && at >= 0) { e.preventDefault(); pick(rows[at]); return; }
+      if (shown && at >= 0) { e.preventDefault(); pick(rows[at]); return; }
+      if (q && !textOk && found.loading) { e.preventDefault(); return; }
       if (q) { e.preventDefault(); setText(commitText(text).join(', ')); }
     } else if (e.key === 'Tab') {
-      if (q && textOk) {
-        const bad = commitText(text);
-        setText(bad.join(', '));
-        if (bad.length) e.preventDefault();
-      }
+      // Tab always leaves; text that can't be a chip stays with its error.
+      if (q) setText(commitText(text).join(', '));
       setOpen(false);
     } else if (e.key === 'Backspace' && empty && values.length) {
       e.preventDefault();
@@ -176,7 +197,8 @@ export function ChipInput({
       setArmed(armed + 1 < values.length ? armed + 1 : -1);
     } else if (e.key === 'Escape') {
       if (armed >= 0) { e.preventDefault(); setArmed(-1); }
-      else if (!open && text) { e.preventDefault(); setText(''); setError(''); }
+      // An open list is closed by its Popover first; then Esc clears the text.
+      else if (!shown && text) { e.preventDefault(); e.stopPropagation(); setText(''); setError(''); }
     }
   };
 
@@ -184,7 +206,10 @@ export function ChipInput({
     const t = e.clipboardData?.getData('text') || '';
     if (!/[\n\r\t]/.test(t) && !separators.some((s) => t.includes(s))) return;
     e.preventDefault();
-    const bad = commitText(`${text}${t}`);
+    const el = e.currentTarget;
+    const a = el.selectionStart ?? text.length;
+    const b = el.selectionEnd ?? text.length;
+    const bad = commitText(`${text.slice(0, a)}${t}${text.slice(b)}`);
     setText(bad.join(', '));
   };
 
@@ -192,7 +217,7 @@ export function ChipInput({
     setOpen(false);
     setArmed(-1);
     setCreateError('');
-    if (q && textOk) setText(commitText(text).join(', '));
+    if (q) setText(commitText(text).join(', '));
   };
 
   const shownError = error || '';
@@ -228,7 +253,7 @@ export function ChipInput({
           type="text"
           className="mk-chips-input"
           role="combobox"
-          aria-expanded={open && rows.length > 0}
+          aria-expanded={shown}
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={open && at >= 0 ? optId(at) : undefined}
@@ -252,7 +277,7 @@ export function ChipInput({
       <span className="mk-sr-only" aria-live="polite">{said}{armed >= 0 && values[armed] !== undefined ? `${labelOf(optionFor(values[armed])) || String(values[armed])} selected, Backspace removes it` : ''}</span>
       {(textOk || options || search) && (
         <OptionList
-          anchorRef={wrap} open={open && !disabled && !full && (rows.length > 0 || found.loading || (!!q && !textOk))} onClose={() => setOpen(false)}
+          anchorRef={wrap} open={shown} onClose={() => setOpen(false)}
           listId={listId} rows={rows} active={at} setActive={setActive} onPick={pick} found={found}
           creating={creating} createError={createError} emptyText={emptyText} optId={optId}
         />

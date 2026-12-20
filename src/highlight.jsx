@@ -16,3 +16,17 @@ export function highlight(text, query) {
   if (parts.length === 1) return s;
   return parts.map((p, i) => (i % 2 ? <mark key={i} className="mk-mark">{p}</mark> : p));
 }
+
+/** Marks the [start, end) pieces of `text` (from fuzzyMatch) for search results. */
+export function markRanges(text, ranges) {
+  if (!ranges?.length) return text;
+  const out = [];
+  let at = 0;
+  ranges.forEach(([a, b], i) => {
+    if (a > at) out.push(text.slice(at, a));
+    out.push(<mark key={i} className="mk-mark">{text.slice(a, b)}</mark>);
+    at = b;
+  });
+  if (at < text.length) out.push(text.slice(at));
+  return out;
+}

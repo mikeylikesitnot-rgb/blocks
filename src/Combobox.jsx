@@ -3,6 +3,7 @@ import { cx } from './cx.js';
 import { Popover } from './Popover.jsx';
 import { ChevronDownIcon, PlusIcon, SpinnerIcon, XIcon } from './icons.jsx';
 import { fuzzyItem } from './fuzzy.js';
+import { markRanges } from './highlight.jsx';
 
 /*
  * Shared by Combobox and ChipInput: options filtered on the device or fetched
@@ -10,8 +11,8 @@ import { fuzzyItem } from './fuzzy.js';
  * An option: { value, label, detail?, icon?, keywords?, disabled? }.
  */
 
-const labelOf = (o) => (o == null ? '' : o.label != null ? String(o.label) : String(o.value ?? ''));
-const same = (a, b) => a != null && b != null && String(a) === String(b);
+export const labelOf = (o) => (o == null ? '' : o.label != null ? String(o.label) : String(o.value ?? ''));
+export const same = (a, b) => a != null && b != null && String(a) === String(b);
 
 /**
  * Options for `query`: `options` filtered fuzzily (the first `limit` when the
@@ -23,17 +24,20 @@ export function useOptionSearch({ options, search, query, active = true, min = 1
   const q = String(query || '').trim();
   const [remote, setRemote] = useState({ q: null, items: [], error: false });
   const want = active && !!search && q.length >= min;
+  // The latest search function, so an inline arrow doesn't refetch on every render.
+  const searchRef = useRef(search);
+  searchRef.current = search;
   useEffect(() => {
     if (!want) return undefined;
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     const t = setTimeout(() => {
       Promise.resolve()
-        .then(() => search(q, { signal: ctl?.signal }))
+        .then(() => searchRef.current(q, { signal: ctl?.signal }))
         .then((res) => { if (!ctl?.signal.aborted) setRemote({ q, items: Array.isArray(res) ? res.filter(Boolean) : [], error: false }); })
         .catch(() => { if (!ctl?.signal.aborted) setRemote({ q, items: [], error: true }); });
     }, delay);
     return () => { clearTimeout(t); ctl?.abort(); };
-  }, [want, search, q, delay]);
+  }, [want, q, delay]);
 
   return useMemo(() => {
     const skip = exclude ? (o) => exclude.some((v) => same(v, o.value)) : () => false;
@@ -56,19 +60,7 @@ export function useOptionSearch({ options, search, query, active = true, min = 1
   }, [options, search, want, remote, q, limit, exclude]);
 }
 
-/** Marks the matched pieces of `text`. */
-export function marked(text, ranges) {
-  if (!ranges?.length) return text;
-  const out = [];
-  let at = 0;
-  ranges.forEach(([a, b], i) => {
-    if (a > at) out.push(text.slice(at, a));
-    out.push(<mark key={i} className="mk-mark">{text.slice(a, b)}</mark>);
-    at = b;
-  });
-  if (at < text.length) out.push(text.slice(at));
-  return out;
-}
+const marked = markRanges;
 
 /** Rows for the list: the found options, then an Add "X" row when `create` says so. */
 export function optionRows(found, { createText, createLabel }) {
@@ -89,7 +81,7 @@ export function OptionList({ anchorRef, open, onClose, listId, rows, active, set
   const status = found.loading ? 'Searching…' : found.error ? 'Couldn’t load options' : !rows.length ? emptyText : '';
   return (
     <Popover anchorRef={anchorRef} open={open} onClose={(why) => { onClose(why); return false; }} placement="bottom-start" boxRef={box}
-      className="mk-combobox-pop" style={width ? { minWidth: width } : undefined}>
+      className="mk-combobox-pop" style={width ? { minWidth: width } : undefined} onMouseDown={(e) => e.preventDefault()}>
       <div id={listId} role="listbox" className="mk-combobox-list" aria-label="Options">
         {rows.map((r, i) => (
           <div
@@ -120,11 +112,9 @@ export function OptionList({ anchorRef, open, onClose, listId, rows, active, set
           </div>
         ))}
       </div>
-      {(status || createError) && (
-        <div className="mk-combobox-status" role="status">
-          {found.loading && <SpinnerIcon />}{createError || status}
-        </div>
-      )}
+      <div className={cx('mk-combobox-status', !(status || createError) && 'mk-sr-only')} role="status">
+        {found.loading && <SpinnerIcon />}{createError || status}
+      </div>
     </Popover>
   );
 }
@@ -143,7 +133,8 @@ function useLatest(v) { const r = useRef(v); r.current = v; return r; }
  *   without picking puts the picked label back; clearing the text and leaving clears the value.
  * - With `search`, pass `selected` (the option for the current value) so its label shows before a search.
  * - `onCreate(text)` adds an Add "X" row when nothing matches exactly; it may be async and returns the
- *   new option, which is then picked. A thrown error shows under the list and the text stays.
+ *   new option, which is then picked. A thrown error shows under the list (while you are in the box) and the text stays.
+ * - `name` submits the value (a hidden input), not the label.
  * Keys: ↓ / Alt+↓ open, ↑ ↓ move, Enter picks, Esc closes (again: clears the text), Tab leaves.
  * Works inside Field (label, hint and error wire to the text box).
  */
@@ -172,6 +163,12 @@ export function Combobox({
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
   useEffect(() => { if (!editing) setText(shownLabel); }, [shownLabel, editing]);
+  // A value set from outside ends any edit in progress.
+  const lastValue = useRef(value);
+  useEffect(() => { if (!same(lastValue.current, value) && lastValue.current !== value) setEditing(false); lastValue.current = value; }, [value]);
+  const live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []); // StrictMode mounts twice
+  const seq = useRef(0);
 
   const query = editing ? text : '';
   const found = useOptionSearch({ options, search, query, active: open, min: searchMin, delay: searchDelay, limit });
@@ -190,6 +187,7 @@ export function Combobox({
   const onChangeRef = useLatest(onChange);
   const pickOption = (o) => {
     if (!o || o.disabled) return;
+    seq.current += 1;
     setPicked(o);
     setEditing(false);
     setText(labelOf(o));
@@ -201,13 +199,15 @@ export function Combobox({
     if (creating) return;
     setCreating(true);
     setCreateError('');
+    const mine = ++seq.current;
     try {
       const o = await onCreate(t);
-      if (o && o.value != null) pickOption(o);
+      // Unmounted, or the person picked or cleared something meanwhile: don't overwrite that.
+      if (live.current && mine === seq.current && o && o.value != null) pickOption(o);
     } catch (err) {
-      setCreateError(err?.message ? `Couldn’t add: ${err.message}` : 'Couldn’t add it');
+      if (live.current && mine === seq.current) setCreateError(err?.message ? `Couldn’t add: ${err.message}` : 'Couldn’t add it');
     } finally {
-      setCreating(false);
+      if (live.current) setCreating(false);
     }
   };
   const pick = (r) => {
@@ -216,6 +216,7 @@ export function Combobox({
     else pickOption(r.option);
   };
   const clear = () => {
+    seq.current += 1;
     setEditing(false);
     setText('');
     setPicked(null);
@@ -231,7 +232,7 @@ export function Combobox({
   };
 
   const onKeyDown = (e) => {
-    if (e.isComposing) return;
+    if (e.isComposing || e.keyCode === 229) return;
     const n = rows.length;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -242,7 +243,9 @@ export function Combobox({
       if (!open) setOpen(true);
       else if (n) setActive((at - 1 + n) % n);
     } else if (e.key === 'Enter') {
+      // While a search runs, Enter waits rather than submitting the form with the old value.
       if (open && at >= 0) { e.preventDefault(); pick(rows[at]); }
+      else if (open && found.loading) e.preventDefault();
     } else if (e.key === 'Escape') {
       // An open list is closed by its Popover (capture phase) before this runs.
       if (open) return;
@@ -262,7 +265,6 @@ export function Combobox({
       <input
         ref={input}
         id={id}
-        name={name}
         type="text"
         className="mk-input mk-combobox-input"
         role="combobox"
@@ -285,12 +287,13 @@ export function Combobox({
         onClick={() => { if (!open && !disabled) setOpen(true); }}
       />
       {clearable && shownLabel && !disabled ? (
-        <button type="button" className="mk-combobox-clear" aria-label={`Clear ${shownLabel}`} onMouseDown={(e) => e.preventDefault()} onClick={() => { clear(); input.current?.focus(); }}>
+        <button type="button" tabIndex={-1} className="mk-combobox-clear" aria-label={`Clear ${shownLabel}`} onMouseDown={(e) => e.preventDefault()} onClick={() => { clear(); input.current?.focus(); }}>
           <XIcon />
         </button>
       ) : (
         <ChevronDownIcon className="mk-combobox-chevron" aria-hidden />
       )}
+      {name && <input type="hidden" name={name} value={value == null ? '' : String(value)} />}
       <OptionList
         anchorRef={wrap} open={open && !disabled} onClose={() => setOpen(false)} listId={listId} rows={rows} active={at} setActive={setActive}
         onPick={pick} found={found} creating={creating} createError={createError} emptyText={search && !q ? 'Type to search' : emptyText} optId={optId}

@@ -8,6 +8,7 @@ import { formatKeys, isMac, matchChord, parseKeys, useHotkeys, useHotkeyTable } 
 import { usePageSource, currentPageSource } from './paletteSources.js';
 import { useExtraSearch } from './NavMenu.jsx';
 import { readPref, writePref } from './prefs.js';
+import { markRanges } from './highlight.jsx';
 
 export const PALETTE_OPEN_EVENT = 'mk:palette-open';
 /** Opens the CommandPalette on the page (from a button, a menu item…). */
@@ -15,19 +16,7 @@ export function openCommandPalette() { window.dispatchEvent(new Event(PALETTE_OP
 
 const textOf = (it) => (it.text != null ? String(it.text) : typeof it.label === 'string' ? it.label : '');
 
-/** Marks the matched pieces of `text`. */
-function marked(text, ranges) {
-  if (!ranges?.length) return text;
-  const out = [];
-  let at = 0;
-  ranges.forEach(([a, b], i) => {
-    if (a > at) out.push(text.slice(at, a));
-    out.push(<mark key={i} className="mk-mark">{text.slice(a, b)}</mark>);
-    at = b;
-  });
-  if (at < text.length) out.push(text.slice(at));
-  return out;
-}
+const marked = markRanges;
 
 const run = (fn) => setTimeout(() => fn?.(), 0);
 const go = (href) => { if (href) window.location.assign(href); };

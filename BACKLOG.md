@@ -17,6 +17,7 @@ From the 2026-12-18 app review (in build order):
    - [ ] `PaneResizer` + `usePaneWidth` (drag-to-resize split views, remembered; Postbox `components.tsx`)
    - [x] `ShortcutSheet` and `CommandPalette`: done in BLK-111
    - [x] `ChipInput`: done in BLK-112 (webmail's RecipientInput can move onto it)
+   - [ ] Move `qa/TagInput` (Q&A board tags) onto `ChipInput`, and AutoDealer's `VehiclePicker` onto `Combobox`
 4. **BLK-106 Blocks look without React:** As the owner, I want apps that aren't React (SnagIt, edge-workspace-switcher, labadmin) to load `tokens.css` + `kit.css` and use `mk-*` classes, so they look like the rest without a rewrite.
    - [ ] README section: how to link the two files from the installed package, and which `mk-*` classes work without JS (button, input, badge, card, banner)
    - [ ] Demo page that is plain HTML with only the CSS, checked at 390px and 1280px, light and dark

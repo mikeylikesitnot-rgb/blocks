@@ -5,3 +5,5 @@
  *   <td>{highlight(row.name, q)}</td>
  */
 export function highlight(text?: any, query?: any): any;
+/** Marks the [start, end) pieces of `text` (from fuzzyMatch) for search results. */
+export function markRanges(text?: any, ranges?: any): any;
