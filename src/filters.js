@@ -6,6 +6,8 @@
  * as useSavedFilters' `filters`.
  */
 
+import { isDay } from './dates.js';
+
 const getter = (params) => {
   if (params == null) return () => null;
   if (typeof params === 'string') { const p = new URLSearchParams(params); return (k) => p.get(k); }
@@ -49,6 +51,41 @@ export function rangeParam(params, minKey, maxKey, legacyKey = null) {
   const open = bands.some(([, b]) => b === 0 || b >= 999999);
   const hi = open ? 0 : Math.max(...bands.map(([, b]) => b));
   return [lo > 0 ? lo : null, hi > 0 ? hi : null];
+}
+
+/**
+ * A date range kept in the URL: a rolling preset as one param (?when=7d), or a
+ * custom span as two days (?from=2026-03-03&to=2026-03-14, either end open).
+ * Returns { preset }, { from, to } or null (any date), the value DateRangeFilter takes.
+ * A preset wins over days; a day that isn't real is dropped.
+ *   const when = dateRangeParam(filters, 'from', 'to', 'when');
+ */
+export function dateRangeParam(params, fromKey = 'from', toKey = 'to', presetKey = 'when') {
+  const get = getter(params);
+  const preset = presetKey ? String(get(presetKey) ?? '').trim() : '';
+  if (preset) return { preset };
+  const from = isDay(get(fromKey)) ? get(fromKey) : null;
+  const to = isDay(get(toKey)) ? get(toKey) : null;
+  return from || to ? { from, to } : null;
+}
+
+/**
+ * The other way: the params for a range value, nulls for the ones not used, so
+ * setFilters drops them from the URL.
+ *   onChange={(v) => setFilters(dateRangeValue(v, 'from', 'to', 'when'))}
+ * @returns {Record<string, string | null>}
+ */
+export function dateRangeValue(value, fromKey = 'from', toKey = 'to', presetKey = 'when') {
+  /** @type {Record<string, string | null>} */
+  const out = {};
+  out[fromKey] = null;
+  out[toKey] = null;
+  if (presetKey) out[presetKey] = null;
+  if (!value) return out;
+  if (value.preset != null && presetKey) { out[presetKey] = String(value.preset); return out; }
+  if (isDay(value.from)) out[fromKey] = value.from;
+  if (isDay(value.to)) out[toKey] = value.to;
+  return out;
 }
 
 /** Whether n is inside [min, max], both ends included, null = open. A missing n is outside any set range. */

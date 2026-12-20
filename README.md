@@ -232,6 +232,29 @@ emptying it clears the value. With `onCreate`, an Add "X" row appears when nothi
 text that fails `validate` stays in the box with its error. Backspace in the empty box marks the last chip, and a
 second press removes it.
 
+## Date pickers
+
+v0.110.0+. Days are `'YYYY-MM-DD'` strings everywhere (no time zone, safe in the URL and in a Postgres `date`).
+
+```jsx
+<Field label="Delivery date">
+  <DatePicker value={day} onChange={setDay} min={toDay()} isDisabled={isWeekend} name="delivery" />
+</Field>
+
+// A list page: the filter lives in the URL; a preset stays rolling (?when=7d), a span is ?from=…&to=…
+const when = dateRangeParam(filters, 'from', 'to', 'when');
+<DateRangeFilter label="Created" value={when} onChange={(v) => setFilters(dateRangeValue(v, 'from', 'to', 'when'))} />
+const shown = rows.filter((r) => inDateRange(r.createdAt, when));
+
+<DateRangePicker value={span} onChange={(v, { done }) => setSpan(v)} />   // inline, presets + two months
+```
+
+DatePicker reads typed text (3/14, 3/14/26, 2026-03-14, "today") on Enter or leaving the box, and opens a calendar from its
+button or ↓. Text it can't read stays marked invalid until fixed or Esc. A range value is `{ preset }`, `{ from, to }` (either
+may be null) or null for any date; `resolveRange(value)` gives `[from, to]` and `dateRangeSummary(value)` the button text. Pass
+`presets` to replace `DATE_PRESETS` (each `{ key, label, range: (today) => [from, to] }`), or `presets={false}` to hide them.
+`inDateRange` takes a day, an ISO timestamp (read on the device's clock) or a Date, and counts both ends.
+
 ## Command palette and shortcuts
 
 v0.106.0+. One table of keys feeds both: `useHotkeys` registers them, `CommandPalette` (⌘K) offers them as

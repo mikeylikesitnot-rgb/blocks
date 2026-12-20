@@ -1385,6 +1385,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-116",
+      "name": "Date pickers",
+      "area": "Components",
+      "status": "live",
+      "since": "2026-12-20",
+      "description": "DatePicker is a text box that reads typed days (3/14, 3/14/26, 2026-03-14, today) and opens a month calendar in a Popover with the date-grid keys (arrows, Home/End, PageUp/PageDown, Shift for a year); min, max and isDisabled block days, unreadable text stays marked until fixed or Esc, and it works inside Field with an optional hidden input. DateRangePicker shows two months side by side (one on phones) with presets (Today, Yesterday, Last 7 and 30 days, This and Last month, This year; replaceable) and From and To boxes; two clicks make a span, shown as you move. DateRangeFilter is the filter-bar button for it ('Any date', 'Last 7 days', 'Mar 3 – Mar 14'), and dateRangeParam / dateRangeValue keep it in the URL with presets rolling (?when=7d) and custom spans as from/to days. Values are 'YYYY-MM-DD' with no time zone; inDateRange, resolveRange and parseDay are plain helpers for apps.",
+      "branch": "blk-114-dates",
+      "spec": "docs/specs/blk-116-dates.md",
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

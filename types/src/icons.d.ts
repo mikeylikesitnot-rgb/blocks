@@ -11,6 +11,10 @@ export function ChevronDownIcon({ className, ...p }?: {
     [x: string]: any;
     className?: string;
 }): import("react").JSX.Element;
+export function CalendarIcon({ className, ...p }?: {
+    [x: string]: any;
+    className?: string;
+}): import("react").JSX.Element;
 export function ChevronRightIcon({ className, ...p }?: {
     [x: string]: any;
     className?: string;

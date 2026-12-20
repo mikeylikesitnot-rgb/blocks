@@ -12,6 +12,7 @@ const make = (d) => function Icon({ className = '', ...p }) {
 export const SearchIcon = make(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>);
 export const XIcon = make(<path d="M6 6l12 12M18 6 6 18" />);
 export const ChevronDownIcon = make(<path d="m6 9 6 6 6-6" />);
+export const CalendarIcon = make(<><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>);
 export const ChevronRightIcon = make(<path d="m9 6 6 6-6 6" />);
 export const ChevronLeftIcon = make(<path d="m15 6-6 6 6 6" />);
 export const CheckCircleIcon = make(<><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 4.5-5" /></>);

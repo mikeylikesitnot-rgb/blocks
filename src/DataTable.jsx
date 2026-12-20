@@ -1,5 +1,6 @@
-import { useMemo, useRef, useState, useSyncExternalStore, isValidElement } from 'react';
+import { useMemo, useRef, useState, isValidElement } from 'react';
 import { cx } from './cx.js';
+import { useMatchMedia } from './media.js';
 import { EmptyState, SkeletonRows } from './States.jsx';
 import { GripIcon } from './icons.jsx';
 import { SortTh, sortRows } from './SortTh.jsx';
@@ -215,20 +216,6 @@ export function DataTable({
 
 /* Matches kit.css: cards below 768px, table from 768px up. */
 const PHONE_QUERY = '(max-width: 767.98px)';
-
-/** Live result of a media query; false where matchMedia is missing (SSR, old test envs). */
-function useMatchMedia(query) {
-  return useSyncExternalStore(
-    (onChange) => {
-      if (typeof window === 'undefined' || !window.matchMedia) return () => {};
-      const mql = window.matchMedia(query);
-      mql.addEventListener?.('change', onChange);
-      return () => mql.removeEventListener?.('change', onChange);
-    },
-    () => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(query).matches : false),
-    () => false,
-  );
-}
 
 /** Saved keys first (if still present), then any new columns in their given order. */
 function applyOrder(columns, keys) {

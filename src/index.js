@@ -7,9 +7,15 @@ export { EmptyState, Skeleton, SkeletonRows, SkeletonStats, Banner, ErrorBanner 
 export { DataTable } from './DataTable.jsx';
 export { Modal, OverlayProvider, useConfirm, useAlert, useToast } from './Overlay.jsx';
 export { matchesQuery, useUrlState, useUrlList, patchUrl, URL_EVENT } from './search.js';
-export { listParam, listValue, rangeParam, inRange, rangeBounds, rangeSummary, money, shortMoney } from './filters.js';
+export { listParam, listValue, rangeParam, inRange, rangeBounds, rangeSummary, money, shortMoney, dateRangeParam, dateRangeValue } from './filters.js';
 export { useSavedFilters } from './savedFilters.js';
 export { RangeFilter } from './RangeFilter.jsx';
+export { Calendar } from './Calendar.jsx';
+export { DatePicker, DateRangePicker, DateRangeFilter } from './DatePicker.jsx';
+export {
+  DATE_PRESETS, toDay, isDay, fromDay, addDays, addMonths, startOfMonth, endOfMonth, parseDay, fmtDay, fmtInput,
+  resolveRange, rangeSet, inDateRange, dayOf, dateRangeSummary, dayAllowed,
+} from './dates.js';
 export { SortTh, useSort, sortRows } from './SortTh.jsx';
 export { ColumnOrder, useColumnOrder, orderColumns, OrderedCells, useHeaderDrag } from './ColumnOrder.jsx';
 export { MenuButton, visibleMenuItems } from './MenuButton.jsx';

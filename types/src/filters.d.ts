@@ -7,6 +7,29 @@
  *   const price = rangeParam(filters, 'minPrice', 'maxPrice');
  */
 export function rangeParam(params?: any, minKey?: any, maxKey?: any, legacyKey?: any): number[];
+/**
+ * A date range kept in the URL: a rolling preset as one param (?when=7d), or a
+ * custom span as two days (?from=2026-03-03&to=2026-03-14, either end open).
+ * Returns { preset }, { from, to } or null (any date), the value DateRangeFilter takes.
+ * A preset wins over days; a day that isn't real is dropped.
+ *   const when = dateRangeParam(filters, 'from', 'to', 'when');
+ */
+export function dateRangeParam(params?: any, fromKey?: string, toKey?: string, presetKey?: string): {
+    preset: string;
+    from?: undefined;
+    to?: undefined;
+} | {
+    from: any;
+    to: any;
+    preset?: undefined;
+};
+/**
+ * The other way: the params for a range value, nulls for the ones not used, so
+ * setFilters drops them from the URL.
+ *   onChange={(v) => setFilters(dateRangeValue(v, 'from', 'to', 'when'))}
+ * @returns {Record<string, string | null>}
+ */
+export function dateRangeValue(value?: any, fromKey?: string, toKey?: string, presetKey?: string): Record<string, string | null>;
 /** Whether n is inside [min, max], both ends included, null = open. A missing n is outside any set range. */
 export function inRange(n?: any, [min, max]?: [any, any]): boolean;
 /**
