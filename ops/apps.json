@@ -140,11 +140,12 @@
     {
       "name": "webmail",
       "kind": "code-repo",
+      "build": true,
       "repo": "mikeylikesitnot-rgb/webmail",
       "branch": "main",
       "platforms": ["darwin", "win32"],
       "needs": { "darwin": ["node"], "win32": ["node"] },
-      "about": "Private webmail for DreamHost hosting (code kept current, not deployed)"
+      "about": "Private webmail for DreamHost hosting (code kept current and built, not deployed)"
     },
     {
       "name": "learning",

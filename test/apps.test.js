@@ -29,7 +29,7 @@ describe('apps manifest', () => {
     const code = apps.filter((a) => a.kind === 'code-repo').map((a) => a.name);
     expect(code).toEqual(['AutoDealer', 'TuroApp', 'webmail', 'learning', 'auction', 'BigLoveInstall', 'mungercompany', 'llmlocal', 'ProjectHub', 'blocks', 'PhoneDeck', 'RustDesk', 'TuroApp-API', 'GVoice']);
     for (const a of apps.filter((x) => x.kind === 'code-repo')) expect(a.hook, `${a.name} needs no hook`).toBeUndefined();
-    expect(apps.filter((a) => a.build).map((a) => a.name)).toEqual(['AutoDealer', 'TuroApp']);
+    expect(apps.filter((a) => a.build).map((a) => a.name)).toEqual(['AutoDealer', 'TuroApp', 'webmail']);
     // Project Hub's agent refuses names outside this pattern.
     for (const a of apps) expect(a.name).toMatch(/^(?=.{1,64}$)[A-Za-z0-9._-]+(?: [A-Za-z0-9._-]+)*$/);
   });
