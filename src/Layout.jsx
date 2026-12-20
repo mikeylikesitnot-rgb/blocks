@@ -1,14 +1,17 @@
 import { Fragment, useId } from 'react';
 import { cx } from './cx.js';
 import { useCountUp } from './motion.js';
+import { Breadcrumbs } from './Breadcrumbs.jsx';
 
 /**
  * Top of every page. Title left, actions right; stacks on phones.
  *   <PageHeader title="Trips" subtitle="1,370 trips" actions={<Button>New</Button>} />
+ * `breadcrumbs` (Breadcrumbs items) go above the title on deep pages.
  */
-export function PageHeader({ title, subtitle, actions, meta, children, className = '' }) {
+export function PageHeader({ title, subtitle, actions, meta, breadcrumbs, children, className = '' }) {
   return (
     <header className={cx('mk-page-header', className)}>
+      {breadcrumbs && <Breadcrumbs items={breadcrumbs} className="mk-page-crumbs" />}
       <div className="mk-page-header-row">
         <div style={{ minWidth: 0 }}>
           <div className="mk-page-title-row">

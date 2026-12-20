@@ -26,9 +26,8 @@ From the 2026-12-18 app review (in build order):
 
 From the 2026-12-19 UI research (ranked; full list and sources in [docs/research/2026-12-ui-features.md](docs/research/2026-12-ui-features.md)). After BLK-103 to BLK-106:
 
-6. **BLK-113 Bottom tab bar and breadcrumbs:** As the owner, I want the Shell to show a labeled bottom tab bar on phones (at most 5, from the same nav list) and `Breadcrumbs` on deep pages.
-7. **BLK-114 Date pickers:** As the owner, I want `DatePicker` and `DateRangePicker` with presets (Today, Last 7 days, This month) that work with RangeFilter and URL state.
-8. **BLK-115 Public site kit (`@mn/blocks/site`):** As the owner, I want landing-page sections in Blocks styling, so public pages are put together from parts and not written from scratch.
+6. **BLK-114 Date pickers:** As the owner, I want `DatePicker` and `DateRangePicker` with presets (Today, Last 7 days, This month) that work with RangeFilter and URL state.
+7. **BLK-115 Public site kit (`@mn/blocks/site`):** As the owner, I want landing-page sections in Blocks styling, so public pages are put together from parts and not written from scratch.
    - [ ] `SiteHeader` with mega menu (grouped, opens on click on touch) and a drill-down mobile drawer
    - [ ] `Hero`, `LogoStrip`, `FeatureGrid`, `Stats`, `Testimonials`, `Pricing`, `Faq` (uses Accordion), `CtaBand`, `SiteFooter`
    - [ ] A demo landing page made only from these, checked at 390px and 1280px in light and dark
@@ -47,6 +46,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-20: v0.108.0 Phone tab bar and breadcrumbs (BLK-113): `SidebarLayout tabs` (from the NavMenu, Menu tab last, ☰ hidden), `BottomTabBar`, `Breadcrumbs` (… fold, phone back link), PageHeader `breadcrumbs`; spec [docs/specs/blk-113-tabbar.md](docs/specs/blk-113-tabbar.md)
 - 2026-12-19: v0.107.0 Combobox and ChipInput (BLK-112): searchable picker (options or async search, Add "X" with onCreate) and chip input (picked or validated typed text, paste, Backspace removal, max), both in Field; spec [docs/specs/blk-112-combobox.md](docs/specs/blk-112-combobox.md)
 - 2026-12-19: v0.106.0 Command palette and shortcuts (BLK-111): `useHotkeys` table (mod combos, sequences), `CommandPalette` (NavMenu pages, commands, records, fuzzy, nested pages, recent), `ShortcutSheet` and `Keys`; NavMenu hands ⌘K to the palette and keeps "/"; spec [docs/specs/blk-111-palette.md](docs/specs/blk-111-palette.md)
 - 2026-12-19: v0.105.0 Accordion and Disclosure (BLK-110): native `<details>`, inline/card/plain looks, `single`, `saveKey`, heading `level`, smooth open where supported; Mail bridge Server settings moved onto it; spec [docs/specs/blk-110-accordion.md](docs/specs/blk-110-accordion.md)

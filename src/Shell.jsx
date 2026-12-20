@@ -7,6 +7,7 @@ import { MenuIcon, XIcon, SunIcon, MoonIcon, PanelLeftIcon } from './icons.jsx';
 import { SHELL_OPEN_EVENT as SHELL_OPEN } from './NavMenu.jsx';
 import { NavCount } from './NavCount.jsx';
 import { ShellContext } from './shellContext.js';
+import { BottomTabBar, useNavTabs } from './TabBar.jsx';
 
 /**
  * App frame with a sidebar on the left (desktop) that becomes a slide-out
@@ -36,13 +37,22 @@ import { ShellContext } from './shellContext.js';
  *
  * A "Skip to content" link comes first in the tab order and jumps past the
  * menu to the page. `skipLabel` renames it; `skipLabel={null}` removes it.
+ *
+ * `tabs` (an array of NavMenu values) adds a labelled tab bar along the bottom on
+ * phones (under 640px): each tab takes its label, icon, count and current state from
+ * the NavMenu in the sidebar and opens its page through NavMenu's onChange. The last
+ * tab is Menu, which slides the full menu out (the top bar's ☰ then goes away);
+ * `menuTab={false}` drops it. At most 5 tabs in all (4 pages and Menu).
  */
 export function SidebarLayout({
   brand, sidebar, footer, children, label = 'Main', className = '', style,
   collapsible = false, pinned: pinnedProp, defaultPinned = true, onPinnedChange,
   resizable = false, sidebarWidth: widthProp, defaultSidebarWidth = null, onSidebarWidthChange,
   minWidth = 200, maxWidth = 400, skipLabel = 'Skip to content', rail = false,
+  tabs, menuTab = true, menuTabLabel = 'Menu',
 }) {
+  const navTabs = useNavTabs(tabs);
+  const hasTabs = Array.isArray(tabs) && tabs.length > 0;
   const mainId = useId();
   const [widthState, setWidthState] = useState(defaultSidebarWidth);
   const [dragWidth, setDragWidth] = useState(null); // live width while dragging
@@ -84,12 +94,13 @@ export function SidebarLayout({
 
   const barRef = useRef(null);
   const mainRef = useRef(null);
+  const tabsRef = useRef(null);
 
   useEffect(() => {
     if (!open) return undefined;
     // While the phone menu is open, the page behind it can't be tabbed into.
     // Set as a DOM attribute: React 18 and 19 disagree on the `inert` prop.
-    const behind = [barRef.current, mainRef.current].filter(Boolean);
+    const behind = [barRef.current, mainRef.current, tabsRef.current].filter(Boolean);
     behind.forEach((el) => el.setAttribute('inert', ''));
     // Focus the drawer (NavMenu's shortcut moves focus on to its search a moment later).
     if (!sideRef.current?.contains(document.activeElement)) sideRef.current?.focus();
@@ -102,7 +113,12 @@ export function SidebarLayout({
       // Focus was in the drawer, which is now hidden: hand it back to the menu button.
       // On the icon rail ☰ is hidden: the rail's own button takes focus instead.
       const a = document.activeElement;
-      if (!a || a === document.body || sideRef.current?.contains(a)) (railRef.current ? pinBtn.current : menuBtn.current)?.focus();
+      if (!a || a === document.body || sideRef.current?.contains(a)) {
+        // With the tab bar on screen (phones), its Menu tab opened the menu and gets focus back.
+        const menuTabEl = tabsRef.current?.querySelector('[aria-haspopup="dialog"]');
+        const tabShown = menuTabEl && menuTabEl.offsetParent !== null;
+        (tabShown ? menuTabEl : railRef.current ? pinBtn.current : menuBtn.current)?.focus();
+      }
     };
   }, [open]);
 
@@ -190,7 +206,7 @@ export function SidebarLayout({
 
   return (
     <ShellContext.Provider value={railed ? RAILED : NOT_RAILED}>
-    <div className={cx('mk-shell', open && 'mk-shell-open', !pinned && (railMode ? 'mk-shell-rail' : 'mk-shell-unpinned'), railed && 'mk-shell-railed', resizable && 'mk-shell-resizable', className)} style={shellStyle}>
+    <div className={cx('mk-shell', hasTabs && 'mk-shell-has-tabs', open && 'mk-shell-open', !pinned && (railMode ? 'mk-shell-rail' : 'mk-shell-unpinned'), railed && 'mk-shell-railed', resizable && 'mk-shell-resizable', className)} style={shellStyle}>
       {skipLabel && (
         <a
           href={`#${mainId}`}
@@ -246,6 +262,18 @@ export function SidebarLayout({
         />
       )}
       <main ref={mainRef} id={mainId} tabIndex={-1} className="mk-shell-main">{children}</main>
+      {hasTabs && (
+        <div ref={tabsRef} className="mk-shell-tabs">
+          <BottomTabBar
+            items={navTabs.items}
+            value={navTabs.value}
+            onChange={(v) => navTabs.pick(v)}
+            onMenu={menuTab ? () => setOpen(true) : undefined}
+            menuOpen={open}
+            menuLabel={menuTabLabel}
+          />
+        </div>
+      )}
     </div>
     </ShellContext.Provider>
   );

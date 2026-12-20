@@ -2,12 +2,14 @@
 /**
  * Top of every page. Title left, actions right; stacks on phones.
  *   <PageHeader title="Trips" subtitle="1,370 trips" actions={<Button>New</Button>} />
+ * `breadcrumbs` (Breadcrumbs items) go above the title on deep pages.
  */
-export function PageHeader({ title, subtitle, actions, meta, children, className }?: {
+export function PageHeader({ title, subtitle, actions, meta, breadcrumbs, children, className }?: {
     title?: any;
     subtitle?: any;
     actions?: any;
     meta?: any;
+    breadcrumbs?: any;
     children?: any;
     className?: string;
 }): import("react").JSX.Element;

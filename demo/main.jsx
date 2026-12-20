@@ -5,7 +5,7 @@ import premiumCss from '../src/premium.css?inline';
 import {
   Button, CopyButton, Badge, PageHeader, Panel, StageCards, StatCard, StatGrid, Tabs, Segmented, Toolbar,
   Input, Textarea, SearchInput, Select, Field, EmptyState, SkeletonRows, SkeletonStats, Banner,
-  DataTable, Modal, OverlayProvider, useConfirm, useToast, useUrlState, useTheme, matchesQuery, usePageTitle, PageTitleProvider, titleParts,
+  Breadcrumbs, DataTable, Modal, OverlayProvider, useConfirm, useToast, useUrlState, useTheme, matchesQuery, usePageTitle, PageTitleProvider, titleParts,
   PlusIcon, TrashIcon, XIcon, SunIcon, MoonIcon, LoginPage, NavMenu, InboxIcon, FileTextIcon, MenuIcon, SearchIcon,
 } from '../src/index.js';
 
@@ -129,6 +129,9 @@ function Demo() {
 
       {tab === 'components' && (
         <div style={{ display: 'grid', gap: 16 }}>
+          <Panel title="Breadcrumbs" subtitle="Deep pages; the middle folds into … past 4; phones show ‹ Parent only">
+            <Breadcrumbs items={[{ label: 'Inventory', href: '#inventory' }, { label: 'Toyota', onClick: () => toast('Toyota') }, { label: 'Camry', onClick: () => toast('Camry') }, { label: '2019 Camry SE', href: '#car' }, { label: 'Photos' }]} />
+          </Panel>
           <StatGrid cols={4}>
             <StatCard label="Revenue, Nov" count={revenue} format={(n) => `$${Math.round(n).toLocaleString()}`} delta={12.4} deltaLabel="vs Oct" sub="click: it ticks" onClick={() => setRevenue((r) => r + 1000 + Math.round(Math.random() * 4000))} />
             <StatCard label="Costs" value="$9,880" delta={4.1} invert deltaLabel="vs Oct" />

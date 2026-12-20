@@ -1361,6 +1361,18 @@
       "spec": "docs/specs/blk-112-combobox.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-113",
+      "name": "Phone tab bar and breadcrumbs",
+      "area": "Components",
+      "status": "live",
+      "since": "2026-12-20",
+      "description": "On phones SidebarLayout shows a labelled tab bar along the bottom for up to four pages plus Menu: `tabs` lists NavMenu values, and each tab takes its label (or a shorter tabLabel), icon, count badge and current state from the NavMenu and opens through its onChange; Menu slides the full menu out and replaces the top bar's ☰. It respects the iPhone safe area, stays put while scrolling and hides while the keyboard is up; desktop is unchanged. BottomTabBar works on its own outside the Shell. Breadcrumbs shows where a deep page sits, folding the middle into a … menu past four items, and on phones shows only a ‹ Parent back link; PageHeader takes a breadcrumbs prop.",
+      "branch": "blk-113-tabbar",
+      "spec": "docs/specs/blk-113-tabbar.md",
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

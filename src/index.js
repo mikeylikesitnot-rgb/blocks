@@ -23,6 +23,8 @@ export { useHotkeys, useHotkeyTable, formatKeys, isMac } from './hotkeys.js';
 export { fuzzyMatch } from './fuzzy.js';
 export { Combobox, useOptionSearch } from './Combobox.jsx';
 export { ChipInput, splitText } from './ChipInput.jsx';
+export { BottomTabBar } from './TabBar.jsx';
+export { Breadcrumbs } from './Breadcrumbs.jsx';
 export { Tooltip } from './Tooltip.jsx';
 export { highlight } from './highlight.jsx';
 export { SidebarLayout, NavList, InitialIcon, ThemeSwitch, initials } from './Shell.jsx';

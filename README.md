@@ -189,6 +189,27 @@ browser's find-in-page opens a closed section on a match.
 `plain` rows; several sections open at once unless you pass `single`. `saveKey` remembers which are open in
 this browser. Pass `open` + `onToggle` (or `value` + `onChange`) to control them.
 
+## Phone tab bar and breadcrumbs
+
+v0.108.0+. On phones (under 640px) `SidebarLayout` can show a labelled tab bar along the bottom for the
+few pages people use most; the rest stay in the menu.
+
+```jsx
+<SidebarLayout tabs={['leads', 'inventory', 'tasks', 'deals']} sidebar={<NavMenu items={nav} value={tab} onChange={setTab} />}>
+```
+
+The values are NavMenu values. Each tab takes its label (or `tabLabel`, for a shorter name), icon, count
+and current state from the NavMenu, and opens through its `onChange`. The last tab is Menu, which slides
+the full menu out and replaces the top bar's ☰ (`menuTab={false}` drops it). There are at most 5 tabs: 4
+pages plus Menu. Outside the Shell, use `BottomTabBar` with its own `items`, `value` and `onChange`.
+
+```jsx
+<PageHeader title="Photos" breadcrumbs={[{ label: 'Inventory', href: '/cars' }, { label: '2019 Camry', onClick: openCar }, { label: 'Photos' }]} />
+```
+
+`Breadcrumbs` (also on its own) shows the trail on desktop and folds the middle into … past 4 items.
+On phones it shows only "‹ Parent" as a back link.
+
 ## Combobox and ChipInput
 
 v0.107.0+. A searchable picker and a chip input, both usable inside `Field`.

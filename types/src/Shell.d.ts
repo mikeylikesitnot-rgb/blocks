@@ -27,8 +27,14 @@
  *
  * A "Skip to content" link comes first in the tab order and jumps past the
  * menu to the page. `skipLabel` renames it; `skipLabel={null}` removes it.
+ *
+ * `tabs` (an array of NavMenu values) adds a labelled tab bar along the bottom on
+ * phones (under 640px): each tab takes its label, icon, count and current state from
+ * the NavMenu in the sidebar and opens its page through NavMenu's onChange. The last
+ * tab is Menu, which slides the full menu out (the top bar's ☰ then goes away);
+ * `menuTab={false}` drops it. At most 5 tabs in all (4 pages and Menu).
  */
-export function SidebarLayout({ brand, sidebar, footer, children, label, className, style, collapsible, pinned: pinnedProp, defaultPinned, onPinnedChange, resizable, sidebarWidth: widthProp, defaultSidebarWidth, onSidebarWidthChange, minWidth, maxWidth, skipLabel, rail, }?: {
+export function SidebarLayout({ brand, sidebar, footer, children, label, className, style, collapsible, pinned: pinnedProp, defaultPinned, onPinnedChange, resizable, sidebarWidth: widthProp, defaultSidebarWidth, onSidebarWidthChange, minWidth, maxWidth, skipLabel, rail, tabs, menuTab, menuTabLabel, }?: {
     brand?: any;
     sidebar?: any;
     footer?: any;
@@ -48,6 +54,9 @@ export function SidebarLayout({ brand, sidebar, footer, children, label, classNa
     maxWidth?: number;
     skipLabel?: string;
     rail?: boolean;
+    tabs?: any;
+    menuTab?: boolean;
+    menuTabLabel?: string;
 }): import("react").JSX.Element;
 /**
  * Sidebar list. Items are buttons (or links with href); `section` entries are

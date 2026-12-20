@@ -660,6 +660,70 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 }
 @media (prefers-reduced-motion: reduce) { .mk-popover { animation: none; } }
 
+/* ───────── Bottom tab bar (phones) and breadcrumbs ───────── */
+.mk-shell-tabs { display: none; }
+.mk-tabbar {
+  position: sticky; bottom: 0; z-index: 30;
+  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  background: var(--mk-sidebar-bg); border-top: 1px solid var(--mk-border);
+}
+.mk-tabbar-hidden { display: none; }
+.mk-tabbar-list { display: flex; margin: 0; padding: 0; list-style: none; }
+.mk-tabbar-list > li { flex: 1 1 0; min-width: 0; }
+.mk-tabbar-tab {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  width: 100%; min-height: 56px; padding: 6px 2px 4px; border: 0; background: none;
+  color: var(--mk-muted); font: inherit; font-size: 11px; font-weight: 500; line-height: 1.2; text-decoration: none; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.mk-tabbar-tab:focus-visible { outline: 2px solid var(--mk-focus); outline-offset: -4px; border-radius: var(--mk-radius); }
+.mk-tabbar-current { color: var(--mk-primary); }
+.mk-tabbar-icon { position: relative; display: grid; place-items: center; width: 28px; height: 24px; font-size: 20px; }
+.mk-tabbar-icon svg { width: 22px; height: 22px; }
+.mk-tabbar-icon .mk-initial-icon { transform: scale(0.9); }
+.mk-tabbar-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.mk-tabbar-current .mk-tabbar-icon::before {
+  content: ''; position: absolute; inset: -2px -10px; border-radius: 999px; background: var(--mk-sidebar-active, var(--mk-surface-2)); z-index: -1;
+}
+.mk-tabbar-icon { isolation: isolate; }
+.mk-tabbar-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-tabbar-badge {
+  position: absolute; top: -4px; left: 18px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
+  background: var(--mk-surface-2); color: var(--mk-text); border: 1px solid var(--mk-border);
+  font-size: 10px; font-weight: 600; line-height: 14px; text-align: center; font-variant-numeric: tabular-nums;
+}
+.mk-tabbar-badge-hot { background: var(--mk-danger); border-color: var(--mk-danger); color: #fff; }
+@media (max-width: 639px) {
+  .mk-shell-has-tabs { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .mk-shell-has-tabs .mk-shell-menu { display: none; }
+  .mk-shell-has-tabs .mk-shell-bar { padding-left: max(var(--mk-space-4), env(safe-area-inset-left, 0px)); }
+  .mk-shell-tabs { display: block; position: sticky; bottom: 0; z-index: 30; }
+}
+@media (min-width: 640px) { .mk-tabbar { display: none; } }
+
+.mk-crumbs { min-width: 0; font-size: var(--mk-text-sm); }
+.mk-crumbs-list { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.mk-crumbs-item { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+.mk-crumbs-link {
+  display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 var(--mk-space-1);
+  border: 0; border-radius: var(--mk-radius-sm); background: none; color: var(--mk-muted);
+  font: inherit; text-decoration: none; cursor: pointer;
+}
+.mk-crumbs-link:hover { color: var(--mk-text); text-decoration: underline; }
+.mk-crumbs-link:focus-visible { outline: 2px solid var(--mk-focus); outline-offset: 1px; }
+.mk-crumbs-link svg { width: 16px; height: 16px; }
+.mk-crumbs-text { padding: 0 var(--mk-space-1); color: var(--mk-muted); }
+.mk-crumbs-current { padding: 0 var(--mk-space-1); color: var(--mk-text); font-weight: 500; overflow-wrap: anywhere; }
+.mk-crumbs-sep { color: var(--mk-subtle); padding: 0 2px; }
+.mk-crumbs-more { min-width: 32px; justify-content: center; letter-spacing: 1px; }
+.mk-crumbs-back { display: none; }
+.mk-page-crumbs { margin: 0 0 var(--mk-space-2) calc(-1 * var(--mk-space-1)); }
+@media (max-width: 639px) {
+  .mk-crumbs-list { display: none; }
+  .mk-crumbs-back { display: block; }
+  .mk-crumbs-back .mk-crumbs-link { min-height: 44px; padding-right: var(--mk-space-2); margin-left: calc(-1 * var(--mk-space-1)); }
+}
+
 /* ───────── Combobox and ChipInput ───────── */
 .mk-combobox { position: relative; min-width: 0; }
 .mk-combobox-input { padding-right: 36px; text-overflow: ellipsis; }

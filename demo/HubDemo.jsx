@@ -73,7 +73,7 @@ export function HubDemo() {
   const count = (s) => inProject.filter((f) => f.status === s).length;
   const current = PROJECTS.find((p) => p.slug === project);
   const nav = [
-    { value: '', label: 'All projects', icon: <InitialIcon tone="ink">✱</InitialIcon>, count: FEATURES.length },
+    { value: '', label: 'All projects', tabLabel: 'All', icon: <InitialIcon tone="ink">✱</InitialIcon>, count: FEATURES.length },
     { value: 'requests', label: 'Requests', keywords: 'ideas asks', icon: <InitialIcon tone="outline">R</InitialIcon>, count: 3, hot: true, note: '3 waiting for an answer', onClick: () => {} },
     { section: 'Projects', count: PROJECTS.length },
     ...PROJECTS.map((p, i) => {
@@ -93,6 +93,8 @@ export function HubDemo() {
       rail
       resizable
       style={{ '--mk-shell-h': '760px' }}
+      // Phones: a tab bar for the four most-used pages; Menu has the rest.
+      tabs={['', 'requests', 'autodealer', 'blocks']}
       sidebar={<NavMenu prefKey="demo.hub.menu" label="Projects" foldable items={nav} value={project} onChange={(v) => { setProject(v); setArea([]); }}
         editing={editingMenu} onEditingChange={setEditingMenu} editButton={false} hint={false}
         searchExtra={demoRecordSearch} placeholder="Search (/)" />}
@@ -104,6 +106,7 @@ export function HubDemo() {
     >
       <div style={{ padding: '24px 16px 48px', display: 'grid', gap: 20, maxWidth: 1040 }}>
         <PageHeader
+          breadcrumbs={current ? [{ label: 'All projects', onClick: () => setProject('') }, { label: current.name }] : undefined}
           title={current ? current.name : 'All projects'}
           subtitle={current ? current.summary : 'Every feature across your projects, with permanent IDs.'}
           meta={current ? <InitialIcon name={current.name} color={color(current.slug)} size="md" /> : null}
