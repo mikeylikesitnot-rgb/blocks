@@ -64,7 +64,7 @@ const NATIVE_CONTROLS = ['input', 'select', 'textarea'];
 /**
  * Label above, hint or error below. Wires id/aria onto a single child control
  * (a native input/select/textarea or the kit's Input, Textarea, Select,
- * SearchInput). Any other child, such as a wrapper div, is left alone: give the
+ * SearchInput, Combobox, ChipInput). Any other child, such as a wrapper div, is left alone: give the
  * real input an id and pass the same id as htmlFor.
  *   <Field label="Email" hint="We never share it" error={err}><Input type="email" /></Field>
  *   <Field label="Price" htmlFor="price"><div className="row"><input id="price" /></div></Field>
@@ -72,7 +72,7 @@ const NATIVE_CONTROLS = ['input', 'select', 'textarea'];
 export function Field({ label, hint, error, htmlFor, children, className = '' }) {
   const auto = useId();
   const control = isValidElement(children)
-    && (NATIVE_CONTROLS.includes(children.type) || [Input, Textarea, Select, SearchInput].includes(children.type));
+    && (NATIVE_CONTROLS.includes(children.type) || [Input, Textarea, Select, SearchInput].includes(children.type) || children.type?.mkField === true);
   const id = htmlFor || (control ? children.props.id || auto : undefined);
   const msgId = `${id || auto}-msg`;
   const child = control

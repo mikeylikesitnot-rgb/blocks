@@ -1345,6 +1345,18 @@
       "spec": "docs/specs/blk-111-palette.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-112",
+      "name": "Combobox and ChipInput",
+      "area": "Components",
+      "status": "live",
+      "since": "2026-12-19",
+      "description": "Combobox is a text box that filters a list as you type and picks one option: options filtered on the device with fuzzy, marked matches, or a server search after a 200ms pause that never shows an older answer, with Searching and error rows. Leaving puts the picked label back and emptying the box clears it; with onCreate an Add \"X\" row creates the record (async) and picks it. ChipInput holds several values as removable chips: picked options, or typed text checked by validate (emails); comma, Enter, Tab and pasted lists make chips, text that fails stays with its error, Backspace marks then removes the last chip, duplicates are skipped and max is respected. Both follow the combobox keyboard pattern, work inside Field and open their list in a Popover. For customers, vehicles, labels and recipients; takes the ChipInput part of BLK-105.",
+      "branch": "blk-112-combobox",
+      "spec": "docs/specs/blk-112-combobox.md",
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

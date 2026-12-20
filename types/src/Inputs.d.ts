@@ -2,7 +2,7 @@
 /**
  * Label above, hint or error below. Wires id/aria onto a single child control
  * (a native input/select/textarea or the kit's Input, Textarea, Select,
- * SearchInput). Any other child, such as a wrapper div, is left alone: give the
+ * SearchInput, Combobox, ChipInput). Any other child, such as a wrapper div, is left alone: give the
  * real input an id and pass the same id as htmlFor.
  *   <Field label="Email" hint="We never share it" error={err}><Input type="email" /></Field>
  *   <Field label="Price" htmlFor="price"><div className="row"><input id="price" /></div></Field>

@@ -660,6 +660,74 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 }
 @media (prefers-reduced-motion: reduce) { .mk-popover { animation: none; } }
 
+/* ───────── Combobox and ChipInput ───────── */
+.mk-combobox { position: relative; min-width: 0; }
+.mk-combobox-input { padding-right: 36px; text-overflow: ellipsis; }
+.mk-combobox-chevron { position: absolute; top: 50%; right: 12px; transform: translateY(-50%); font-size: 16px; color: var(--mk-subtle); pointer-events: none; }
+.mk-combobox-clear {
+  position: absolute; top: 50%; right: 4px; transform: translateY(-50%);
+  display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  background: none; border: 0; border-radius: var(--mk-radius-sm); color: var(--mk-muted); cursor: pointer;
+}
+.mk-combobox-clear:hover { background: var(--mk-surface-2); color: var(--mk-text); }
+.mk-combobox-clear:focus-visible { outline: 2px solid var(--mk-focus); outline-offset: 1px; }
+.mk-combobox-disabled { opacity: 0.6; }
+.mk-combobox-pop {
+  max-width: min(32rem, calc(100vw - 16px)); max-height: min(320px, 50dvh); overflow-y: auto; overscroll-behavior: contain;
+  padding: var(--mk-space-1); margin: 0; border: 1px solid var(--mk-border); border-radius: var(--mk-radius);
+  background: var(--mk-surface); color: var(--mk-text); box-shadow: var(--mk-shadow-lg);
+}
+.mk-combobox-option {
+  display: flex; align-items: center; gap: var(--mk-space-2); min-height: 44px; padding: var(--mk-space-2) var(--mk-space-3);
+  border-radius: var(--mk-radius-sm); cursor: pointer; font-size: var(--mk-text-sm);
+}
+.mk-combobox-option-active { background: var(--mk-surface-2); }
+.mk-combobox-option-selected { font-weight: 600; }
+.mk-combobox-option-disabled { opacity: 0.5; cursor: default; }
+.mk-combobox-create { color: var(--mk-primary); font-weight: 600; }
+.mk-combobox-icon { flex: none; display: inline-flex; width: 18px; justify-content: center; color: var(--mk-muted); }
+.mk-combobox-create .mk-combobox-icon { color: inherit; }
+.mk-combobox-icon svg { width: 16px; height: 16px; }
+.mk-combobox-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mk-combobox-detail { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mk-text-xs); color: var(--mk-muted); }
+.mk-combobox-status { display: flex; align-items: center; gap: var(--mk-space-2); padding: var(--mk-space-2) var(--mk-space-3); font-size: var(--mk-text-sm); color: var(--mk-muted); }
+.mk-combobox-status svg { width: 16px; height: 16px; }
+@media (min-width: 640px) { .mk-combobox-option { min-height: 36px; } }
+
+.mk-chips-field { min-width: 0; }
+.mk-chips {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--mk-space-1);
+  min-height: var(--mk-h-md); padding: 4px var(--mk-space-2);
+  background: var(--mk-surface); color: var(--mk-text);
+  border: 1px solid var(--mk-border-strong); border-radius: var(--mk-radius); cursor: text;
+}
+.mk-chips:hover { border-color: var(--mk-muted); }
+.mk-chips:focus-within { outline: 2px solid var(--mk-focus); outline-offset: 1px; }
+.mk-chips-invalid { border-color: var(--mk-danger); }
+.mk-chips-disabled { opacity: 0.6; cursor: default; }
+.mk-chips-list { display: contents; list-style: none; margin: 0; padding: 0; }
+.mk-chip {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 28px; padding: 0 2px 0 var(--mk-space-2);
+  border: 1px solid var(--mk-border); border-radius: 999px; background: var(--mk-surface-2); font-size: var(--mk-text-sm);
+}
+.mk-chip-armed { border-color: var(--mk-primary); box-shadow: 0 0 0 1px var(--mk-primary); }
+.mk-chip-icon { display: inline-flex; color: var(--mk-muted); }
+.mk-chip-icon svg { width: 14px; height: 14px; }
+.mk-chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-chip-remove {
+  display: grid; place-items: center; width: 28px; height: 28px; margin: -2px 0; padding: 0;
+  background: none; border: 0; border-radius: 50%; color: var(--mk-muted); cursor: pointer;
+}
+.mk-chip-remove:hover { background: var(--mk-border); color: var(--mk-text); }
+.mk-chip-remove svg { width: 14px; height: 14px; }
+.mk-chips-input {
+  flex: 1 1 8rem; min-width: 6rem; height: 32px; padding: 0 var(--mk-space-1);
+  border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: var(--mk-text-base);
+}
+.mk-chips-input::placeholder { color: var(--mk-subtle); }
+.mk-chips-error { margin: var(--mk-space-1) 0 0; font-size: var(--mk-text-sm); color: var(--mk-danger); }
+@media (min-width: 640px) { .mk-chips-input { font-size: var(--mk-text-sm); } }
+
 /* ───────── Command palette and shortcut sheet ───────── */
 .mk-modal-root:has(> .mk-palette) { align-items: stretch; }
 .mk-palette { height: 100dvh; max-height: 100dvh; border-radius: 0; }

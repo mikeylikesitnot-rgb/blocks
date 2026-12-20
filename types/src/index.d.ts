@@ -23,6 +23,8 @@ export { Disclosure, Accordion } from "./Disclosure.jsx";
 export { CommandPalette, openCommandPalette } from "./CommandPalette.jsx";
 export { ShortcutSheet, openShortcutSheet, Keys } from "./ShortcutSheet.jsx";
 export { useHotkeys, useHotkeyTable, formatKeys, isMac } from "./hotkeys.js";
+export { Combobox, useOptionSearch } from "./Combobox.jsx";
+export { ChipInput, splitText } from "./ChipInput.jsx";
 export { SidebarLayout, NavList, InitialIcon, initials } from "./Shell.jsx";
 export { NavMenu, useNavMenu, arrangeNav, searchNav, navGroups, orderKeys, SHELL_OPEN_EVENT } from "./NavMenu.jsx";
 export { SectionTab, useCurrentSection } from "./SectionTab.jsx";

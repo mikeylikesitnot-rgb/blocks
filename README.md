@@ -189,6 +189,28 @@ browser's find-in-page opens a closed section on a match.
 `plain` rows; several sections open at once unless you pass `single`. `saveKey` remembers which are open in
 this browser. Pass `open` + `onToggle` (or `value` + `onChange`) to control them.
 
+## Combobox and ChipInput
+
+v0.107.0+. A searchable picker and a chip input, both usable inside `Field`.
+
+```jsx
+<Field label="Customer">
+  <Combobox value={id} onChange={(v, opt) => setId(v)} search={(q, { signal }) => api.customers(q, { signal })}
+    selected={current} onCreate={async (name) => api.createCustomer({ name })} />
+</Field>
+<Combobox options={vehicles} value={vehicleId} onChange={setVehicleId} />
+
+<ChipInput options={labels} value={picked} onChange={setPicked} onCreate={(t) => api.addLabel(t)} />
+<ChipInput value={to} onChange={setTo} search={findPeople} validate={(t) => (isEmail(t) ? null : 'Not an email address')} />
+```
+
+`options` are filtered in the browser (fuzzy, like the palette); `search` asks the server after a 200ms pause and
+drops answers to older text. The value is the option's `value`. Leaving the box puts the picked label back, and
+emptying it clears the value. With `onCreate`, an Add "X" row appears when nothing matches exactly. Whatever
+`onCreate` returns (it may be async) gets picked. ChipInput makes chips from comma, Enter, Tab and pasted lists;
+text that fails `validate` stays in the box with its error. Backspace in the empty box marks the last chip, and a
+second press removes it.
+
 ## Command palette and shortcuts
 
 v0.106.0+. One table of keys feeds both: `useHotkeys` registers them, `CommandPalette` (⌘K) offers them as
