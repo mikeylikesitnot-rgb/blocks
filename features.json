@@ -1421,6 +1421,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-118",
+      "name": "Apps: build after update",
+      "area": "Ops",
+      "status": "live",
+      "since": "2026-12-20",
+      "description": "ops/apps.mjs: a code-repo app with \"build\": true runs `npm run build` after it pulls and runs npm ci, so each computer keeps that repo's dist/ current (the APKs Project Hub's Apps page lists). A failed build reports as a failed update with its reason and stays pending, so the next nightly run tries again. On for AutoDealer and TuroApp.",
+      "branch": "apps-build",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

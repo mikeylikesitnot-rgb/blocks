@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
-import { appsDir, classify, deviceCode, runSteps, toolPath, launchEnv, createApps, formatTable, firstLine, hookCommand, loadManifest, sameRepo, TOOLS, setupCommands, main, ROW_KEYS, selectApps, shouldAct, toRow } from '../ops/apps.mjs';
+import { appsDir, classify, deviceCode, runSteps, toolPath, launchEnv, createApps, formatTable, firstLine, hookCommand, loadManifest, sameRepo, TOOLS, setupCommands, buildCommands, main, ROW_KEYS, selectApps, shouldAct, toRow } from '../ops/apps.mjs';
 import { vi } from 'vitest';
 
 describe('apps manifest', () => {
@@ -29,6 +29,7 @@ describe('apps manifest', () => {
     const code = apps.filter((a) => a.kind === 'code-repo').map((a) => a.name);
     expect(code).toEqual(['AutoDealer', 'TuroApp', 'webmail', 'learning', 'auction', 'BigLoveInstall', 'mungercompany', 'llmlocal', 'ProjectHub', 'blocks', 'PhoneDeck', 'RustDesk', 'TuroApp-API', 'GVoice']);
     for (const a of apps.filter((x) => x.kind === 'code-repo')) expect(a.hook, `${a.name} needs no hook`).toBeUndefined();
+    expect(apps.filter((a) => a.build).map((a) => a.name)).toEqual(['AutoDealer', 'TuroApp']);
     // Project Hub's agent refuses names outside this pattern.
     for (const a of apps) expect(a.name).toMatch(/^(?=.{1,64}$)[A-Za-z0-9._-]+(?: [A-Za-z0-9._-]+)*$/);
   });
@@ -264,6 +265,39 @@ describe('code-repo', () => {
     createApps({ platform: 'darwin', dir: '/apps', sh, exists: (p) => p.endsWith('.git'), log: () => {} }).act(app, 'update');
     expect(calls.some((c) => c.startsWith('npm') || c.startsWith('python'))).toBe(false);
     expect(calls).toContain('git -C /apps/Web config apps.hooked abc1234');
+  });
+
+  it('builds only a code-repo with build: true and a package.json (BLK-118)', () => {
+    const has = (...files) => (f) => files.includes(f);
+    expect(buildCommands({ ...app, build: true }, has('package.json'))).toEqual([['npm', ['run', 'build']]]);
+    expect(buildCommands(app, has('package.json'))).toEqual([]);
+    expect(buildCommands({ ...app, build: true }, has())).toEqual([]);
+    expect(buildCommands({ ...app, kind: 'script-repo', build: true }, has('package.json'))).toEqual([]);
+  });
+
+  it('runs npm run build after npm ci, then records the commit; a failed build leaves it pending', () => {
+    const files = new Set(['/apps/Web/.git', '/apps/Web/package.json', '/apps/Web/package-lock.json']);
+    const built = { ...app, build: true };
+    const { sh, calls } = fakeShell(pulled);
+    createApps({ platform: 'darwin', dir: '/apps', sh, exists: (p) => files.has(p), log: () => {} }).act(built, 'update');
+    const ci = calls.indexOf('npm ci --no-audit --no-fund');
+    const build = calls.indexOf('npm run build');
+    expect(ci).toBeGreaterThan(-1);
+    expect(build).toBeGreaterThan(ci);
+    expect(calls.indexOf('git -C /apps/Web config apps.hooked abc1234')).toBeGreaterThan(build);
+
+    const fail = fakeShell(pulled);
+    const sh2 = (cmd, args, o) => { if (cmd === 'npm' && args[0] === 'run') throw new Error('build failed: vite exited 1'); return fail.sh(cmd, args, o); };
+    const r = createApps({ platform: 'darwin', dir: '/apps', sh: sh2, exists: (p) => files.has(p), log: () => {} }).act(built, 'update');
+    expect(r).toMatchObject({ action: 'failed', note: 'build failed: vite exited 1' });
+    expect(fail.calls.some((c) => c.includes('config apps.hooked'))).toBe(false);
+  });
+
+  it('still builds in an existing checkout whose packages it leaves alone', () => {
+    const { sh, calls } = fakeShell([...pulled, ['git -C /apps/Web remote get-url origin', 'https://github.com/o/Web.git'], ['git -C /apps/Web rev-parse --abbrev-ref HEAD', 'main']]);
+    createApps({ platform: 'darwin', dir: '/apps', sh, exists: () => true, folders: { Web: '/apps/Web' }, log: () => {} }).act({ ...app, build: true }, 'update');
+    expect(calls.some((c) => c.startsWith('npm ci'))).toBe(false);
+    expect(calls).toContain('npm run build');
   });
 
   it('never pulls or sets up a repo with local changes', () => {

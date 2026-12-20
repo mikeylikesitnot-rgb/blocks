@@ -43,6 +43,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-20: v0.113.0 ops/apps.mjs: a code-repo with `"build": true` runs `npm run build` after pulling and `npm ci` (BLK-118), so the Hub's nightly update rebuilds AutoDealer's and TuroApp's APKs on the mini; a failed build reads as pending and is retried. webmail stays off until its Postbox key is on the mini (a build without it empties dist/app)
 - 2026-12-20: v0.112.0 MenuButton `className` adds to the trigger's button classes instead of replacing them (BLK-117); new `unstyled` keeps the old replace behaviour (Breadcrumbs uses it)
 - 2026-12-20: v0.111.0 Public site kit (BLK-115): `@mn/blocks/site` + `site.css` with `SiteHeader` (mega menu, phone drill-down menu, sticky), `Hero`, `Section`, `FeatureGrid`, `LogoStrip`, `Stats`, `Testimonials`, `Pricing`, `Faq`, `CtaBand`, `SiteFooter`; demo Site tab; spec [docs/specs/blk-115-site.md](docs/specs/blk-115-site.md)
 - 2026-12-20: v0.110.0 Date pickers (BLK-116): `DatePicker` (typed or picked day, min/max/isDisabled, in Field), `DateRangePicker` (presets, From/To, two months), `DateRangeFilter` with `dateRangeParam`/`dateRangeValue` (presets stay rolling in the URL), `Calendar`, and day helpers (`inDateRange`, `resolveRange`, `parseDay`); spec [docs/specs/blk-116-dates.md](docs/specs/blk-116-dates.md)

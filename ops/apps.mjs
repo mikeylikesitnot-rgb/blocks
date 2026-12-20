@@ -19,6 +19,8 @@
  * - code-repo: a project kept current for working on it (nothing is deployed): cloned or pulled like
  *   script-repo, then set up: `npm ci` (`npm install` without a lockfile) when there's a package.json,
  *   a .venv plus `pip install -e .` when there's a pyproject.toml, nothing otherwise (setupCommands).
+ *   `"build": true` also runs `npm run build` after that (buildCommands), so a computer keeps the repo's dist/
+ *   current, e.g. the APKs Project Hub lists; a failed build reads as pending, like a failed setup.
  * Per-computer folders: --folders '{"AutoDealer":"/Users/me/AutoDealer"}' uses an existing checkout for an app
  * instead of <apps folder>/<name> (check-folder <name> <path> says whether a path is a checkout of its repo).
  * open <name>: opens the app's folder in VS Code on this computer.
@@ -107,6 +109,11 @@ export function setupCommands(has, platform = process.platform) {
     return [[win ? 'python' : 'python3', ['-m', 'venv', '.venv']], [pip, ['install', '--quiet', '-e', '.']]];
   }
   return [];
+}
+
+/** BLK-118: a code-repo with `"build": true` and a package.json runs `npm run build` after its setup. */
+export function buildCommands(app, has) {
+  return app.kind === 'code-repo' && app.build === true && has('package.json') ? [['npm', ['run', 'build']]] : [];
 }
 
 /**
@@ -413,7 +420,10 @@ export function createApps({
     // In a folder the owner picked (their working copy), packages already there are left alone: npm ci would
     // wipe node_modules under a running dev server.
     const installed = exists(join(path, 'node_modules')) || exists(join(path, '.venv'));
-    const steps = app.kind === 'code-repo' ? (folders[app.name] && installed ? [] : setupCommands((f) => exists(join(path, f)), platform)) : hook ? [hookCommand(hook, platform)] : [];
+    const has = (f) => exists(join(path, f));
+    const steps = app.kind === 'code-repo'
+      ? [...(folders[app.name] && installed ? [] : setupCommands(has, platform)), ...buildCommands(app, has)]
+      : hook ? [hookCommand(hook, platform)] : [];
     if (steps.length || app.kind === 'code-repo') {
       for (const [cmd, args] of steps) {
         log(`  running ${[cmd, ...args].join(' ')}`);
