@@ -188,22 +188,6 @@ textarea.mk-pdf-field { resize: none; padding-top: 2px; }
 .mk-pdf-draft { position: absolute; opacity: .42; mix-blend-mode: multiply; pointer-events: none; }
 .mk-pdf-selbox { position: absolute; border: 1.5px solid var(--mk-focus); border-radius: 3px; pointer-events: none; }
 .mk-pdf-handle { position: absolute; right: -7px; bottom: -7px; width: 12px; height: 12px; background: var(--mk-surface); border: 1.5px solid var(--mk-focus); border-radius: 3px; pointer-events: auto; cursor: nwse-resize; touch-action: none; }
-.mk-pdf-sign { display: flex; flex-direction: column; gap: var(--mk-space-3); }
-.mk-pdf-pad { position: relative; height: 180px; border: 1px solid var(--mk-border-strong); border-radius: var(--mk-radius-lg); background: #fff; overflow: hidden; }
-.mk-pdf-pad canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
-.mk-pdf-pad-line { position: absolute; left: 24px; right: 24px; bottom: 44px; border-top: 1px dashed #aeaeb2; pointer-events: none; }
-.mk-pdf-pad-clear { position: absolute; right: 8px; top: 8px; }
-.mk-pdf-fonts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--mk-space-2); }
-.mk-pdf-font { display: flex; align-items: center; gap: var(--mk-space-2); padding: var(--mk-space-3); border: 1px solid var(--mk-border); border-radius: var(--mk-radius); background: #fff; color: #1d1d1f; color-scheme: light; cursor: pointer; overflow: hidden; }
-.mk-pdf-font:has(input:checked) { border-color: var(--mk-primary); box-shadow: 0 0 0 2px var(--mk-tint-accent-bg); }
-.mk-pdf-font span { font-size: 30px; color: #0b2a6b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mk-pdf-upload { display: flex; flex-direction: column; align-items: flex-start; gap: var(--mk-space-2); padding: var(--mk-space-3); border: 1px solid var(--mk-border); border-radius: var(--mk-radius); background: #fff; color: #1d1d1f; color-scheme: light; }
-.mk-pdf-upload img { max-width: 100%; max-height: 120px; }
-.mk-pdf-saved-list { display: flex; flex-wrap: wrap; gap: var(--mk-space-2); }
-.mk-pdf-saved-item { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.mk-pdf-saved-use { height: 56px; padding: 4px 12px; background: #fff; }
-.mk-pdf-saved-use img { max-height: 44px; max-width: 140px; }
-.mk-pdf-remember { display: inline-flex; align-items: center; gap: var(--mk-space-2); margin-right: auto; font-size: var(--mk-text-sm); color: var(--mk-muted); }
 @media (max-width: 640px) {
   .mk-pdf-lock { margin-left: 0; }
 }

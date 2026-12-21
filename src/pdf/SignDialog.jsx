@@ -6,12 +6,64 @@ import { Modal } from '../Overlay.jsx';
 import { FileDrop } from '../Attachments.jsx';
 import { imageToPng, INK, loadSignatureFonts, trimToPng, typedToPng } from './sigImage.js';
 import { listSignatures, removeSignature, saveSignature } from './signatures.js';
+import './sign.css';
+
+const ALL_MODES = ['draw', 'type', 'image'];
+
+/** The dialog's words; `labels` overrides any of them (e.g. another language). */
+export function signDialogLabels(kind = 'signature', labels = {}) {
+  const initials = kind === 'initials';
+  const what = initials ? 'initials' : 'signature';
+  return {
+    title: initials ? 'Your initials' : 'Your signature',
+    howToSign: 'How to sign',
+    draw: 'Draw',
+    type: 'Type',
+    image: 'Image',
+    drawHere: `Draw your ${what} here`,
+    clear: 'Clear',
+    nameLabel: initials ? 'Initials' : 'Full name',
+    namePlaceholder: initials ? 'MN' : 'Your name',
+    handwriting: 'Handwriting',
+    loadingFonts: 'Loading handwriting…',
+    fontsFailed: 'The handwriting fonts could not load. Draw instead.',
+    addPhoto: 'Add a photo',
+    photoHint: 'Sign on white paper and take a photo. The white is removed.',
+    chooseAnother: 'Choose another',
+    uploaded: `Uploaded ${what}`,
+    noneInImage: 'No signature found in that image.',
+    badImage: 'That image could not be read.',
+    needDraw: `Draw your ${what} in the box.`,
+    needType: 'Type your name.',
+    needImage: 'Add a photo of your signature.',
+    needAgree: 'Tick the box to agree first.',
+    failed: `Could not make the ${what}.`,
+    remember: 'Remember on this browser',
+    saved: 'Saved on this browser',
+    useSaved: `Use saved ${what}`,
+    deleteSaved: `Delete saved ${what}`,
+    delete: 'Delete',
+    cancel: 'Cancel',
+    place: `Place ${what}`,
+    ...labels,
+  };
+}
 
 /* Make or pick a signature (or initials): draw, type in a handwriting font, or
-   upload a photo. onPick({ src, w, h, kind }) hands back a trimmed PNG. */
-export function SignDialog({ open, kind = 'signature', onClose, onPick }) {
-  const [mode, setMode] = useState('draw');
-  const [name, setName] = useState('');
+   upload a photo. onPick({ src, w, h, kind, method, name }) hands back a trimmed
+   PNG, how it was made (draw | type | image) and the typed name (type only).
+   remember={false} hides "Remember on this browser" and the saved list (a
+   customer signing on a shared phone); agree="I agree…" adds a box that must be
+   ticked first; modes limits the ways to sign; defaultName fills Type. */
+export function SignDialog({
+  open, kind = 'signature', onClose, onPick, remember: canRemember = true, modes = ALL_MODES,
+  agree = '', defaultName = '', labels: labelsIn,
+}) {
+  const ways = (Array.isArray(modes) ? modes : ALL_MODES).filter((m) => ALL_MODES.includes(m));
+  const L = signDialogLabels(kind, labelsIn);
+  const [mode, setMode] = useState(ways[0] || 'draw');
+  const [name, setName] = useState(defaultName);
+  const [agreed, setAgreed] = useState(false);
   const [fonts, setFonts] = useState([]);
   const [font, setFont] = useState(0);
   const [upload, setUpload] = useState(null);
@@ -21,18 +73,19 @@ export function SignDialog({ open, kind = 'signature', onClose, onPick }) {
   const [busy, setBusy] = useState(false);
   const pad = useRef(null);
   const drawn = useRef(false);
-  const label = kind === 'initials' ? 'initials' : 'signature';
+  const fontsFailed = L.fontsFailed;
 
   useEffect(() => {
     if (!open) return;
-    setError(''); setBusy(false); setUpload(null); setRemember(false); drawn.current = false;
-    setSaved(listSignatures().filter((s) => s.kind === kind));
-  }, [open, kind]);
+    setError(''); setBusy(false); setUpload(null); setRemember(false); setAgreed(false); drawn.current = false;
+    if (defaultName) setName(defaultName);
+    setSaved(canRemember ? listSignatures().filter((s) => s.kind === kind) : []);
+  }, [open, kind, canRemember, defaultName]);
 
   useEffect(() => {
     if (!open || mode !== 'type' || fonts.length) return;
-    loadSignatureFonts().then(setFonts).catch(() => setError('The handwriting fonts could not load. Draw instead.'));
-  }, [open, mode, fonts.length]);
+    loadSignatureFonts().then(setFonts).catch(() => setError(fontsFailed));
+  }, [open, mode, fonts.length, fontsFailed]);
 
   // Size the pad's pixels to its box once it is on screen.
   useEffect(() => {
@@ -95,52 +148,62 @@ export function SignDialog({ open, kind = 'signature', onClose, onPick }) {
   const place = async () => {
     setBusy(true); setError('');
     try {
+      if (agree && !agreed) { setError(L.needAgree); return; }
       const sig = await make();
-      if (!sig) { setError(mode === 'draw' ? `Draw your ${label} in the box.` : mode === 'type' ? 'Type your name.' : 'Add a photo of your signature.'); return; }
-      if (remember) saveSignature({ ...sig, kind });
-      onPick({ ...sig, kind });
+      if (!sig) { setError(mode === 'draw' ? L.needDraw : mode === 'type' ? L.needType : L.needImage); return; }
+      if (canRemember && remember) saveSignature({ ...sig, kind });
+      onPick({ ...sig, kind, method: mode, name: mode === 'type' ? name.trim() : '' });
     } catch (err) {
-      setError(err.message || `Could not make the ${label}.`);
+      setError(err.message || L.failed);
     } finally { setBusy(false); }
+  };
+
+  const pickSaved = (s) => {
+    if (agree && !agreed) { setError(L.needAgree); return; }
+    onPick({ src: s.src, w: s.w, h: s.h, kind, method: 'saved', name: '' });
   };
 
   const pickUpload = async (files) => {
     setError('');
     try {
       const sig = await imageToPng(files[0]);
-      if (!sig) setError('No signature found in that image.');
+      if (!sig) setError(L.noneInImage);
       setUpload(sig);
-    } catch { setError('That image could not be read.'); }
+    } catch { setError(L.badImage); }
   };
 
+  const wayLabels = { draw: L.draw, type: L.type, image: L.image };
+
   return (
-    <Modal open={open} onClose={onClose} title={kind === 'initials' ? 'Your initials' : 'Your signature'}
+    <Modal open={open} onClose={onClose} title={L.title}
       footer={<>
-        <label className="mk-pdf-remember"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember on this browser</label>
-        <Button variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button onClick={place} loading={busy}>Place {label}</Button>
+        {canRemember && <label className="mk-pdf-remember"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> {L.remember}</label>}
+        <Button variant="secondary" onClick={onClose}>{L.cancel}</Button>
+        <Button onClick={place} loading={busy}>{L.place}</Button>
       </>}>
       <div className="mk-pdf-sign">
-        <Segmented label="How to sign" value={mode} onChange={(m) => { setMode(m); setError(''); }}
-          items={[{ value: 'draw', label: 'Draw' }, { value: 'type', label: 'Type' }, { value: 'image', label: 'Image' }]} />
+        {ways.length > 1 && (
+          <Segmented label={L.howToSign} value={mode} onChange={(m) => { setMode(m); setError(''); }}
+            items={ways.map((w) => ({ value: w, label: wayLabels[w] }))} />
+        )}
         {mode === 'draw' && (
           <div className="mk-pdf-pad">
-            <canvas ref={pad} onPointerDown={onPadDown} aria-label={`Draw your ${label} here`} role="img" />
+            <canvas ref={pad} onPointerDown={onPadDown} aria-label={L.drawHere} role="img" />
             <span className="mk-pdf-pad-line" aria-hidden />
-            <Button variant="ghost" size="xs" className="mk-pdf-pad-clear" onClick={clearPad}>Clear</Button>
+            <Button variant="ghost" size="xs" className="mk-pdf-pad-clear" onClick={clearPad}>{L.clear}</Button>
           </div>
         )}
         {mode === 'type' && (
           <>
-            <Field label={kind === 'initials' ? 'Initials' : 'Full name'} htmlFor="mk-pdf-sign-name">
+            <Field label={L.nameLabel} htmlFor="mk-pdf-sign-name">
               <Input id="mk-pdf-sign-name" value={name} autoFocus onChange={(e) => setName(e.target.value)} autoComplete="name" />
             </Field>
-            <div className="mk-pdf-fonts" role="radiogroup" aria-label="Handwriting">
-              {fonts.length === 0 && !error && <p className="mk-pdf-hint">Loading handwriting…</p>}
+            <div className="mk-pdf-fonts" role="radiogroup" aria-label={L.handwriting}>
+              {fonts.length === 0 && !error && <p className="mk-pdf-hint">{L.loadingFonts}</p>}
               {fonts.map((f, i) => (
                 <label key={f.family} className="mk-pdf-font">
                   <input type="radio" name="mk-pdf-font" checked={font === i} onChange={() => setFont(i)} />
-                  <span style={{ fontFamily: `"${f.family}"`, fontWeight: f.weight }}>{name || (kind === 'initials' ? 'MN' : 'Your name')}</span>
+                  <span style={{ fontFamily: `"${f.family}"`, fontWeight: f.weight }}>{name || L.namePlaceholder}</span>
                 </label>
               ))}
             </div>
@@ -148,23 +211,26 @@ export function SignDialog({ open, kind = 'signature', onClose, onPick }) {
         )}
         {mode === 'image' && (
           upload
-            ? <div className="mk-pdf-upload"><img src={upload.src} alt={`Uploaded ${label}`} /><Button variant="ghost" size="sm" onClick={() => setUpload(null)}>Choose another</Button></div>
+            ? <div className="mk-pdf-upload"><img src={upload.src} alt={L.uploaded} /><Button variant="ghost" size="sm" onClick={() => setUpload(null)}>{L.chooseAnother}</Button></div>
             : <FileDrop accept={['image/png', 'image/jpeg', 'image/webp', 'image/heic']} multiple={false} maxSize={15e6}
-                label="Add a photo" hint="Sign on white paper and take a photo. The white is removed." onFiles={pickUpload}
+                label={L.addPhoto} hint={L.photoHint} onFiles={pickUpload}
                 onReject={(r) => setError(r[0].reason)} />
+        )}
+        {agree && (
+          <label className="mk-pdf-agree"><input type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); setError(''); }} /> {agree}</label>
         )}
         {error && <p className="mk-pdf-err" role="alert">{error}</p>}
         {saved.length > 0 && (
           <div className="mk-pdf-saved">
-            <p className="mk-pdf-hint">Saved on this browser</p>
+            <p className="mk-pdf-hint">{L.saved}</p>
             <div className="mk-pdf-saved-list">
               {saved.map((s) => (
                 <span key={s.id} className="mk-pdf-saved-item">
-                  <Button variant="secondary" className="mk-pdf-saved-use" onClick={() => onPick({ src: s.src, w: s.w, h: s.h, kind })} aria-label={`Use saved ${label}`}>
+                  <Button variant="secondary" className="mk-pdf-saved-use" onClick={() => pickSaved(s)} aria-label={L.useSaved}>
                     <img src={s.src} alt="" />
                   </Button>
-                  <Button variant="ghost" size="xs" aria-label={`Delete saved ${label}`}
-                    onClick={() => { removeSignature(s.id); setSaved((l) => l.filter((x) => x.id !== s.id)); }}>Delete</Button>
+                  <Button variant="ghost" size="xs" aria-label={L.deleteSaved}
+                    onClick={() => { removeSignature(s.id); setSaved((l) => l.filter((x) => x.id !== s.id)); }}>{L.delete}</Button>
                 </span>
               ))}
             </div>

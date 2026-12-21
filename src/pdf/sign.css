@@ -1,0 +1,22 @@
+/* SignDialog: kept apart from pdf.css so an app can show the dialog without
+   the workbench (import from @mn/blocks/pdf/sign). */
+.mk-pdf-sign .mk-pdf-hint { margin: 0; color: var(--mk-muted); font-size: var(--mk-text-xs); }
+.mk-pdf-sign .mk-pdf-err { margin: 0; color: var(--mk-tint-danger-fg); font-size: var(--mk-text-sm); }
+.mk-pdf-sign { display: flex; flex-direction: column; gap: var(--mk-space-3); }
+.mk-pdf-pad { position: relative; height: 180px; border: 1px solid var(--mk-border-strong); border-radius: var(--mk-radius-lg); background: #fff; overflow: hidden; }
+.mk-pdf-pad canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.mk-pdf-pad-line { position: absolute; left: 24px; right: 24px; bottom: 44px; border-top: 1px dashed #aeaeb2; pointer-events: none; }
+.mk-pdf-pad-clear { position: absolute; right: 8px; top: 8px; }
+.mk-pdf-fonts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--mk-space-2); }
+.mk-pdf-font { display: flex; align-items: center; gap: var(--mk-space-2); padding: var(--mk-space-3); border: 1px solid var(--mk-border); border-radius: var(--mk-radius); background: #fff; color: #1d1d1f; color-scheme: light; cursor: pointer; overflow: hidden; }
+.mk-pdf-font:has(input:checked) { border-color: var(--mk-primary); box-shadow: 0 0 0 2px var(--mk-tint-accent-bg); }
+.mk-pdf-font span { font-size: 30px; color: #0b2a6b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-pdf-upload { display: flex; flex-direction: column; align-items: flex-start; gap: var(--mk-space-2); padding: var(--mk-space-3); border: 1px solid var(--mk-border); border-radius: var(--mk-radius); background: #fff; color: #1d1d1f; color-scheme: light; }
+.mk-pdf-upload img { max-width: 100%; max-height: 120px; }
+.mk-pdf-saved-list { display: flex; flex-wrap: wrap; gap: var(--mk-space-2); }
+.mk-pdf-saved-item { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.mk-pdf-saved-use { height: 56px; padding: 4px 12px; background: #fff; }
+.mk-pdf-saved-use img { max-height: 44px; max-width: 140px; }
+.mk-pdf-remember { display: inline-flex; align-items: center; gap: var(--mk-space-2); margin-right: auto; font-size: var(--mk-text-sm); color: var(--mk-muted); }
+.mk-pdf-agree { display: flex; align-items: flex-start; gap: var(--mk-space-2); font-size: var(--mk-text-sm); line-height: 1.4; }
+.mk-pdf-agree input { margin-top: 3px; width: 18px; height: 18px; flex: none; }

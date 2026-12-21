@@ -1444,6 +1444,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-120",
+      "name": "SignDialog on its own",
+      "area": "PDF",
+      "status": "live",
+      "since": "2026-12-21",
+      "description": "SignDialog and its draw/type/photo helpers are exported from @mn/blocks/pdf and from a light @mn/blocks/pdf/sign entry (no pdf.js, pdf-lib or fflate), with remember={false} (no Remember box, no saved list, nothing stored: a customer on a shared phone), an agree box that must be ticked before Place, modes, defaultName, every word through labels (Spanish), and onPick reporting method and typed name. For AutoDealer's customer signing page (F-149).",
+      "branch": "esign-dialog",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

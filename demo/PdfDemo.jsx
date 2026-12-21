@@ -1,4 +1,6 @@
-import { PdfWorkbench } from '../src/pdf/index.js';
+import { useState } from 'react';
+import { Button } from '../src/index.js';
+import { PdfWorkbench, SignDialog } from '../src/pdf/index.js';
 import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 /* PDF tab: drop any PDF. Nothing leaves the browser. `fill` lets the workbench take this box's full height,
@@ -50,10 +52,35 @@ const demoAi = {
     return { changed };
   },
 };
+// SignDialog alone, as a customer signing page would use it: no Remember, an agree box, Spanish words.
+function CustomerSignDemo() {
+  const [open, setOpen] = useState(false);
+  const [es, setEs] = useState(false);
+  const [sig, setSig] = useState(null);
+  const labels = es ? {
+    title: 'Su firma', howToSign: 'Cómo firmar', draw: 'Dibujar', type: 'Escribir', drawHere: 'Dibuje su firma aquí', clear: 'Borrar',
+    nameLabel: 'Nombre completo', namePlaceholder: 'Su nombre', needDraw: 'Dibuje su firma en el cuadro.', needType: 'Escriba su nombre.',
+    needAgree: 'Marque la casilla para aceptar.', loadingFonts: 'Cargando letra…', cancel: 'Cancelar', place: 'Adoptar y firmar',
+  } : { place: 'Adopt and sign' };
+  return (
+    <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+      <Button onClick={() => { setEs(false); setOpen(true); }}>Customer signs (English)</Button>
+      <Button variant="secondary" onClick={() => { setEs(true); setOpen(true); }}>Customer signs (Spanish)</Button>
+      {sig && <span>Picked by {sig.method}{sig.name ? ` (${sig.name})` : ''}: <img src={sig.src} alt="" style={{ height: 32, verticalAlign: 'middle' }} /></span>}
+      <SignDialog open={open} onClose={() => setOpen(false)} remember={false} modes={['draw', 'type']} defaultName="Maria Lopez"
+        agree={es ? 'Acepto que esta es mi firma.' : 'I agree this is my signature.'} labels={labels}
+        onPick={(s) => { setSig(s); setOpen(false); }} />
+    </div>
+  );
+}
+
 export function PdfDemo() {
   return (
-    <div style={{ height: 'min(86vh, 980px)' }}>
-      <PdfWorkbench workerSrc={workerSrc} title="Deal paperwork" storageKey="demo" fill ai={demoAi} />
-    </div>
+    <>
+      <CustomerSignDemo />
+      <div style={{ height: 'min(86vh, 980px)' }}>
+        <PdfWorkbench workerSrc={workerSrc} title="Deal paperwork" storageKey="demo" fill ai={demoAi} />
+      </div>
+    </>
   );
 }
