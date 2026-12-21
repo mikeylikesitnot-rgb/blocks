@@ -76,7 +76,17 @@ function ShapeOptions({ style, onChange, callout, line, textSize, onTextSize }) 
 /* The thin strip under the ribbon: the active tool's name, hint and options (colours, size, stamp) for what it will
    make next, the placing prompt for a signature, and Lock form. The tools themselves are in the Ribbon; styling and
    deleting the picked item is in the ribbon's Format tab and the Properties panel (PH-236). */
-export function MarkTools({ tool, view = 'read', opts, setOpts, selectedMark, placing, onCancelPlace, hasForm, lockForms, setLockForms, lineCount, onFind, canRead, turnedRead, suggest, onAcceptAll, onRejectAll, crop }) {
+// Fields only (BLK-121): the field tools place boxes for a signer; nothing is filled or signed here.
+const FIELDS_ONLY_HINTS = {
+  select: 'Click a field to move, resize or change it: its name, whether it is required and who it is for.',
+  'field-signature': 'Drag a box where the picked signer signs (or click).',
+  'field-initials': 'Drag a box where the picked signer initials (or click).',
+  'field-date': 'Drag a box for the date: it fills with the day they sign.',
+  'field-text': 'Drag a box where the picked signer types.',
+  'field-checkbox': 'Click where the picked signer ticks a box.',
+};
+
+export function MarkTools({ tool, view = 'read', opts, setOpts, selectedMark, placing, onCancelPlace, hasForm, lockForms, setLockForms, lineCount, onFind, canRead, turnedRead, suggest, onAcceptAll, onRejectAll, crop, fieldsOnly = false }) {
   const picked = tool === 'select' && selectedMark?.type === 'shape' ? TOOLS.find((t) => t.value === selectedMark.shape) : null;
   const pickedField = tool === 'select' && selectedMark?.type === 'field';
   const active = picked
@@ -147,7 +157,7 @@ export function MarkTools({ tool, view = 'read', opts, setOpts, selectedMark, pl
             <span className="mk-pdf-hint">{tool === 'edittext' && lineCount === 0
               ? (turnedRead ? 'This page was read, but it is turned: Edit text works on upright pages only.'
                 : canRead ? 'No text on this page yet: it’s a scan. Use Read this page above.' : 'No text on this page: it’s a scan.')
-              : active.hint}</span>
+              : fieldsOnly && FIELDS_ONLY_HINTS[active.value] ? FIELDS_ONLY_HINTS[active.value] : active.hint}</span>
             {tool === 'edittext' && lineCount !== 0 && (
               <span className="mk-pdf-note-chip">Changed lines cover the old words. Copy and search can still find them unless you remove them on Download.</span>
             )}

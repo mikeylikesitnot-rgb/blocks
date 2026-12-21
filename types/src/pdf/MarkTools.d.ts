@@ -9,7 +9,7 @@ export function Swatches({ value, onChange, label, colors, none }?: {
     }[];
     none?: any;
 }): import("react").JSX.Element;
-export function MarkTools({ tool, view, opts, setOpts, selectedMark, placing, onCancelPlace, hasForm, lockForms, setLockForms, lineCount, onFind, canRead, turnedRead, suggest, onAcceptAll, onRejectAll, crop }?: {
+export function MarkTools({ tool, view, opts, setOpts, selectedMark, placing, onCancelPlace, hasForm, lockForms, setLockForms, lineCount, onFind, canRead, turnedRead, suggest, onAcceptAll, onRejectAll, crop, fieldsOnly }?: {
     tool?: any;
     view?: string;
     opts?: any;
@@ -28,6 +28,7 @@ export function MarkTools({ tool, view, opts, setOpts, selectedMark, placing, on
     onAcceptAll?: any;
     onRejectAll?: any;
     crop?: any;
+    fieldsOnly?: boolean;
 }): import("react").JSX.Element;
 export const TOOLS: {
     value: string;

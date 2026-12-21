@@ -82,6 +82,7 @@ describe('BLK-121 PdfWorkbench fields only', () => {
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Fields']);
     expect(screen.queryByRole('button', { name: 'Download' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Open/ })).toBeNull();
+    expect(screen.queryByText('Lock form on download')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Signature' }));
     drag(layer, px(100, 200), px(280, 164));
     // The new field is picked, which shows the Format tab: back to Fields to change the signer.

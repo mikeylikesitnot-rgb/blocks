@@ -1964,7 +1964,7 @@ export function PdfWorkbench({
       <MarkTools tool={tool} view={view} opts={opts} setOpts={setOpts}
         selectedMark={view === 'read' ? selectedMark : null}
         placing={placing} onCancelPlace={() => setPlacing(null)}
-        hasForm={formFields > 0} lockForms={lockForms} setLockForms={setLockForms}
+        hasForm={formFields > 0 && !fieldsOnly} lockForms={lockForms} setLockForms={setLockForms} fieldsOnly={!!fieldsOnly}
         lineCount={lineCounts[focusKey] ?? null} onFind={() => setFindOpen(true)} canRead={!!ocr}
         turnedRead={!!work && !!ocrRef.current.get(`${work.src}:${work.index}`)?.rotate}
         suggest={suggestOn && { count: suggestOn.items.length, page: pages.findIndex((p) => p.key === suggestOn.key) + 1 }}
