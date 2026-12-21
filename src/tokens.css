@@ -12,8 +12,13 @@
 
    Theme: follows the OS by default. Force one with
    <html data-theme="light"> or <html data-theme="dark">.
+
+   Shadow roots: every rule also matches :host, so a closed shadow root that
+   adopts this file (an extension's in-page dialog) gets the same tokens. Force
+   a theme there with data-theme on the host element.
    ------------------------------------------------------------------ */
-:root {
+:root,
+:host {
   /* Brand */
   --mk-primary: #1a56db;
   --mk-primary-hover: #1042a3;
@@ -100,7 +105,8 @@
 /* Dark: same names, new values. Defined twice so it applies both when the OS
    asks for dark (unless the page forces light) and when the page forces it. */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
+  :root:not([data-theme='light']),
+  :host(:not([data-theme='light'])) {
     --mk-primary: #3b82f6; --mk-primary-hover: #60a5fa; --mk-primary-fg: #0b1220;
     --mk-accent: #fbbf24;  --mk-accent-hover: #fcd34d;
     --mk-danger: #ef4444;  --mk-danger-hover: #f87171;
@@ -125,7 +131,8 @@
     color-scheme: dark;
   }
 }
-:root[data-theme='dark'] {
+:root[data-theme='dark'],
+:host([data-theme='dark']) {
   --mk-primary: #3b82f6; --mk-primary-hover: #60a5fa; --mk-primary-fg: #0b1220;
   --mk-accent: #fbbf24;  --mk-accent-hover: #fcd34d;
   --mk-danger: #ef4444;  --mk-danger-hover: #f87171;

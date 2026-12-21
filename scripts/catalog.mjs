@@ -444,6 +444,7 @@ const out = [
   `- **PDF** (\`${PKG}/pdf\`): the app also installs \`pdfjs-dist pdf-lib fflate\` and passes the pdf.js worker URL as \`workerSrc\`; for reading scans also \`tesseract.js @tesseract.js-data/eng\`, hosting the worker, the three \`*-lstm.wasm.js\` cores and \`4.0.0_best_int/eng.traineddata.gz\`, passed as \`ocr\`.`,
   `- **CSS:** \`import '${PKG}/kit.css'\` once (brings tokens.css), before the app's own CSS. With Tailwind, put it in the components layer (\`@import "${PKG}/kit.css" layer(components);\`) so utilities passed as \`className\` win. The editor imports its own \`editor.css\`. Optional \`import '${PKG}/premium.css'\` right after kit.css (same layer) switches to the premium look: blue accent, cool greys, system font, true-black dark.`,
   '- **Wrap** the app in `<OverlayProvider>` (confirm, alert, toasts); add `class="mk-root"` to `<body>` for base font and colours (optional).',
+  '- **Without React:** `kit.css` styles plain HTML too (buttons, inputs, switch, badge, panel, banner, empty state, toast look); tokens also match `:host` for shadow roots. README "Without React", demo `demo/plain.html`.',
   '- **Theme:** override tokens after the import, e.g. `:root { --mk-primary: #0f766e; --mk-primary-hover: #115e59; }`; set the same tokens in the dark blocks too. Never edit kit CSS; classes stay `mk-*`.',
   '- **Dark mode** follows the OS; force with `<html data-theme="light|dark">` or `useTheme()`.',
   '',

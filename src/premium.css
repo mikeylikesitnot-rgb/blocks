@@ -16,7 +16,8 @@
    the default tokens. Every token set for light is also set in both dark
    blocks, or the light value would beat the dark one (tested).
    ------------------------------------------------------------------ */
-:root {
+:root,
+:host {
   --mk-primary: #0071e3; --mk-primary-hover: #0062c4; --mk-primary-fg: #ffffff;
   --mk-focus: #0071e3;
 
@@ -47,7 +48,8 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
+  :root:not([data-theme='light']),
+  :host(:not([data-theme='light'])) {
     --mk-primary: #0071e3; --mk-primary-hover: #1a7ff0; --mk-primary-fg: #ffffff;
     --mk-focus: #3b93f5;
     --mk-bg: #000000; --mk-surface: #1c1c1e; --mk-surface-2: #2c2c2e;
@@ -65,7 +67,8 @@
     --mk-btn-disabled-opacity: 1; --mk-btn-disabled-bg: #2c2c2e; --mk-btn-disabled-fg: #636366;
 }
 }
-:root[data-theme='dark'] {
+:root[data-theme='dark'],
+:host([data-theme='dark']) {
   --mk-primary: #0071e3; --mk-primary-hover: #1a7ff0; --mk-primary-fg: #ffffff;
   --mk-focus: #3b93f5;
   --mk-bg: #000000; --mk-surface: #1c1c1e; --mk-surface-2: #2c2c2e;

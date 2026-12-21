@@ -206,6 +206,7 @@ button.mk-stat:focus-visible { outline: 2px solid var(--mk-focus); outline-offse
 
 /* ───────── Inputs ───────── */
 .mk-input, .mk-select {
+  box-sizing: border-box; /* full width includes the padding, with or without .mk-root */
   width: 100%;
   height: var(--mk-h-md);
   padding: 0 var(--mk-space-3);

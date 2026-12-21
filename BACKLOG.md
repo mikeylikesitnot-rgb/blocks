@@ -20,8 +20,8 @@ From the 2026-12-18 app review (in build order):
    - [ ] Move `qa/TagInput` (Q&A board tags) onto `ChipInput`, and AutoDealer's `VehiclePicker` onto `Combobox`
    - [ ] Move app date inputs (AutoDealer leads and deals filters, TuroApp trips) onto `DatePicker` / `DateRangeFilter`; BLK-103's `fmtDay` reuses `src/dates.js`
 4. **BLK-106 Blocks look without React:** As the owner, I want apps that aren't React (SnagIt, edge-workspace-switcher, labadmin) to load `tokens.css` + `kit.css` and use `mk-*` classes, so they look like the rest without a rewrite.
-   - [ ] README section: how to link the two files from the installed package, and which `mk-*` classes work without JS (button, input, badge, card, banner)
-   - [ ] Demo page that is plain HTML with only the CSS, checked at 390px and 1280px, light and dark
+   - [x] README section: how to link the two files from the installed package, and which `mk-*` classes work without JS (button, input, badge, card, banner) (v0.114.0, README "Without React"; tokens also match `:host` for shadow roots)
+   - [x] Demo page that is plain HTML with only the CSS, checked at 390px and 1280px, light and dark (`demo/plain.html`)
    - [ ] labadmin (Python, no npm) gets the files at a pinned tag by a script, never edited by hand
 5. **Later from the review:** web push (AutoDealer `pushStore.js` + `sw.js`, Postbox `push.ts`), field change history (AutoDealer `changeLog.js` + `ChangeHistory.jsx`), task board (TuroApp Tasks, Project Hub Board), Switch row and shortcut recorder for settings pages, Auto/Notify/Off update setting (SnagIt builds it by hand), Tauri updater (vitals), `useTheme` forced theme (vitals forces dark in CSS).
 
@@ -43,6 +43,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-20: v0.114.0 Blocks without React (BLK-106): tokens also match `:host` (a shadow root gets them, the page around it doesn't), `.mk-input`/`.mk-select` size with border-box on any page, README "Without React", `demo/plain.html` (no script, one link); labadmin's pinned copy still to do
 - 2026-12-20: v0.113.2 Android kit: `build --url http://…` test builds open their server (cleartext reaches the project through sync, then the repo is put back), and the template's MainActivity saves cookies on pause so a sign-in survives a quick kill (BLK-119)
 - 2026-12-20: v0.113.1 webmail builds after its nightly update too (BLK-118), now that the Postbox key is on the mini
 - 2026-12-20: v0.113.0 ops/apps.mjs: a code-repo with `"build": true` runs `npm run build` after pulling and `npm ci` (BLK-118), so the Hub's nightly update rebuilds AutoDealer's and TuroApp's APKs on the mini; a failed build reads as pending and is retried. webmail stays off until its Postbox key is on the mini (a build without it empties dist/app)

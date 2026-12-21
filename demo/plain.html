@@ -1,0 +1,109 @@
+<!doctype html>
+<!--
+  BLK-106: Blocks without React. Only kit.css (it brings tokens.css), no script: every class here works as
+  plain HTML (an extension page, a Python app, a static site). Open it straight from the folder.
+  Force a theme with data-theme="light" or "dark" on <html>; it follows the OS otherwise.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Blocks without React</title>
+  <link rel="stylesheet" href="../src/kit.css" />
+  <style>
+    /* Page layout only: Blocks styles the parts, the page lays them out. */
+    body { margin: 0; background: var(--mk-bg); color: var(--mk-text); font-family: var(--mk-font, system-ui, sans-serif); }
+    main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; display: grid; gap: 16px; }
+    h1 { margin: 0; font-size: 22px; color: var(--mk-heading); }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+    p.lead { margin: 0; color: var(--mk-muted); }
+  </style>
+</head>
+<body class="mk-root">
+  <main>
+    <h1>Blocks without React</h1>
+    <p class="lead">tokens.css and kit.css only. Buttons, inputs, switches, badges, panels, banners, empty states and the toast look need no script.</p>
+
+    <section class="mk-panel" aria-labelledby="buttons">
+      <div class="mk-panel-head"><div><h2 class="mk-panel-title" id="buttons">Buttons</h2><p class="mk-panel-subtitle">mk-btn plus a variant and a size</p></div></div>
+      <div class="mk-panel-body">
+        <div class="row">
+          <button type="button" class="mk-btn mk-btn-primary">Save</button>
+          <button type="button" class="mk-btn mk-btn-secondary">Cancel</button>
+          <button type="button" class="mk-btn mk-btn-ghost">More</button>
+          <button type="button" class="mk-btn mk-btn-danger">Delete</button>
+          <button type="button" class="mk-btn mk-btn-primary" disabled>Disabled</button>
+        </div>
+        <div class="row" style="margin-top: 12px">
+          <button type="button" class="mk-btn mk-btn-secondary mk-btn-sm">Small</button>
+          <button type="button" class="mk-btn mk-btn-secondary mk-btn-xs">Extra small</button>
+          <button type="button" class="mk-btn mk-btn-ghost mk-btn-sm mk-btn-icon" aria-label="Close">✕</button>
+          <a class="mk-btn mk-btn-secondary mk-btn-sm" href="#buttons">A link as a button</a>
+        </div>
+      </div>
+    </section>
+
+    <div class="grid">
+      <section class="mk-panel" aria-labelledby="fields">
+        <div class="mk-panel-head"><div><h2 class="mk-panel-title" id="fields">Fields</h2></div></div>
+        <div class="mk-panel-body" style="display: grid; gap: 12px">
+          <div class="mk-field">
+            <label class="mk-label" for="name">Workspace name</label>
+            <input id="name" class="mk-input" placeholder="Research" />
+          </div>
+          <div class="mk-field">
+            <label class="mk-label" for="sort">Sort</label>
+            <select id="sort" class="mk-select"><option>Newest first</option><option>A–Z</option></select>
+          </div>
+          <div class="mk-field">
+            <label class="mk-label" for="bad">With an error</label>
+            <input id="bad" class="mk-input" aria-invalid="true" value="not a url" />
+          </div>
+          <label class="mk-switch-row">
+            <span class="mk-switch-text"><span class="mk-switch-label">Back up to Drive</span><span class="mk-switch-hint">Once a day</span></span>
+            <input type="checkbox" class="mk-switch" checked />
+          </label>
+        </div>
+      </section>
+
+      <section class="mk-panel" aria-labelledby="badges">
+        <div class="mk-panel-head"><div><h2 class="mk-panel-title" id="badges">Badges and banners</h2></div></div>
+        <div class="mk-panel-body" style="display: grid; gap: 12px">
+          <div class="row">
+            <span class="mk-badge mk-tone-neutral">Draft</span>
+            <span class="mk-badge mk-tone-info">Synced</span>
+            <span class="mk-badge mk-tone-success">Live</span>
+            <span class="mk-badge mk-tone-warning">Stale</span>
+            <span class="mk-badge mk-tone-danger">Failed</span>
+            <span class="mk-badge mk-tone-success mk-badge-plain"><span class="mk-badge-dot"></span><span class="mk-badge-text">Online</span></span>
+          </div>
+          <div class="mk-banner mk-tone-info" role="status"><div class="mk-banner-body">3 tabs were saved to Research.</div></div>
+          <div class="mk-banner mk-tone-danger" role="alert"><div class="mk-banner-body">Couldn't reach Drive.</div></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="grid">
+      <section class="mk-panel" aria-labelledby="empty">
+        <div class="mk-panel-head"><div><h2 class="mk-panel-title" id="empty">Empty state</h2></div></div>
+        <div class="mk-empty mk-empty-compact">
+          <p class="mk-empty-title">No workspaces yet</p>
+          <p class="mk-empty-body">Save this window's tabs to start one.</p>
+          <div class="mk-empty-actions"><button type="button" class="mk-btn mk-btn-primary mk-btn-sm">Save tabs</button></div>
+        </div>
+      </section>
+
+      <section class="mk-panel" aria-labelledby="toast">
+        <div class="mk-panel-head"><div><h2 class="mk-panel-title" id="toast">Toast look</h2><p class="mk-panel-subtitle">Showing and hiding it is the app's job</p></div></div>
+        <div class="mk-panel-body">
+          <div class="mk-toast mk-toast-success" role="status">
+            <span style="min-width: 0; flex: 1">Workspace saved</span>
+            <button type="button" class="mk-toast-action">Undo</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -17,7 +17,7 @@ function block(selector) {
   return [...body.matchAll(/(--mk-[\w-]+)\s*:/g)].map((m) => m[1]).sort();
 }
 
-// Theme-independent tokens are set once, on :root only.
+// Theme-independent tokens are set once, on :root and :host (BLK-106) only.
 const SHARED = ['--mk-btn-radius', '--mk-font', '--mk-radius-lg', '--mk-text-h1', '--mk-weight-title'];
 
 describe('premium.css (BLK-047)', () => {
@@ -26,20 +26,21 @@ describe('premium.css (BLK-047)', () => {
   });
 
   it('only overrides tokens the kit already defines, and styles no components', () => {
-    const light = block(':root {');
+    const light = block(':host {');
     expect(light.length).toBeGreaterThan(25);
     // A kit token in tokens.css, or an optional one kit.css reads with a fallback.
     for (const t of light) expect(new RegExp(`${t}\\s*:`).test(tokens) || kit.includes(`var(${t},`), t).toBe(true);
     expect(css).not.toMatch(/\.mk-/);
     expect(css.match(/[^{}]+\{/g).map((s) => s.trim().replace(/\s*\{$/, ''))).toEqual([
-      ':root', '@media (prefers-color-scheme: dark)', ":root:not([data-theme='light'])", ":root[data-theme='dark']",
+      ':root,\n:host', '@media (prefers-color-scheme: dark)',
+      ":root:not([data-theme='light']),\n  :host(:not([data-theme='light']))", ":root[data-theme='dark'],\n:host([data-theme='dark'])",
     ]);
   });
 
   it('sets every theme-dependent light token in both dark blocks', () => {
-    const light = block(':root {').filter((t) => !SHARED.includes(t));
-    expect(block(":root:not([data-theme='light']) {")).toEqual(light);
-    expect(block(":root[data-theme='dark'] {")).toEqual(light);
+    const light = block(':host {').filter((t) => !SHARED.includes(t));
+    expect(block(":host(:not([data-theme='light'])) {")).toEqual(light);
+    expect(block(":host([data-theme='dark']) {")).toEqual(light);
   });
 
   it('is the blue accent, system font first and true-black dark', () => {

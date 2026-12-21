@@ -92,6 +92,26 @@ app wrote for itself (a leftover one hides the shipped types).
   `@mn/blocks/server/drive`). They win for the names they declare. To tighten a type, add or edit it there
   and run `npm run types`; a test fails if a hand-written name isn't really exported.
 
+## Without React
+
+`kit.css` (which brings `tokens.css`) styles plain HTML too, so an extension page, a Python app or a static
+site can look like the React apps without a rewrite (BLK-106). See `demo/plain.html`: no script, one link.
+
+- **A page:** `<link rel="stylesheet" href="node_modules/@mn/blocks/src/kit.css">` (or copy the two files at a
+  pinned tag) and `<body class="mk-root">` for the base font, colours and `box-sizing`.
+- **With Tailwind:** `@import "@mn/blocks/kit.css" layer(components);` so utilities still win; keep Tailwind for
+  layout and use `mk-*` for the parts.
+- **In a shadow root** (an extension's in-page dialog): every token rule also matches `:host`, so the dialog gets
+  the tokens and the page around it gets nothing. A constructed stylesheet ignores `@import`, so inline both
+  files when you build it (Tailwind or Vite does this for `@import`). Force a theme with `data-theme` on the host.
+- **Classes that need no JS:** `mk-btn` + `mk-btn-primary|secondary|ghost|danger|soft|accent` +
+  `mk-btn-sm|xs|lg|icon|block`; `mk-input`, `mk-select`, `textarea.mk-input`; `mk-field` + `mk-label`;
+  `mk-switch` on a checkbox inside `mk-switch-row` (`mk-switch-text`, `-label`, `-hint`); `mk-badge` +
+  `mk-tone-*` (`mk-badge-plain` + `mk-badge-dot`); `mk-panel` (`-head`, `-title`, `-subtitle`, `-body`);
+  `mk-banner mk-tone-*` + `mk-banner-body`; `mk-empty` (`-title`, `-body`, `-actions`, `mk-empty-compact`); the
+  toast look `mk-toast mk-toast-success|error|info` (showing, timing and stacking are the app's job).
+- Menus, popovers, modals, tables and pickers need their React parts.
+
 ## A Project Hub style page
 
 ```jsx

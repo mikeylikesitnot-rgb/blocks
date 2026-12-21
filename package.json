@@ -1,6 +1,6 @@
 {
   "name": "@mn/blocks",
-  "version": "0.113.2",
+  "version": "0.114.0",
   "description": "Blocks: Michael's shared building blocks. React UI (tokens, components, login page, attachments, optional rich text editor), Express server pieces (auth, email, rate limits), mail bridge (any IMAP mailbox into Gmail), siteapi (any website to a JSON API), ops scripts (nightly VPS backup) and a one-line-per-export CATALOG.md.",
   "type": "module",
   "license": "UNLICENSED",
@@ -155,7 +155,8 @@
     "example": "node examples/server.js",
     "catalog": "node scripts/catalog.mjs",
     "catalog:check": "node scripts/catalog.mjs --check",
-    "verify": "npm run catalog:check && npm run types:check && npm test && npm run build:demo",
+    "verify": "npm run catalog:check && npm run types:check && npm test && npm run test:browser && npm run build:demo",
+    "test:browser": "MK_BROWSER_TESTS=1 vitest run test/plain-css.test.js",
     "types": "node scripts/types.mjs",
     "types:check": "node scripts/types.mjs --check"
   },
