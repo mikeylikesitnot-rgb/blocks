@@ -1283,7 +1283,7 @@
       "area": "Foundation",
       "status": "live",
       "since": "2026-12-20",
-      "description": "Apps that aren't React (SnagIt, edge-workspace-switcher, labadmin) can link kit.css (which brings tokens.css) and use mk-* classes for buttons, inputs, selects, the switch, badges, panels, banners, empty states and the toast look, with no script; demo/plain.html shows them all at phone and desktop width, light and dark. Every token rule also matches :host, so an extension's in-page dialog in a closed shadow root gets the tokens and the page around it doesn't (data-theme on the host forces a theme), and .mk-input/.mk-select include their padding in their width on any page. README \"Without React\" says how to link them, with Tailwind and in a shadow root. labadmin's pinned copy is still to do.",
+      "description": "Apps that aren't React (SnagIt, edge-workspace-switcher, labadmin) can link kit.css (which brings tokens.css) and use mk-* classes for buttons, inputs, selects, the switch, badges, panels, banners, empty states and the toast look, with no script; demo/plain.html shows them all at phone and desktop width, light and dark. Every token rule also matches :host, so an extension's in-page dialog in a closed shadow root gets the tokens and the page around it doesn't (data-theme on the host forces a theme), and .mk-input/.mk-select include their padding in their width on any page. README \"Without React\" says how to link them, with Tailwind and in a shadow root. labadmin (Python, no npm) copies the two files at a pinned tag with its own script and uses mk-btn, mk-input and mk-select (AIOps AA-037).",
       "branch": "blk-106-plain",
       "spec": null,
       "mockup": null,
