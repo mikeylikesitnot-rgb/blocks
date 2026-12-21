@@ -17,7 +17,7 @@ export function kindForLabel(label?: any, fallback?: string): string;
 /** A unique name for a new field: its label ("Buyer name", "Buyer name_2") or kind_n ("text_1", "checkbox_2"). */
 export function suggestName(kind?: any, label?: any, taken?: any): any;
 /** A new field mark. */
-export function fieldMark({ kind, box, rot, name, required, size, format }?: {
+export function fieldMark({ kind, box, rot, name, required, size, format, signer }?: {
     kind?: any;
     box?: any;
     rot?: number;
@@ -25,6 +25,7 @@ export function fieldMark({ kind, box, rot, name, required, size, format }?: {
     required?: boolean;
     size?: number;
     format?: string;
+    signer?: any;
 }): {
     id: string;
     type: string;
@@ -34,6 +35,14 @@ export function fieldMark({ kind, box, rot, name, required, size, format }?: {
     box: any;
     rot: number;
 };
+/**
+ * Fields only (BLK-121): the field marks as a plain list, for an app that stores the layout instead of writing it into
+ * the PDF: [{ page (0-based page of the original file, so moving pages in the workbench changes nothing), kind, name, required, signer, x, y, w, h (PDF points,
+ * the page's unrotated space, origin bottom-left), rot, format? }], in page order.
+ */
+export function exportFields(pages?: any): any[];
+/** The other way: a list from exportFields back to field marks, as { [original page index]: [marks] }. Unusable rows are skipped. */
+export function importFields(list?: any): any;
 /** Names of the field marks in `pages`, skipping the mark `exceptId`. */
 export function fieldNames(pages?: any, exceptId?: any): Set<any>;
 /** A kept field mark is usable: a known kind, a name and a box. */
@@ -77,6 +86,7 @@ export const FIELD_KINDS: {
     label: string;
     short: string;
 }[];
+export function isSignKind(kind?: any): boolean;
 /** Ribbon tool -> field kind. */
 export const FIELD_TOOLS: Map<string, string>;
 export function fieldLabel(kind?: any): string;
@@ -107,6 +117,12 @@ export namespace DEFAULT_FIELD {
         export { w_3 as w };
         let h_3: number;
         export { h_3 as h };
+    }
+    namespace initials {
+        let w_4: number;
+        export { w_4 as w };
+        let h_4: number;
+        export { h_4 as h };
     }
 }
 export const MIN_FIELD: 8;

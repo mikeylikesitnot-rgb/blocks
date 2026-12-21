@@ -18,7 +18,11 @@ export const FIELD_KINDS = [
   { value: 'checkbox', tool: 'field-checkbox', label: 'Checkbox', short: 'Checkbox' },
   { value: 'date', tool: 'field-date', label: 'Date field', short: 'Date' },
   { value: 'signature', tool: 'field-signature', label: 'Signature field', short: 'Signature' },
+  // Initials (BLK-121): a signature field for initials; written as a /Sig field like a signature.
+  { value: 'initials', tool: 'field-initials', label: 'Initials field', short: 'Initials' },
 ];
+/** Kinds a person signs (drawn with Sign here, written as /Sig fields). */
+export const isSignKind = (kind) => kind === 'signature' || kind === 'initials';
 /** Ribbon tool -> field kind. */
 export const FIELD_TOOLS = new Map(FIELD_KINDS.map((k) => [k.tool, k.value]));
 const KINDS = new Set(FIELD_KINDS.map((k) => k.value));
@@ -29,7 +33,7 @@ export const DATE_FORMATS = ['mm/dd/yyyy', 'dd/mm/yyyy', 'yyyy-mm-dd', 'mmm d, y
 /** Font sizes for text and date fields; 0 is Auto (the text shrinks to fit, as PDF viewers do). */
 export const FIELD_SIZES = [0, 8, 10, 12, 14, 18];
 /** A field made by a click (no drag) gets this size, in points. */
-export const DEFAULT_FIELD = { text: { w: 160, h: 20 }, checkbox: { w: 14, h: 14 }, date: { w: 100, h: 20 }, signature: { w: 180, h: 36 } };
+export const DEFAULT_FIELD = { text: { w: 160, h: 20 }, checkbox: { w: 14, h: 14 }, date: { w: 100, h: 20 }, signature: { w: 180, h: 36 }, initials: { w: 60, h: 30 } };
 export const MIN_FIELD = 8;
 
 /** A name a PDF form can use: no dots (they make a field hierarchy), single spaces, at most 60 characters. */
@@ -120,11 +124,43 @@ export function suggestName(kind, label, taken) {
 }
 
 /** A new field mark. */
-export function fieldMark({ kind, box, rot = 0, name, required = false, size = 0, format = DATE_FORMATS[0] }) {
+export function fieldMark({ kind, box, rot = 0, name, required = false, size = 0, format = DATE_FORMATS[0], signer = null }) {
   const m = { id: newMarkId(), type: 'field', kind, name, required, box, rot };
+  if (signer != null) m.signer = signer;
   if (kind === 'text' || kind === 'date') m.size = size;
   if (kind === 'date') m.format = format;
   return m;
+}
+
+/**
+ * Fields only (BLK-121): the field marks as a plain list, for an app that stores the layout instead of writing it into
+ * the PDF: [{ page (0-based page of the original file, so moving pages in the workbench changes nothing), kind, name, required, signer, x, y, w, h (PDF points,
+ * the page's unrotated space, origin bottom-left), rot, format? }], in page order.
+ */
+export function exportFields(pages) {
+  const out = [];
+  (pages || []).forEach((p, i) => {
+    for (const m of p.marks || []) {
+      if (m.type !== 'field') continue;
+      const f = { page: Number.isInteger(p.index) ? p.index : i, kind: m.kind, name: m.name, required: !!m.required, signer: m.signer ?? null,
+        x: m.box.x, y: m.box.y, w: m.box.w, h: m.box.h, rot: m.rot || 0 };
+      if (m.kind === 'date') f.format = m.format || DATE_FORMATS[0];
+      out.push(f);
+    }
+  });
+  return out;
+}
+
+/** The other way: a list from exportFields back to field marks, as { [original page index]: [marks] }. Unusable rows are skipped. */
+export function importFields(list) {
+  const byPage = {};
+  for (const f of Array.isArray(list) ? list : []) {
+    const m = fieldMark({ kind: f?.kind, box: { x: f?.x, y: f?.y, w: f?.w, h: f?.h }, rot: f?.rot || 0, name: cleanName(f?.name),
+      required: !!f?.required, signer: f?.signer ?? null, format: f?.format || DATE_FORMATS[0] });
+    if (!Number.isInteger(f?.page) || f.page < 0 || !validField(m)) continue;
+    (byPage[f.page] ||= []).push(m);
+  }
+  return byPage;
 }
 
 /** Names of the field marks in `pages`, skipping the mark `exceptId`. */

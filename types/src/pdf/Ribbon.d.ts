@@ -16,3 +16,9 @@ export namespace FORMAT_TAB {
     let label_1: string;
     export { label_1 as label };
 }
+export namespace FIELDS_TAB {
+    let value_2: string;
+    export { value_2 as value };
+    let label_2: string;
+    export { label_2 as label };
+}

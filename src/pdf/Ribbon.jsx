@@ -2,6 +2,7 @@ import { Children, Fragment, cloneElement, useEffect, useRef, useState } from 'r
 import { readPref, writePref } from '../prefs.js';
 import { Button } from '../Button.jsx';
 import { Tabs } from '../Layout.jsx';
+import { Select } from '../Inputs.jsx';
 import { cx } from '../cx.js';
 import {
   CompressIcon, CursorIcon, DateIcon, DeleteIcon, DrawIcon, EditIcon, ExcelIcon, ExtractIcon, FindIcon, GridIcon,
@@ -23,6 +24,8 @@ export const RIBBON_TABS = [
 export const SMART_TAB = { value: 'smart', label: 'Smart Tools' };
 /** PH-236: shown only while an item is picked; the ribbon switches to it and back. */
 export const FORMAT_TAB = { value: 'format', label: 'Format' };
+/** Fields only (BLK-121): the one tab the ribbon has. */
+export const FIELDS_TAB = { value: 'fields', label: 'Fields' };
 const RIBBON_PREF = 'mk-pdf-ribbon';
 
 /** One ribbon tool: icon over label, or (`small`, stacked three high) icon beside label. `pressed` is set only for
@@ -70,7 +73,7 @@ function Group({ name, children, plain }) {
  * opens as a pop-over that closes once a tool is used, on Esc, or on a click elsewhere (PH-235).
  */
 export function Ribbon({ a }) {
-  const [tab, setTab] = useState('home');
+  const [tab, setTab] = useState(a.fieldsOnly ? 'fields' : 'home');
   const [min, setMin] = useState(() => !!readPref(RIBBON_PREF)?.min);
   const [peek, setPeek] = useState(false);
   const wrap = useRef(null);
@@ -220,6 +223,28 @@ export function Ribbon({ a }) {
         </Group>
       </>
     ),
+    fields: a.fieldsOnly && (
+      <>
+        <Group name="Fields">
+          {mode('select', CursorIcon, 'Select')}
+          {mode('field-signature', SignFieldIcon, 'Signature')}
+          {mode('field-initials', InitialsIcon, 'Initials')}
+          {mode('field-date', DateFieldIcon, 'Date')}
+          {mode('field-text', TextFieldIcon, 'Text')}
+          {mode('field-checkbox', CheckboxIcon, 'Checkbox')}
+          <Tool icon={DetectIcon} label="Detect fields" onClick={a.detectFields} disabled={!read || a.busy}
+            title={read ? 'Find blank lines and boxes on this page and suggest fields' : 'Switch to Read view to detect fields'} />
+        </Group>
+        <Group name="Signer" plain>
+          <label className="mk-pdf-signer-pick">
+            <span className="mk-pdf-signer-dot" style={{ background: a.fieldsOnly.signers.find((x) => x.value === a.fieldsOnly.signer)?.color }} aria-hidden />
+            <Select aria-label="New fields are for" value={a.fieldsOnly.signer ?? ''} onChange={(e) => a.fieldsOnly.setSigner(e.target.value)}>
+              {a.fieldsOnly.signers.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+            </Select>
+          </label>
+        </Group>
+      </>
+    ),
     convert: (
       <>
         <Group name="Export">
@@ -264,8 +289,10 @@ export function Ribbon({ a }) {
       </>
     ),
   };
-  const tabs = [...RIBBON_TABS, ...(a.ai ? [SMART_TAB] : []), ...(a.format ? [FORMAT_TAB] : [])];
-  const shown = tabs.some((t) => t.value === tab) ? tab : 'home';
+  const tabs = a.fieldsOnly
+    ? [FIELDS_TAB, ...(a.format ? [FORMAT_TAB] : [])]
+    : [...RIBBON_TABS, ...(a.ai ? [SMART_TAB] : []), ...(a.format ? [FORMAT_TAB] : [])];
+  const shown = tabs.some((t) => t.value === tab) ? tab : tabs[0].value;
   const open = !min || peek;
 
   return (

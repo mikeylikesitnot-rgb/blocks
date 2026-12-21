@@ -25,6 +25,7 @@ export const TOOLS = [
   { value: 'field-checkbox', label: 'Checkbox', hint: 'Click where the checkbox goes (or drag its size).' },
   { value: 'field-date', label: 'Date field', hint: 'Drag a box for the date (or click). Acrobat checks and formats the date typed into it.' },
   { value: 'field-signature', label: 'Signature field', hint: 'Drag a box where the signature goes. Other apps offer to sign there; here, click Sign here to sign it.' },
+  { value: 'field-initials', label: 'Initials field', hint: 'Drag a box where the initials go.' },
   { value: 'crop', label: 'Crop', hint: 'Drag a box on a page around the part to keep (drag it to move, its corners to resize), then apply it. Marks outside the crop are hidden, not deleted.' },
 ];
 

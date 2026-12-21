@@ -26,7 +26,7 @@ import { clearPrint, openPrinted, printPdf } from './print.js';
 import { toDocx, toText, toXlsx } from './export.js';
 import { OcrBanner } from './OcrBanner.jsx';
 import { addMark, boxFrom, editMark, markCount, markIdsPast, newMarkId, removeMark, removeMarks, shortDate, updateMark, uprightSize } from './marks.js';
-import { FIELD_VALUES, detectFields, fieldCount, fieldMark, fieldNames, sameSpot, suggestName } from './fields.js';
+import { FIELD_VALUES, detectFields, exportFields, fieldCount, fieldMark, fieldNames, importFields, sameSpot, suggestName } from './fields.js';
 import { docState, highestId, newWorkId, pdfStore, recentRow, viewState } from './keep.js';
 import { RecentFiles } from './RecentFiles.jsx';
 import { lineBox } from './TextLines.jsx';
@@ -104,7 +104,7 @@ function keptProtect(p, lockMap) {
    keeps nothing, so a reload clears the page as before. */
 export function PdfWorkbench({
   workerSrc, ocr, maxSize = 200e6, maxPages = 500, warnSize = 100e6, title, fill = false, className = '',
-  store, storageKey, ai,
+  store, storageKey, ai, file = null, fieldsOnly = null,
 }) {
   const toast = useToast();
   const confirm = useConfirm();
@@ -189,7 +189,8 @@ export function PdfWorkbench({
   const [suggest, setSuggest] = useState(null); // { key, rot, items } suggested fields on one page
   const signTarget = useRef(null); // { key, mark } while signing into a signature field
   // PH-227: keep work in this browser. Failures only show a banner; the page keeps working.
-  const keepStore = useMemo(() => (store === false ? null : store || pdfStore(storageKey)), [store, storageKey]);
+  // Fields only (BLK-121) keeps nothing: the app holds the layout.
+  const keepStore = useMemo(() => (store === false || fieldsOnly ? null : store || pdfStore(storageKey)), [store, storageKey, fieldsOnly]);
   const [keepError, setKeepError] = useState(false);
   const [recent, setRecent] = useState([]);
   const workId = useRef(null); // the kept document now open
@@ -229,6 +230,26 @@ export function PdfWorkbench({
 
   // Close every pdf.js document when the workbench goes away (its last change is written first).
   useEffect(() => () => { flushSaves(); for (const d of docs.current.values()) d.destroy(); stopOcr(); clearPrint(); }, []);
+
+  // `file` (BLK-121): open this File when it is given (once per File), instead of waiting for Open.
+  const openedFile = useRef(null);
+  const pendingFields = useRef(null);
+  useEffect(() => {
+    if (!file || openedFile.current === file) return;
+    openedFile.current = file;
+    touched.current = true;
+    pendingFields.current = fieldsOnly?.fields?.length ? importFields(fieldsOnly.fields) : null;
+    openFiles([file]);
+  }, [file]); // openFiles is a fresh function each render; the File is what matters
+  // Fields only: the layout the app passed goes onto the pages once they are read.
+  useEffect(() => {
+    const byPage = pendingFields.current;
+    if (!byPage || !pages.length) return;
+    pendingFields.current = null;
+    setPages((ps) => ps.map((p, i) => { const add = byPage[Number.isInteger(p.index) ? p.index : i]; return add ? { ...p, marks: [...(p.marks || []), ...add] } : p; }));
+  }, [pages.length]);
+  const signers = fieldsOnly?.signers?.length ? fieldsOnly.signers : null;
+  const [signer, setSigner] = useState(() => signers?.[0]?.value ?? null);
 
   // Room in the page view (less its padding), so Fit width and Fit page fill it.
   const [availHeight, setAvailHeight] = useState(800);
@@ -1808,6 +1829,7 @@ export function PdfWorkbench({
     // PH-236: the Format tab for the picked item, and the Properties panel toggle (wide screens).
     format: fmtMark && { key: fmtMark.id, name: markName(fmtMark), sections: fmtSections, onDelete: deleteSelected, deleteLabel: fmtDelete },
     props: isWide && view === 'read' ? { open: propsOpen, onToggle: toggleProps } : null,
+    fieldsOnly: fieldsOnly && signers ? { signers, signer, setSigner } : null,
   };
   // What the pages show: the applied stamps, with the one being set up in the dialog in place of the one it edits.
   const shownStamps = stampKind && stampDraft ? [...stamps.filter((x) => x.id !== stampDraft.id), stampDraft] : stamps;
@@ -1882,11 +1904,11 @@ export function PdfWorkbench({
           {thumbArt(p, i)}
           <span className="mk-pdf-num">{i + 1}{(p.crop || p.fit) && <span className="mk-pdf-num-tag">{p.fit ? ' · resized' : ' · cropped'}</span>}</span>
           {/* The menu's clicks stay here: they mustn't pick the page or close the phone drawer. */}
-          <span className="mk-pdf-thumbmenu" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
+          {!fieldsOnly && <span className="mk-pdf-thumbmenu" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.stopPropagation()}>
             <MenuButton label={<MoreIcon />} ariaLabel={`Page ${i + 1} actions`} caret={false} variant="ghost" size="sm" fixed
               items={thumbMenu(i)} buttonProps={{ tabIndex: i === current ? 0 : -1, 'data-mk-thumbmenu': '', draggable: false }} />
-          </span>
+          </span>}
         </div>
       ))}
     </div>
@@ -1898,8 +1920,8 @@ export function PdfWorkbench({
       {fileInput(addInput, addFiles, true)}
       <div className="mk-pdf-top">
         <div className="mk-pdf-qat" role="toolbar" aria-label="Quick access">
-          <Button variant="ghost" size="sm" icon={OpenIcon} label="Open…" onClick={() => openInput.current?.click()} disabled={busy} />
-          <Button variant="ghost" size="sm" icon={PrintIcon} label="Print…" title="Print (⌘P)" onClick={() => setDialog('print')} disabled={busy} />
+          {!fieldsOnly && <Button variant="ghost" size="sm" icon={OpenIcon} label="Open…" onClick={() => openInput.current?.click()} disabled={busy} />}
+          {!fieldsOnly && <Button variant="ghost" size="sm" icon={PrintIcon} label="Print…" title="Print (⌘P)" onClick={() => setDialog('print')} disabled={busy} />}
           <Button variant="ghost" size="sm" icon={UndoIcon} label="Undo" title="Undo (⌘Z)" onClick={undo} disabled={!history.length} />
           <Button variant="ghost" size="sm" icon={RedoIcon} label="Redo" title="Redo (⇧⌘Z)" onClick={redo} disabled={!future.length} />
         </div>
@@ -1922,9 +1944,20 @@ export function PdfWorkbench({
           )}
         </div>
         <div className="mk-pdf-acts">
-          <Button variant="ghost" size="sm" icon={CloseIcon} label={keeping ? 'Close PDF (kept in Recent files)' : 'Close PDF'} onClick={closeDoc} disabled={busy} />
-          <Button variant="secondary" size="sm" icon={AddIcon} onClick={() => addInput.current?.click()} disabled={busy}>Add PDF</Button>
-          <Button size="sm" icon={DownloadIcon} onClick={download} loading={opening}>Download</Button>
+          {fieldsOnly ? (
+            <>
+              {fieldsOnly.onCancel && <Button variant="secondary" size="sm" onClick={fieldsOnly.onCancel} disabled={busy}>{fieldsOnly.cancelLabel || 'Cancel'}</Button>}
+              <Button size="sm" onClick={() => fieldsOnly.onSave?.(exportFields(pages), { pages: pages.length })} disabled={busy || !pages.length}>
+                {fieldsOnly.saveLabel || 'Save fields'}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="ghost" size="sm" icon={CloseIcon} label={keeping ? 'Close PDF (kept in Recent files)' : 'Close PDF'} onClick={closeDoc} disabled={busy} />
+              <Button variant="secondary" size="sm" icon={AddIcon} onClick={() => addInput.current?.click()} disabled={busy}>Add PDF</Button>
+              <Button size="sm" icon={DownloadIcon} onClick={download} loading={opening}>Download</Button>
+            </>
+          )}
         </div>
       </div>
       <Ribbon a={ribbon} />
@@ -2029,7 +2062,8 @@ export function PdfWorkbench({
                           getImages={getImages} onTool={pickTool}
                           fieldValues={formValues[FIELD_VALUES]} setFieldValue={setFieldValue} takenNames={takenNames}
                           onSignField={(m) => signField(p.key, m)}
-                          suggestions={suggestOn?.key === p.key ? suggestOn.items : null} onSuggestion={onSuggestion} />
+                          suggestions={suggestOn?.key === p.key ? suggestOn.items : null} onSuggestion={onSuggestion}
+                          signers={fieldsOnly ? signers : null} signer={signer} />
                 );
                 const label = `Page ${i + 1} of ${pages.length}`;
                 return (

@@ -2,6 +2,7 @@
 export { printPdf } from "./print.js";
 export { outlineItems } from "./outline.js";
 export { SignDialog, signDialogLabels } from "./SignDialog.jsx";
+export { exportFields, importFields, isSignKind, FIELD_KINDS } from "./fields.js";
 export { INK, loadSignatureFonts, trimToPng, typedToPng, imageToPng } from "./sigImage.js";
 export { buildPdf, splitPdf, zipFiles, pageCount, formFieldCount, replacePages } from "./ops.js";
 export { pagesFor, rotatePages, removePages, movePage, insertPages, selectedInOrder, parseRanges, baseName, pushHistory, nextZoom, parsePageBox, ZOOM_STEPS, clampZoom, keptZoom, scrollWindow, undoStep, redoStep } from "./model.js";
@@ -10,4 +11,4 @@ export { toDocx, toXlsx, toText } from "./export.js";
 export { encryptPdf, decryptPdf, newProtection, readProtection, permissionBits, restrictionsOf } from "./crypt.js";
 export { docText, pageTextFor, sendsLabel, VEHICLE_FIELDS } from "./smart.js";
 // Hand-written types (typed/pdf.d.ts) win for the names they declare.
-export { PdfWorkbench, PdfAiMeta, PdfAi } from '../../typed/pdf.js';
+export { PdfWorkbench, PdfSigner, PdfFieldRow, PdfFieldsOnly, PdfAiMeta, PdfAi } from '../../typed/pdf.js';

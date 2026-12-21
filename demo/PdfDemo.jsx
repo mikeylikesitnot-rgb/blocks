@@ -74,10 +74,36 @@ function CustomerSignDemo() {
   );
 }
 
+// Fields only (BLK-121): place signing fields for two signers on a made-up PDF and see the JSON.
+const SIGNERS = [{ value: 'buyer', label: 'Buyer', color: '#1a56db' }, { value: 'dealer', label: 'Dealer', color: '#c4161c' }];
+function FieldsOnlyDemo() {
+  const [file, setFile] = useState(null);
+  const [saved, setSaved] = useState(null);
+  const start = async () => {
+    const { PDFDocument } = await import('pdf-lib');
+    const d = await PDFDocument.create();
+    d.addPage([612, 792]); d.addPage([612, 792]);
+    setFile(new File([await d.save()], 'Bill of sale.pdf', { type: 'application/pdf' }));
+  };
+  return (
+    <div style={{ marginBottom: 12 }}>
+      {!file && <Button variant="secondary" onClick={start}>Place signing fields (fields only)</Button>}
+      {file && (
+        <div style={{ height: 'min(70vh, 760px)' }}>
+          <PdfWorkbench workerSrc={workerSrc} fill file={file}
+            fieldsOnly={{ signers: SIGNERS, fields: saved || [], onSave: (f) => { setSaved(f); setFile(null); }, onCancel: () => setFile(null) }} />
+        </div>
+      )}
+      {saved && <pre style={{ maxHeight: 160, overflow: 'auto', fontSize: 12 }}>{JSON.stringify(saved, null, 1)}</pre>}
+    </div>
+  );
+}
+
 export function PdfDemo() {
   return (
     <>
       <CustomerSignDemo />
+      <FieldsOnlyDemo />
       <div style={{ height: 'min(86vh, 980px)' }}>
         <PdfWorkbench workerSrc={workerSrc} title="Deal paperwork" storageKey="demo" fill ai={demoAi} />
       </div>

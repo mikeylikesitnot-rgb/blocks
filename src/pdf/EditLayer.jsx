@@ -52,7 +52,10 @@ export function EditLayer({
   doc, page, width, tool, opts, placing, onPlaced, selected, onSelect, edit, values, setValue, onNote,
   getLines, sampleFor, onLines, linesVersion, getImages, onTool, active = true,
   fieldValues, setFieldValue, takenNames = new Set(), onSignField, suggestions, onSuggestion,
+  signers = null, signer = null,
 }) {
+  // Fields only (BLK-121): each new field belongs to the current signer, drawn in that signer's colour.
+  const signerOf = (m) => (signers || []).find((x) => x.value === m.signer) || null;
   const toast = useToast();
   const layer = useRef(null);
   const uid = useId();
@@ -301,7 +304,7 @@ export function EditLayer({
           ? { left: p[0] - (def.w * s) / 2, top: p[1] - (def.h * s) / 2, width: def.w * s, height: def.h * s }
           : { left: p[0], top: p[1] - ((sideways ? def.w : def.h) * s) / 2, width: (sideways ? def.h : def.w) * s, height: (sideways ? def.w : def.h) * s };
       const box = boxOf(r);
-      const mark = fieldMark({ kind, box, rot, name: suggestName(kind, '', takenNames) });
+      const mark = fieldMark({ kind, box, rot, name: suggestName(kind, '', takenNames), signer: signers ? signer : null });
       edit.add(mark);
       onTool?.('select');
       onSelect(mark.id);
@@ -647,7 +650,7 @@ export function EditLayer({
       // A form field gets its properties, under the field (so the field and its tag stay in view), else over it.
       const below = (h) => (selRect.top + selRect.height + POPUP_GAP + h <= vp.height ? selRect.top + selRect.height + POPUP_GAP : Math.max(4, selRect.top - h - POPUP_GAP - 20));
       popup = (
-        <FieldProps key={sel.id} mark={sel} taken={takenNames}
+        <FieldProps key={sel.id} mark={sel} taken={takenNames} signers={signers}
           onChange={(patch) => { edit.begin(); edit.patch(sel.id, patch); }}
           onDelete={() => { edit.remove(sel.id); onSelect(null); layer.current?.focus({ preventScroll: true }); }}
           style={{ left: Math.max(4, selRect.left), top: below(44) }}
@@ -755,10 +758,10 @@ export function EditLayer({
     };
     let control;
     if (m.kind === 'checkbox') control = <input type="checkbox" {...common} checked={!!v} onChange={(e) => setFieldValue?.(m.id, e.target.checked)} />;
-    else if (m.kind === 'signature') {
+    else if (m.kind === 'signature' || m.kind === 'initials') {
       control = (
-        <button type="button" {...common} className="mk-pdf-field mk-pdf-field-sig" onClick={() => onSignField?.(m)}
-          style={{ fontSize: Math.max(10, Math.min(h * 0.4, 14)) }}>Sign here</button>
+        <button type="button" {...common} className="mk-pdf-field mk-pdf-field-sig" onClick={() => { if (!signers) onSignField?.(m); }}
+          style={{ fontSize: Math.max(10, Math.min(h * 0.4, 14)) }}>{m.kind === 'initials' ? 'Initials' : 'Sign here'}</button>
       );
     } else {
       const bad = unsupportedChars(v);
@@ -771,14 +774,15 @@ export function EditLayer({
       );
     }
     const on = selected === m.id;
+    const who = signers ? signerOf(m) : null;
     return (
-      <div key={m.id} data-mk-mark={m.id} className={cx('mk-pdf-mark', 'mk-pdf-mark-field', on && 'mk-pdf-mark-field-on', m.required && 'mk-pdf-mark-field-req')}
-        style={{ left: r.left, top: r.top, width: r.width, height: r.height }} onPointerDown={(e) => onMarkDown(e, m)}>
+      <div key={m.id} data-mk-mark={m.id} className={cx('mk-pdf-mark', 'mk-pdf-mark-field', on && 'mk-pdf-mark-field-on', m.required && 'mk-pdf-mark-field-req', who && 'mk-pdf-mark-field-signer')}
+        style={{ left: r.left, top: r.top, width: r.width, height: r.height, ...(who ? { '--mk-signer': who.color } : {}) }} onPointerDown={(e) => onMarkDown(e, m)}>
         <div className="mk-pdf-mark-in" style={inner}>{control}</div>
         {tool === 'select' && !placing && (
           <span className="mk-pdf-fieldtag" role="button" tabIndex={0} aria-pressed={on}
             aria-label={`${fieldLabel(m.kind)} ${m.name}: pick to move, resize or change it`} title="Drag to move"
-            onFocus={() => { setPick(null); onSelect(m.id); }}>{m.name}</span>
+            onFocus={() => { setPick(null); onSelect(m.id); }}>{who ? `${who.label} · ${m.name}` : m.name}</span>
         )}
       </div>
     );

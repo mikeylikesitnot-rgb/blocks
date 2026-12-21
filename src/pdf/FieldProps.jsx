@@ -8,7 +8,7 @@ import { DATE_FORMATS, FIELD_SIZES, cleanName, fieldLabel } from './fields.js';
  * and date format (date), plus Delete. Each change is one undo step (`onChange(patch)`); the name is saved on Enter or
  * when the box loses focus, and only when it is a new, non-empty name.
  */
-export function FieldProps({ mark, taken, onChange, onDelete, style, popRef }) {
+export function FieldProps({ mark, taken, onChange, onDelete, style, popRef, signers = null }) {
   const id = useId();
   const [name, setName] = useState(mark.name);
   const cancelled = useRef(false); // Esc: the blur that follows must not save the typed name
@@ -33,6 +33,11 @@ export function FieldProps({ mark, taken, onChange, onDelete, style, popRef }) {
           onChange={(e) => { cancelled.current = false; setName(e.target.value); }} onBlur={saveName}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveName(); } if (e.key === 'Escape') { cancelled.current = true; setName(mark.name); } }} />
       </label>
+      {signers && (
+        <Select aria-label="Signer" className="mk-pdf-size-pick" value={mark.signer ?? ''} onChange={(e) => onChange({ signer: e.target.value })}>
+          {signers.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+        </Select>
+      )}
       <label className="mk-pdf-fieldprops-check">
         <input type="checkbox" checked={!!mark.required} onChange={(e) => onChange({ required: e.target.checked })} /> Required
       </label>

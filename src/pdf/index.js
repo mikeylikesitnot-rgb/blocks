@@ -3,6 +3,7 @@
    fflate installed by the app (optional peer dependencies). */
 export { PdfWorkbench } from './PdfWorkbench.jsx';
 export { SignDialog, signDialogLabels } from './SignDialog.jsx';
+export { exportFields, importFields, isSignKind, FIELD_KINDS } from './fields.js';
 export { INK, loadSignatureFonts, trimToPng, typedToPng, imageToPng } from './sigImage.js';
 export { buildPdf, splitPdf, zipFiles, pageCount, formFieldCount, replacePages } from './ops.js';
 export {

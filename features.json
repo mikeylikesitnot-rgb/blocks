@@ -1456,6 +1456,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-121",
+      "name": "PdfWorkbench fields only",
+      "area": "PDF",
+      "status": "live",
+      "since": "2026-12-21",
+      "description": "PdfWorkbench file (open a File on mount) and fieldsOnly: one Fields tab (Signature, Initials, Date, Text, Checkbox, Detect fields) with a signer picker, each field assigned to a signer and drawn in its colour, required and signer in the field popover, Save fields hands back the layout as JSON (exportFields / importFields) instead of writing the PDF. An Initials field kind (written as /Sig). For AutoDealer F-150.",
+      "branch": "pdf-fields-only",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

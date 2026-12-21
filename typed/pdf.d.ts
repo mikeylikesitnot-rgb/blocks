@@ -8,7 +8,16 @@ import type { ReactNode } from "react";
 export function PdfWorkbench(p: { workerSrc: string; ocr?: { workerPath: string; corePath: string; langPath: string } | null; maxSize?: number; maxPages?: number; warnSize?: number; title?: ReactNode; /** v0.63.0: take the container's full height. */ fill?: boolean; className?: string;
   /** v0.66.0: where work is kept (default IndexedDB, per `storageKey`); false keeps nothing. */ store?: unknown | false; storageKey?: string;
   /** v0.73.0 (PH-234): Smart Tools. Only the document's text is passed, never the file. */
-  ai?: PdfAi }): ReactNode;
+  ai?: PdfAi;
+  /** v0.116.0 (BLK-121): open this File on mount. */ file?: File | null;
+  /** v0.116.0 (BLK-121): a layout editor for signing fields that hands back JSON instead of writing the PDF. */ fieldsOnly?: PdfFieldsOnly | null }): ReactNode;
+export interface PdfSigner { value: string; label: string; color: string }
+export interface PdfFieldRow { page: number; kind: "text" | "checkbox" | "date" | "signature" | "initials"; name: string; required: boolean; signer: string | null; x: number; y: number; w: number; h: number; rot: number; format?: string }
+export interface PdfFieldsOnly {
+  signers: PdfSigner[]; fields?: PdfFieldRow[];
+  onSave?(fields: PdfFieldRow[], meta: { pages: number }): void;
+  saveLabel?: string; onCancel?(): void; cancelLabel?: string;
+}
 export interface PdfAiMeta { pages: number; textPages: number; chars: number; file: string }
 export interface PdfAi {
   label?: string; target?: string; maxChars?: number;

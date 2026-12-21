@@ -195,7 +195,7 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
     // A signature field signed in the workbench (its signature image names it) is left out: the image is the signature.
     const signed = new Set((p.marks || []).filter((m) => m.type === 'image' && m.fieldId).map((m) => m.fieldId));
     for (const mark of p.marks || []) {
-      if (mark.type === 'field') { if (!(mark.kind === 'signature' && signed.has(mark.id))) placed.push({ page, mark }); } else await drawMark(ctx, page, mark);
+      if (mark.type === 'field') { if (!((mark.kind === 'signature' || mark.kind === 'initials') && signed.has(mark.id))) placed.push({ page, mark }); } else await drawMark(ctx, page, mark);
     }
     if (p.crop || p.fit) reshape.push({ page, p });
     if (itemsFor) stampAt.push({ page, n: numberOf(p, pos) });
@@ -322,7 +322,7 @@ export async function writeFields(ctx, placed, { values = {}, lock = false } = {
       if (value) cb.check();
       continue;
     }
-    if (mark.kind === 'signature') {
+    if (mark.kind === 'signature' || mark.kind === 'initials') {
       const b = mark.box;
       const ap = c.register(c.formXObject([], { BBox: [0, 0, b.w, b.h] }));
       const sig = c.obj({
