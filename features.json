@@ -1475,7 +1475,7 @@
       "area": "Lists",
       "status": "live",
       "since": "2026-12-23",
-      "description": "DataTable groupBy puts rows under headings that fold (table and phone cards), keeping the groups in data order and sorting inside each; groupLabel or renderGroup names them, collapsed + onToggleGroup controls folding, and rowAttrs adds data-* or title to rows. For TuroApp's task table (TA-142). v0.117.0.",
+      "description": "DataTable groupBy puts rows under headings that fold (table and phone cards), keeping the groups in data order and sorting inside each; groupLabel or renderGroup names them, collapsed + onToggleGroup controls folding, and rowAttrs adds data-* or title to rows. For TuroApp's task table (TA-142). v0.117.0. v0.117.1: a dense, reorderable table whose last column is right-aligned no longer scrolls sideways by 4px.",
       "branch": "dt-groups",
       "spec": null,
       "mockup": null,

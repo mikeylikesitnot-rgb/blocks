@@ -1055,6 +1055,8 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 /* The grip sits in the cell padding so header text lines up with the column. */
 .mk-dt-grip { font-size: 12px; color: var(--mk-subtle); cursor: grab; opacity: 0; margin-inline-start: calc(-12px - var(--mk-space-1)); }
 .mk-dt-right .mk-dt-grip { margin-inline-start: 0; margin-inline-end: calc(-12px - var(--mk-space-1)); }
+.mk-dt-dense .mk-dt-grip { font-size: 8px; margin-inline-start: calc(-8px - var(--mk-space-1)); } /* dense cells pad 12px, not 16: a bigger grip on a right-aligned last column widened the table */
+.mk-dt-dense .mk-dt-right .mk-dt-grip { margin-inline-start: 0; margin-inline-end: calc(-8px - var(--mk-space-1)); }
 .mk-dt-table th:hover .mk-dt-grip { opacity: 1; }
 .mk-dt-dragging { opacity: 0.4; }
 .mk-dt-table th.mk-dt-drop { box-shadow: inset 2px 0 0 var(--mk-primary); background: var(--mk-tint-info-bg); }
