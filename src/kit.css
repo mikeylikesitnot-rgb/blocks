@@ -1062,6 +1062,23 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-dt-clickable { cursor: pointer; }
 .mk-dt-clickable:focus-visible { outline: 2px solid var(--mk-focus); outline-offset: -2px; }
 
+/* Group headings (groupBy): a band across the table, and above its cards on phones. */
+.mk-dt-table tr.mk-dt-group th { position: static; padding: 0 var(--mk-space-3); background: var(--mk-surface-2); font-size: var(--mk-text-sm); font-weight: var(--mk-weight-label); color: var(--mk-heading); }
+.mk-dt-table tbody + tbody tr.mk-dt-group th { border-top: 1px solid var(--mk-border); }
+.mk-dt-table tbody + tbody:last-child tr.mk-dt-group:last-child th, .mk-dt-table tbody:last-child tr.mk-dt-group:last-child th { border-bottom: 0; }
+.mk-dt-group-head { display: flex; align-items: center; gap: var(--mk-space-2); min-height: 40px; }
+.mk-dt-group-toggle { display: inline-flex; align-items: center; gap: var(--mk-space-2); min-width: 32px; min-height: 32px; padding: 0 var(--mk-space-2); background: none; border: 0; border-radius: var(--mk-radius-sm); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.mk-dt-group-toggle:hover { background: var(--mk-border); }
+.mk-dt-group-toggle:focus-visible { outline: 2px solid var(--mk-focus); outline-offset: -2px; }
+.mk-dt-group-icon { flex: none; color: var(--mk-muted); transition: transform 0.15s; }
+.mk-dt-group-open { transform: rotate(90deg); }
+.mk-dt-group-count { font-size: var(--mk-text-xs); font-weight: 400; color: var(--mk-muted); font-variant-numeric: tabular-nums; }
+.mk-dt-cards .mk-dt-group-head { padding: 0 var(--mk-space-2); min-height: 44px; background: var(--mk-surface-2); font-size: var(--mk-text-sm); font-weight: var(--mk-weight-label); color: var(--mk-heading); border-bottom: 1px solid var(--mk-border); }
+.mk-dt-cards .mk-dt-group-toggle { min-width: 44px; min-height: 44px; }
+.mk-dt-cards .mk-dt-group + .mk-dt-group { border-top: 1px solid var(--mk-border); }
+.mk-dt-group-cards { list-style: none; margin: 0; padding: 0; }
+@media (prefers-reduced-motion: reduce) { .mk-dt-group-icon { transition: none; } }
+
 .mk-dt-cards { list-style: none; margin: 0; padding: 0; }
 .mk-dt-card { padding: var(--mk-space-3) var(--mk-space-4); }
 .mk-dt-card + .mk-dt-card { border-top: 1px solid var(--mk-border); }

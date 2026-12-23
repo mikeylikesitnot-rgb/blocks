@@ -20,17 +20,31 @@
  * Column order: pass onReorder(from, to) to own it, or `reorderable` (plus an
  * optional `storageKey`) to let the table keep and remember it itself.
  *
+ * Grouped rows: groupBy(row) gives each row's group key. Groups keep the order
+ * they first appear in `data`, whatever the sort; sorting works inside each one.
+ * groupLabel(key, rows) names a group; renderGroup(key, rows) draws the heading
+ * when it needs more than text (a link). The heading folds its rows: the table
+ * keeps that itself, or pass collapsed ({ [key]: true }) + onToggleGroup(key).
+ *
+ * rowAttrs(row) adds attributes (data-*, title) to a row and its phone card.
+ *
  * By default both layouts are rendered and CSS shows one. Pass `singleLayout`
  * when cells hold controls (inputs, selects, buttons): only the layout for the
  * current width is rendered (via matchMedia), so each control exists once, with
  * no duplicate ids, labels, tab stops or effects.
  */
-export function DataTable({ columns, data, onRowClick, rowKey, rowClassName, sortable, sortBy: sortByProp, sortDir: sortDirProp, onSort, defaultSort, onReorder, reorderable, storageKey, loading, empty, filtered, onClearFilters, dense, stickyHeader, maxHeight, mobileCards, singleLayout, label, className, }?: {
+export function DataTable({ columns, data, onRowClick, rowKey, rowClassName, rowAttrs, groupBy, groupLabel, renderGroup, collapsed: collapsedProp, onToggleGroup, sortable, sortBy: sortByProp, sortDir: sortDirProp, onSort, defaultSort, onReorder, reorderable, storageKey, loading, empty, filtered, onClearFilters, dense, stickyHeader, maxHeight, mobileCards, singleLayout, label, className, }?: {
     columns?: any;
     data?: any;
     onRowClick?: any;
     rowKey?: any;
     rowClassName?: any;
+    rowAttrs?: any;
+    groupBy?: any;
+    groupLabel?: any;
+    renderGroup?: any;
+    collapsed?: any;
+    onToggleGroup?: any;
     sortable?: boolean;
     sortBy?: any;
     sortDir?: any;

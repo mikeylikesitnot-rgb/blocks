@@ -1,8 +1,8 @@
-import { useMemo, useRef, useState, isValidElement } from 'react';
+import { useId, useMemo, useRef, useState, isValidElement } from 'react';
 import { cx } from './cx.js';
 import { useMatchMedia } from './media.js';
 import { EmptyState, SkeletonRows } from './States.jsx';
-import { GripIcon } from './icons.jsx';
+import { ChevronRightIcon, GripIcon } from './icons.jsx';
 import { SortTh, sortRows } from './SortTh.jsx';
 
 /**
@@ -26,13 +26,22 @@ import { SortTh, sortRows } from './SortTh.jsx';
  * Column order: pass onReorder(from, to) to own it, or `reorderable` (plus an
  * optional `storageKey`) to let the table keep and remember it itself.
  *
+ * Grouped rows: groupBy(row) gives each row's group key. Groups keep the order
+ * they first appear in `data`, whatever the sort; sorting works inside each one.
+ * groupLabel(key, rows) names a group; renderGroup(key, rows) draws the heading
+ * when it needs more than text (a link). The heading folds its rows: the table
+ * keeps that itself, or pass collapsed ({ [key]: true }) + onToggleGroup(key).
+ *
+ * rowAttrs(row) adds attributes (data-*, title) to a row and its phone card.
+ *
  * By default both layouts are rendered and CSS shows one. Pass `singleLayout`
  * when cells hold controls (inputs, selects, buttons): only the layout for the
  * current width is rendered (via matchMedia), so each control exists once, with
  * no duplicate ids, labels, tab stops or effects.
  */
 export function DataTable({
-  columns, data, onRowClick, rowKey, rowClassName,
+  columns, data, onRowClick, rowKey, rowClassName, rowAttrs,
+  groupBy, groupLabel, renderGroup, collapsed: collapsedProp, onToggleGroup,
   sortable = true, sortBy: sortByProp, sortDir: sortDirProp, onSort, defaultSort,
   onReorder, reorderable = false, storageKey,
   loading = false, empty, filtered = false, onClearFilters,
@@ -72,6 +81,21 @@ export function DataTable({
     if (!col) return rows;
     return sortRows(rows, col.sortValue || ((r) => r[col.key]), sortDir);
   }, [rows, columns, sortBy, sortDir, controlled]);
+
+  const uid = useId();
+  const [innerCollapsed, setInnerCollapsed] = useState({});
+  const collapsed = collapsedProp || innerCollapsed;
+  const toggleGroup = (key) => (onToggleGroup ? onToggleGroup(key) : setInnerCollapsed((c) => ({ ...c, [key]: !c[key] })));
+  // One nameless section when not grouping, so both layouts have a single path.
+  const sections = [];
+  if (groupBy) {
+    const byKey = new Map();
+    for (const row of rows) {
+      const key = String(groupBy(row));
+      if (!byKey.has(key)) { const sec = { key, rows: [] }; byKey.set(key, sec); sections.push(sec); }
+    }
+    for (const row of sorted) byKey.get(String(groupBy(row))).rows.push(row);
+  } else sections.push({ key: null, rows: sorted });
 
   const wrapCls = cx('mk-dt', dense && 'mk-dt-dense', className);
 
@@ -131,6 +155,22 @@ export function DataTable({
     tabIndex: 0,
   } : {});
 
+  const groupHead = (sec, layout) => {
+    const text = groupLabel ? groupLabel(sec.key, sec.rows) : sec.key;
+    const shut = !!collapsed[sec.key];
+    const id = `${uid}${layout}${sec.key}`;
+    return (
+      <div className="mk-dt-group-head">
+        <button type="button" className="mk-dt-group-toggle" aria-expanded={!shut} aria-label={renderGroup ? `Show ${text}` : undefined} aria-labelledby={renderGroup ? undefined : id} onClick={() => toggleGroup(sec.key)}>
+          <ChevronRightIcon className={cx('mk-dt-group-icon', !shut && 'mk-dt-group-open')} />
+          {!renderGroup && <span id={id}>{text}</span>}
+        </button>
+        {renderGroup?.(sec.key, sec.rows)}
+        <span className="mk-dt-group-count">{sec.rows.length}</span>
+      </div>
+    );
+  };
+
   /* Phone layout: each row is a card. */
   let cards = null;
   if (showCards) {
@@ -138,10 +178,10 @@ export function DataTable({
     const subCols = cols.filter((c) => c !== titleCol && c.mobile === 'subtitle');
     const badgeCols = cols.filter((c) => c !== titleCol && c.mobile === 'badge');
     const bodyCols = cols.filter((c) => c !== titleCol && !c.mobile);
-    cards = (
-      <ul className="mk-dt-cards" aria-label={label}>
-        {sorted.map((row, i) => (
-          <li key={keyOf(row, i)} className={cx('mk-dt-card', onRowClick && 'mk-dt-clickable', rowClassName?.(row))} {...rowProps(row)}>
+    const list = (sec, extra) => (
+      <ul {...extra}>
+        {sec.rows.map((row, i) => (
+          <li key={keyOf(row, i)} {...rowAttrs?.(row)} className={cx('mk-dt-card', onRowClick && 'mk-dt-clickable', rowClassName?.(row))} {...rowProps(row)}>
             <div className="mk-dt-card-head">
               <div className="mk-dt-card-title">{cellValue(titleCol, row)}</div>
               {badgeCols.length > 0 && <div className="mk-dt-card-badges">{badgeCols.map((c) => <span key={c.key}>{cellValue(c, row)}</span>)}</div>}
@@ -160,6 +200,16 @@ export function DataTable({
           </li>
         ))}
       </ul>
+    );
+    cards = !groupBy ? list(sections[0], { className: 'mk-dt-cards', 'aria-label': label }) : (
+      <div className="mk-dt-cards" role="group" aria-label={label}>
+        {sections.map((sec) => (
+          <div key={sec.key} className="mk-dt-group">
+            {groupHead(sec, 'c')}
+            {!collapsed[sec.key] && list(sec, { className: 'mk-dt-group-cards', 'aria-label': groupLabel ? groupLabel(sec.key, sec.rows) : sec.key })}
+          </div>
+        ))}
+      </div>
     );
   }
 
@@ -199,15 +249,22 @@ export function DataTable({
               })}
             </tr>
           </thead>
-          <tbody>
-            {sorted.map((row, i) => (
-              <tr key={keyOf(row, i)} className={cx(onRowClick && 'mk-dt-clickable', rowClassName?.(row))} {...rowProps(row)}>
-                {cols.map((col) => (
-                  <td key={col.key} className={cx(alignCls(col.key), col.className)}>{cellValue(col, row)}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
+          {sections.map((sec) => (
+            <tbody key={sec.key ?? 'rows'}>
+              {groupBy && (
+                <tr className="mk-dt-group">
+                  <th scope="rowgroup" colSpan={cols.length}>{groupHead(sec, 't')}</th>
+                </tr>
+              )}
+              {!(groupBy && collapsed[sec.key]) && sec.rows.map((row, i) => (
+                <tr key={keyOf(row, i)} {...rowAttrs?.(row)} className={cx(onRowClick && 'mk-dt-clickable', rowClassName?.(row))} {...rowProps(row)}>
+                  {cols.map((col) => (
+                    <td key={col.key} className={cx(alignCls(col.key), col.className)}>{cellValue(col, row)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          ))}
         </table>
       </div>}
     </div>

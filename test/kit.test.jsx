@@ -300,6 +300,42 @@ describe('DataTable', () => {
     localStorage.removeItem('dt-test');
   });
 
+  describe('groupBy (BLK-122)', () => {
+    const G_COLS = [{ key: 'name', label: 'Name' }, { key: 'cost', label: 'Cost' }];
+    const G = [
+      { id: 1, car: 'B', name: 'Tires', cost: 5 }, { id: 2, car: 'A', name: 'Oil', cost: 9 },
+      { id: 3, car: 'B', name: 'Bulb', cost: null }, { id: 4, car: 'B', name: 'Fuse', cost: 7 },
+    ];
+    const tableRows = () => [...document.querySelectorAll('.mk-dt-table tbody tr')].map((r) => r.textContent);
+    it('keeps the groups in data order and sorts inside each, blanks last both ways', () => {
+      render(<DataTable columns={G_COLS} data={G} rowKey={(r) => r.id} groupBy={(r) => r.car} />);
+      const cost = within(document.querySelector('.mk-dt-table')).getByRole('button', { name: /Cost/ });
+      fireEvent.click(cost);
+      expect(tableRows()).toEqual(['B3', 'Tires5', 'Fuse7', 'Bulb—', 'A1', 'Oil9']);
+      fireEvent.click(cost);
+      expect(tableRows()).toEqual(['B3', 'Fuse7', 'Tires5', 'Bulb—', 'A1', 'Oil9']);
+    });
+    it('folds a group by itself, in the table and in the cards', () => {
+      render(<DataTable columns={G_COLS} data={G} rowKey={(r) => r.id} groupBy={(r) => r.car} groupLabel={(k) => `Car ${k}`} />);
+      const b = within(document.querySelector('.mk-dt-table')).getByRole('button', { name: 'Car B' });
+      expect(b.getAttribute('aria-expanded')).toBe('true');
+      fireEvent.click(b);
+      expect(b.getAttribute('aria-expanded')).toBe('false');
+      expect(tableRows()).toEqual(['Car B3', 'Car A1', 'Oil9']);
+      expect(document.querySelectorAll('.mk-dt-card')).toHaveLength(1);
+    });
+    it('controlled: collapsed + onToggleGroup; renderGroup draws the heading; rowAttrs reach the row', () => {
+      const calls = [];
+      render(<DataTable columns={G_COLS} data={G} rowKey={(r) => r.id} groupBy={(r) => r.car} groupLabel={(k) => `Car ${k}`}
+        renderGroup={(k) => <a href={`/${k}`}>Open {k}</a>} collapsed={{ A: true }} onToggleGroup={(k) => calls.push(k)} rowAttrs={(r) => ({ 'data-task-id': r.id })} />);
+      const t = within(document.querySelector('.mk-dt-table'));
+      expect(t.getByRole('link', { name: 'Open A' })).toBeTruthy();
+      fireEvent.click(t.getByRole('button', { name: 'Show Car A' }));
+      expect(calls).toEqual(['A']);
+      expect([...document.querySelectorAll('tr[data-task-id]')].map((r) => r.dataset.taskId)).toEqual(['1', '3', '4']);
+    });
+  });
+
   describe('singleLayout', () => {
     const original = window.matchMedia;
     let phone = false;

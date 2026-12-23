@@ -95,6 +95,11 @@ export interface DataColumn<R> {
 }
 export function DataTable<R>(p: {
   columns: DataColumn<R>[]; data: R[]; rowKey: (r: R) => string | number; onRowClick?: (r: R) => void; rowClassName?: (r: R) => string | undefined;
+  /** v0.117.0: extra attributes (data-*, title) for a row and its phone card. */
+  rowAttrs?: (r: R) => Record<string, unknown> | undefined;
+  /** v0.117.0: grouped rows. Groups keep their order in `data`; sorting works inside each. Uncontrolled unless collapsed + onToggleGroup. */
+  groupBy?: (r: R) => string | number; groupLabel?: (key: string, rows: R[]) => string; renderGroup?: (key: string, rows: R[]) => ReactNode;
+  collapsed?: Record<string, boolean>; onToggleGroup?: (key: string) => void;
   /** false turns sorting off. Pass sortBy/sortDir/onSort to control it (e.g. server-side sorting). */
   sortable?: boolean; sortBy?: string | null; sortDir?: "asc" | "desc"; onSort?: (key: string, dir: "asc" | "desc") => void;
   defaultSort?: { key: string; dir: "asc" | "desc" };

@@ -1468,6 +1468,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-122",
+      "name": "Grouped rows in DataTable",
+      "area": "Lists",
+      "status": "live",
+      "since": "2026-12-23",
+      "description": "DataTable groupBy puts rows under headings that fold (table and phone cards), keeping the groups in data order and sorting inside each; groupLabel or renderGroup names them, collapsed + onToggleGroup controls folding, and rowAttrs adds data-* or title to rows. For TuroApp's task table (TA-142). v0.117.0.",
+      "branch": "dt-groups",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }
