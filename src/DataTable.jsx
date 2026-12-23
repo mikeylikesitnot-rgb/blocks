@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, isValidElement } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, isValidElement } from 'react';
 import { cx } from './cx.js';
 import { useMatchMedia } from './media.js';
 import { EmptyState, SkeletonRows } from './States.jsx';
@@ -31,6 +31,11 @@ import { SortTh, sortRows } from './SortTh.jsx';
  * groupLabel(key, rows) names a group; renderGroup(key, rows) draws the heading
  * when it needs more than text (a link). The heading folds its rows: the table
  * keeps that itself, or pass collapsed ({ [key]: true }) + onToggleGroup(key).
+ * stickyGroups keeps the current group's heading in view while its rows scroll:
+ * with the page, or under the header row when stickyHeader gives the table its own
+ * scroll box. A table too wide for its box has to scroll sideways, and a sideways
+ * scroll box can't hold a heading to the page, so there the headings scroll away.
+ * Under a fixed page header, set --mk-dt-group-top to its height.
  *
  * rowAttrs(row) adds attributes (data-*, title) to a row and its phone card.
  *
@@ -41,7 +46,7 @@ import { SortTh, sortRows } from './SortTh.jsx';
  */
 export function DataTable({
   columns, data, onRowClick, rowKey, rowClassName, rowAttrs,
-  groupBy, groupLabel, renderGroup, collapsed: collapsedProp, onToggleGroup,
+  groupBy, groupLabel, renderGroup, collapsed: collapsedProp, onToggleGroup, stickyGroups = false,
   sortable = true, sortBy: sortByProp, sortDir: sortDirProp, onSort, defaultSort,
   onReorder, reorderable = false, storageKey,
   loading = false, empty, filtered = false, onClearFilters,
@@ -85,7 +90,15 @@ export function DataTable({
   const uid = useId();
   const [innerCollapsed, setInnerCollapsed] = useState({});
   const collapsed = collapsedProp || innerCollapsed;
-  const toggleGroup = (key) => (onToggleGroup ? onToggleGroup(key) : setInnerCollapsed((c) => ({ ...c, [key]: !c[key] })));
+  const sticky = !!groupBy && stickyGroups;
+  const [scroller, setScroller] = useState(null);
+  const { fits, headHeight } = useTableFit(sticky ? scroller : null);
+  const toggleGroup = (key, e) => {
+    if (onToggleGroup) onToggleGroup(key); else setInnerCollapsed((c) => ({ ...c, [key]: !c[key] }));
+    // Folding from a stuck heading takes the rows above the fold away: bring the heading back into view.
+    const box = sticky && !collapsed[key] ? e?.currentTarget.closest('.mk-dt-group') : null;
+    if (box) requestAnimationFrame(() => box.scrollIntoView?.({ block: 'nearest' }));
+  };
   // One nameless section when not grouping, so both layouts have a single path.
   const sections = [];
   if (groupBy) {
@@ -97,7 +110,7 @@ export function DataTable({
     for (const row of sorted) byKey.get(String(groupBy(row))).rows.push(row);
   } else sections.push({ key: null, rows: sorted });
 
-  const wrapCls = cx('mk-dt', dense && 'mk-dt-dense', className);
+  const wrapCls = cx('mk-dt', dense && 'mk-dt-dense', sticky && 'mk-dt-sticky-groups', className);
 
   if (loading && rows.length === 0) {
     return <div className={wrapCls}><SkeletonRows cols={Math.min(cols.length, 6)} /></div>;
@@ -161,7 +174,7 @@ export function DataTable({
     const id = `${uid}${layout}${sec.key}`;
     return (
       <div className="mk-dt-group-head">
-        <button type="button" className="mk-dt-group-toggle" aria-expanded={!shut} aria-label={renderGroup ? `Show ${text}` : undefined} aria-labelledby={renderGroup ? undefined : id} onClick={() => toggleGroup(sec.key)}>
+        <button type="button" className="mk-dt-group-toggle" aria-expanded={!shut} aria-label={renderGroup ? `Show ${text}` : undefined} aria-labelledby={renderGroup ? undefined : id} onClick={(e) => toggleGroup(sec.key, e)}>
           <ChevronRightIcon className={cx('mk-dt-group-icon', !shut && 'mk-dt-group-open')} />
           {!renderGroup && <span id={id}>{text}</span>}
         </button>
@@ -217,8 +230,9 @@ export function DataTable({
     <div className={wrapCls} aria-busy={loading || undefined}>
       {cards}
       {showTable && <div
-        className={cx('mk-dt-scroll', mobileCards && !singleLayout && 'mk-dt-has-cards', stickyHeader && 'mk-dt-sticky')}
-        style={stickyHeader ? { maxHeight } : undefined}
+        ref={setScroller}
+        className={cx('mk-dt-scroll', mobileCards && !singleLayout && 'mk-dt-has-cards', stickyHeader && 'mk-dt-sticky', sticky && fits && !stickyHeader && 'mk-dt-fits')}
+        style={stickyHeader ? { maxHeight, ...(sticky && { '--mk-dt-group-top': `${headHeight}px` }) } : undefined}
       >
         <table className="mk-dt-table" aria-label={label}>
           <thead>
@@ -269,6 +283,25 @@ export function DataTable({
       </div>}
     </div>
   );
+}
+
+/** Whether the table fits its box without scrolling sideways, and how tall its header row is. */
+function useTableFit(el) {
+  const [fit, setFit] = useState({ fits: false, headHeight: 0 });
+  useEffect(() => {
+    const table = el?.querySelector('table');
+    if (!table || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => {
+      const next = { fits: table.offsetWidth <= el.clientWidth, headHeight: table.tHead?.offsetHeight || 0 };
+      setFit((f) => (f.fits === next.fits && f.headHeight === next.headHeight ? f : next));
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    ro.observe(table);
+    measure();
+    return () => ro.disconnect();
+  }, [el]);
+  return fit;
 }
 
 /* Matches kit.css: cards below 768px, table from 768px up. */

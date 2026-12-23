@@ -1080,6 +1080,13 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-dt-cards .mk-dt-group + .mk-dt-group { border-top: 1px solid var(--mk-border); }
 .mk-dt-group-cards { list-style: none; margin: 0; padding: 0; }
 @media (prefers-reduced-motion: reduce) { .mk-dt-group-icon { transition: none; } }
+/* stickyGroups: any ancestor that scrolls (or hides overflow) would hold the heading
+   instead of the page, so the box clips, and the scroller only scrolls when it must. */
+.mk-dt-sticky-groups { overflow: clip; }
+.mk-dt-sticky-groups .mk-dt-fits { overflow: visible; }
+.mk-dt-sticky-groups .mk-dt-table tr.mk-dt-group th, .mk-dt-sticky-groups .mk-dt-cards .mk-dt-group-head { position: sticky; top: var(--mk-dt-group-top, 0px); z-index: 2; box-shadow: 0 1px 0 var(--mk-border); }
+.mk-dt-sticky-groups .mk-dt-sticky thead th { z-index: 3; }
+.mk-dt-sticky-groups tbody tr:not(.mk-dt-group), .mk-dt-sticky-groups .mk-dt-card { scroll-margin-top: calc(var(--mk-dt-group-top, 0px) + 48px); }
 
 .mk-dt-cards { list-style: none; margin: 0; padding: 0; }
 .mk-dt-card { padding: var(--mk-space-3) var(--mk-space-4); }

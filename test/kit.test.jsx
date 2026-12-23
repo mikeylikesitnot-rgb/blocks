@@ -334,6 +334,25 @@ describe('DataTable', () => {
       expect(calls).toEqual(['A']);
       expect([...document.querySelectorAll('tr[data-task-id]')].map((r) => r.dataset.taskId)).toEqual(['1', '3', '4']);
     });
+    it('stickyGroups (BLK-123) only applies with groupBy, and drops the sideways scroll box only when the table fits', () => {
+      const RO = globalThis.ResizeObserver;
+      globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+      const wide = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+      const setWidth = (v) => Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => v });
+      try {
+        setWidth(0);
+        const props = { columns: G_COLS, data: G, rowKey: (r) => r.id, stickyGroups: true };
+        const { rerender, unmount } = render(<DataTable {...props} />);
+        expect(document.querySelector('.mk-dt-sticky-groups, .mk-dt-fits')).toBeNull();
+        rerender(<DataTable {...props} groupBy={(r) => r.car} />);
+        expect(document.querySelector('.mk-dt-sticky-groups .mk-dt-fits')).toBeTruthy();
+        unmount();
+        setWidth(900); // wider than its box (0 in jsdom)
+        render(<DataTable {...props} groupBy={(r) => r.car} />);
+        expect(document.querySelector('.mk-dt-sticky-groups')).toBeTruthy();
+        expect(document.querySelector('.mk-dt-fits')).toBeNull();
+      } finally { globalThis.ResizeObserver = RO; Object.defineProperty(HTMLElement.prototype, 'offsetWidth', wide); }
+    });
   });
 
   describe('singleLayout', () => {

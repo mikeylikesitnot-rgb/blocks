@@ -1480,6 +1480,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-123",
+      "name": "Sticky group headings in DataTable",
+      "area": "Lists",
+      "status": "live",
+      "since": "2026-12-23",
+      "description": "DataTable stickyGroups keeps the current group's heading in view while its rows scroll: with the page, on phone cards, or under the header row when stickyHeader is on. A table too wide for its box scrolls sideways instead, and its headings scroll away. Folding from a stuck heading keeps your place. First used by TuroApp's Tasks page. v0.118.0.",
+      "branch": "dt-sticky-groups",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

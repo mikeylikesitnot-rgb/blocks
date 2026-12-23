@@ -25,6 +25,11 @@
  * groupLabel(key, rows) names a group; renderGroup(key, rows) draws the heading
  * when it needs more than text (a link). The heading folds its rows: the table
  * keeps that itself, or pass collapsed ({ [key]: true }) + onToggleGroup(key).
+ * stickyGroups keeps the current group's heading in view while its rows scroll:
+ * with the page, or under the header row when stickyHeader gives the table its own
+ * scroll box. A table too wide for its box has to scroll sideways, and a sideways
+ * scroll box can't hold a heading to the page, so there the headings scroll away.
+ * Under a fixed page header, set --mk-dt-group-top to its height.
  *
  * rowAttrs(row) adds attributes (data-*, title) to a row and its phone card.
  *
@@ -33,7 +38,7 @@
  * current width is rendered (via matchMedia), so each control exists once, with
  * no duplicate ids, labels, tab stops or effects.
  */
-export function DataTable({ columns, data, onRowClick, rowKey, rowClassName, rowAttrs, groupBy, groupLabel, renderGroup, collapsed: collapsedProp, onToggleGroup, sortable, sortBy: sortByProp, sortDir: sortDirProp, onSort, defaultSort, onReorder, reorderable, storageKey, loading, empty, filtered, onClearFilters, dense, stickyHeader, maxHeight, mobileCards, singleLayout, label, className, }?: {
+export function DataTable({ columns, data, onRowClick, rowKey, rowClassName, rowAttrs, groupBy, groupLabel, renderGroup, collapsed: collapsedProp, onToggleGroup, stickyGroups, sortable, sortBy: sortByProp, sortDir: sortDirProp, onSort, defaultSort, onReorder, reorderable, storageKey, loading, empty, filtered, onClearFilters, dense, stickyHeader, maxHeight, mobileCards, singleLayout, label, className, }?: {
     columns?: any;
     data?: any;
     onRowClick?: any;
@@ -45,6 +50,7 @@ export function DataTable({ columns, data, onRowClick, rowKey, rowClassName, row
     renderGroup?: any;
     collapsed?: any;
     onToggleGroup?: any;
+    stickyGroups?: boolean;
     sortable?: boolean;
     sortBy?: any;
     sortDir?: any;
