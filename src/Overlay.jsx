@@ -33,8 +33,9 @@ function unlockScroll() {
  *   <Modal open={open} onClose={close} title="Edit task" footer={<>…buttons…</>}>…</Modal>
  * side="right" makes it a drawer: full height on the right on desktop (size sets the width;
  * full is 80% of the window), full screen on phones. Default side="center".
+ * closeLabel names the × button (for another language).
  */
-export function Modal({ open, onClose, title, subtitle, children, footer, size = 'md', side = 'center', className = '' }) {
+export function Modal({ open, onClose, title, subtitle, children, footer, size = 'md', side = 'center', closeLabel = 'Close', className = '' }) {
   const panel = useRef(null);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
@@ -127,7 +128,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
               {title && <h2 id={titleId} className="mk-modal-title">{title}</h2>}
               {subtitle && <p className="mk-modal-subtitle">{subtitle}</p>}
             </div>
-            {onClose && <Button data-close variant="ghost" size="sm" icon={XIcon} label="Close" onClick={onClose} className="mk-modal-close" />}
+            {onClose && <Button data-close variant="ghost" size="sm" icon={XIcon} label={closeLabel} onClick={onClose} className="mk-modal-close" />}
           </div>
         )}
         <div className="mk-modal-body">{children}</div>

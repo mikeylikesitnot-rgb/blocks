@@ -13,6 +13,33 @@ export function readChangelog(dir?: any, { commits }?: {
     commits?: any;
 }): any[];
 /**
+ * The changelog as staff may see it, from readChangelog's list. Fails closed: only entries
+ * marked `"audience": "staff"`, only shots marked `"staff": true`, no commit or PR links, and
+ * a page link only when `canOpen(page)` says staff can open that page (without canOpen: none).
+ * Fields staff have no use for are dropped, so a new one never leaks by itself.
+ */
+export function staffChangelog(entries?: any, { canOpen }?: { canOpen?: any; }): {
+    id: any;
+    date: any;
+    type: any;
+    title: any;
+    summary: any;
+    feature: any;
+    highlight: boolean;
+    audience: string;
+    links: {
+        page: any;
+    } | {
+        page?: undefined;
+    };
+    shots: any;
+}[];
+/**
+ * May staff see this picture (asked for by its address)? True only for a picture that
+ * staffChangelog would list. Check it in the image route; admins skip it.
+ */
+export function staffCanSeeShot(dir?: any, id?: any, file?: any): any;
+/**
  * { id: hash } of the commit that first added each changelog/<id>/entry.json,
  * so an entry gets its Commit link without anyone typing a hash. `dir` is the
  * changelog folder relative to the repo (default "changelog"). Returns {} when

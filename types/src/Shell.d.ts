@@ -33,9 +33,12 @@
  * the NavMenu in the sidebar and opens its page through NavMenu's onChange. The last
  * tab is Menu, which slides the full menu out (the top bar's ☰ then goes away);
  * `menuTab={false}` drops it and keeps ☰. At most 5 tabs in all (4 pages and Menu).
+ * `menuDot` puts a small grey dot on the phone menu button (☰, or the Menu tab) when something
+ * inside the closed menu is new; a string says what ("3 new changes") to screen readers.
+ * `openMenuLabel` names ☰ in another language.
  * Tabs show even for pages someone hid in their NavMenu; the newest NavMenu on the page feeds them.
  */
-export function SidebarLayout({ brand, sidebar, footer, children, label, className, style, collapsible, pinned: pinnedProp, defaultPinned, onPinnedChange, resizable, sidebarWidth: widthProp, defaultSidebarWidth, onSidebarWidthChange, minWidth, maxWidth, skipLabel, rail, tabs, menuTab, menuTabLabel, }?: {
+export function SidebarLayout({ brand, sidebar, footer, children, label, className, style, collapsible, pinned: pinnedProp, defaultPinned, onPinnedChange, resizable, sidebarWidth: widthProp, defaultSidebarWidth, onSidebarWidthChange, minWidth, maxWidth, skipLabel, rail, tabs, menuTab, menuTabLabel, menuDot, openMenuLabel, }?: {
     brand?: any;
     sidebar?: any;
     footer?: any;
@@ -58,6 +61,8 @@ export function SidebarLayout({ brand, sidebar, footer, children, label, classNa
     tabs?: any;
     menuTab?: boolean;
     menuTabLabel?: string;
+    menuDot?: boolean;
+    openMenuLabel?: string;
 }): import("react").JSX.Element;
 /**
  * Sidebar list. Items are buttons (or links with href); `section` entries are

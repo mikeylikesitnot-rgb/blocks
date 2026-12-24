@@ -398,6 +398,9 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
   display: grid; place-items: center; width: var(--mk-h-md); height: var(--mk-h-md); flex: none;
   background: none; border: 0; border-radius: var(--mk-radius); color: var(--mk-text); font-size: 20px; cursor: pointer;
 }
+/* Something new inside the closed menu: grey, news is not an alarm. */
+.mk-shell-menu { position: relative; }
+.mk-shell-menu-dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--mk-muted); box-shadow: 0 0 0 2px var(--mk-surface); }
 .mk-shell-menu:hover, .mk-shell-close:hover, .mk-shell-pin:hover { background: var(--mk-sidebar-hover); }
 .mk-shell-pin { margin-left: auto; color: var(--mk-muted); }
 .mk-shell-bar, .mk-shell-backdrop, .mk-shell-close { display: none; }
@@ -695,6 +698,7 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 }
 /* Same colour as a hot count in the sidebar and the icon rail. */
 .mk-tabbar-badge-hot { background: var(--mk-tint-warning-bg); border-color: var(--mk-tint-warning-fg); color: var(--mk-tint-warning-fg); }
+.mk-tabbar-menu-dot { background: var(--mk-muted); border-color: var(--mk-surface); }
 .mk-tabbar-badge-dot { min-width: 10px; width: 10px; height: 10px; top: -2px; left: 20px; padding: 0; }
 @media (max-width: 639px) {
   .mk-shell-has-tabs { grid-template-rows: auto minmax(0, 1fr) auto; }
@@ -1226,6 +1230,23 @@ a.mk-att-name:hover { text-decoration: underline; }
 .mk-cl-summary { margin: 0; font-size: var(--mk-text-sm); color: var(--mk-text); overflow-wrap: anywhere; }
 .mk-cl-links { display: flex; flex-wrap: wrap; gap: var(--mk-space-1) var(--mk-space-2); }
 .mk-cl-shots { display: grid; gap: var(--mk-space-4); margin-top: var(--mk-space-2); max-width: 760px; }
+.mk-cl-date { font-size: var(--mk-text-xs); color: var(--mk-muted); }
+.mk-cl-project { font-size: var(--mk-text-xs); font-weight: var(--mk-weight-label); color: var(--mk-text); }
+.mk-cl-folds { background: var(--mk-surface); border: 1px solid var(--mk-border); border-radius: var(--mk-radius-lg); }
+.mk-cl-folds > .mk-disclosure + .mk-disclosure { border-top: 1px solid var(--mk-border); }
+.mk-cl-folds > .mk-disclosure:first-child > summary { border-radius: calc(var(--mk-radius-lg) - 1px) calc(var(--mk-radius-lg) - 1px) 0 0; }
+.mk-cl-folds > .mk-disclosure:last-child:not([open]) > summary { border-bottom-left-radius: calc(var(--mk-radius-lg) - 1px); border-bottom-right-radius: calc(var(--mk-radius-lg) - 1px); }
+/* Inside a fold the entries are rows, not cards in a card. */
+.mk-cl-folds .mk-cl-list { gap: 0; }
+.mk-cl-folds .mk-cl-entry { padding: var(--mk-space-3) 0; background: none; border: 0; border-top: 1px solid var(--mk-border); border-radius: 0; }
+.mk-cl-pop { display: grid; margin: 0; padding: 0; list-style: none; }
+.mk-cl-pop-body:focus { outline: none; } /* where the dialog's focus starts, not a control */
+.mk-cl-pop-item { display: flex; align-items: flex-start; gap: var(--mk-space-3); padding: var(--mk-space-3) 0; }
+.mk-cl-pop-item + .mk-cl-pop-item { border-top: 1px solid var(--mk-border); }
+.mk-cl-pop-item:first-child { padding-top: 0; }
+.mk-cl-pop-text { flex: 1; min-width: 0; display: grid; gap: var(--mk-space-1); }
+.mk-cl-pop-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--mk-muted); }
+.mk-cl-pop-img { flex: none; width: 112px; height: 72px; object-fit: cover; object-position: top left; border: 1px solid var(--mk-border); border-radius: var(--mk-radius); background: var(--mk-surface-2); }
 
 .mk-compare { display: grid; gap: var(--mk-space-2); min-width: 0; }
 .mk-compare-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mk-space-2); }

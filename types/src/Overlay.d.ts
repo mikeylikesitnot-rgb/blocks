@@ -8,8 +8,9 @@
  *   <Modal open={open} onClose={close} title="Edit task" footer={<>…buttons…</>}>…</Modal>
  * side="right" makes it a drawer: full height on the right on desktop (size sets the width;
  * full is 80% of the window), full screen on phones. Default side="center".
+ * closeLabel names the × button (for another language).
  */
-export function Modal({ open, onClose, title, subtitle, children, footer, size, side, className }?: {
+export function Modal({ open, onClose, title, subtitle, children, footer, size, side, closeLabel, className }?: {
     open?: any;
     onClose?: any;
     title?: any;
@@ -18,6 +19,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size, 
     footer?: any;
     size?: string;
     side?: string;
+    closeLabel?: string;
     className?: string;
 }): import("react").ReactPortal;
 export function OverlayProvider({ children }?: {

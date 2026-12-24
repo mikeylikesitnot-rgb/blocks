@@ -55,10 +55,10 @@ export const Select: ForwardRefExoticComponent<SelectHTMLAttributes<HTMLSelectEl
 export const SearchInput: ForwardRefExoticComponent<Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value"> & { value: string; onChange: (v: string) => void } & RefAttributes<HTMLInputElement>>;
 export function Field(p: { label?: ReactNode; hint?: ReactNode; error?: ReactNode; htmlFor?: string; className?: string; children: ReactNode }): ReactNode;
 
-export function EmptyState(p: { variant?: "empty" | "filtered" | "error"; icon?: Icon; title?: ReactNode; body?: ReactNode; action?: ReactNode; onClear?: () => void; onRetry?: () => void; compact?: boolean; className?: string }): ReactNode;
+export function EmptyState(p: { variant?: "empty" | "filtered" | "error"; icon?: Icon; title?: ReactNode; body?: ReactNode; action?: ReactNode; onClear?: () => void; onRetry?: () => void; clearLabel?: string; retryLabel?: string; compact?: boolean; className?: string }): ReactNode;
 export function Skeleton(p: { className?: string; style?: CSSProperties }): ReactNode;
 export function SkeletonStats(p: { count?: number }): ReactNode;
-export function SkeletonRows(p: { rows?: number; cols?: number }): ReactNode;
+export function SkeletonRows(p: { rows?: number; cols?: number; label?: string }): ReactNode;
 export function Banner(p: { children?: ReactNode; tone?: Tone; onRetry?: () => void; className?: string; id?: string }): ReactNode;
 export const ErrorBanner: typeof Banner;
 
@@ -146,7 +146,7 @@ export function SplitPane(p: {
 }): ReactNode;
 export function SplitPaneToggle(p: { hideLabel?: string; showLabel?: string; size?: "xs" | "sm" | "md" | "lg"; className?: string }): ReactNode;
 export function useSplitPane(): { hidden: boolean; setHidden: (hidden: boolean) => void; width: number; sideId: string } | null;
-export function Modal(p: { open: boolean; onClose?: () => void; title?: ReactNode; subtitle?: ReactNode; children?: ReactNode; footer?: ReactNode; size?: "sm" | "md" | "lg" | "xl" | "full"; side?: "center" | "right"; className?: string }): ReactNode;
+export function Modal(p: { open: boolean; onClose?: () => void; title?: ReactNode; subtitle?: ReactNode; children?: ReactNode; footer?: ReactNode; size?: "sm" | "md" | "lg" | "xl" | "full"; side?: "center" | "right"; closeLabel?: string; className?: string }): ReactNode;
 export function OverlayProvider(p: { children?: ReactNode }): ReactNode;
 export interface ConfirmOptions { title: string; body?: ReactNode; confirmLabel?: string; cancelLabel?: string; danger?: boolean }
 export function useConfirm(): (o: ConfirmOptions | string) => Promise<boolean>;
@@ -168,7 +168,7 @@ export function formatBytes(n: number): string;
 export function Lightbox(p: { open: boolean; onClose: () => void; src?: string; alt?: string; title?: ReactNode; footer?: ReactNode }): ReactNode;
 export function usePasteFiles(ref: { current: HTMLElement | null } | null, onFiles: (files: File[]) => void, o?: { enabled?: boolean }): void;
 /** PH-139: before/after (slider or side by side); defaultPos/onModeChange/onPosChange keep the view between images. */
-export function CompareImages(p: { before?: string | null; after?: string | null; label?: string; beforeLabel?: string; afterLabel?: string; defaultMode?: "slider" | "side"; defaultPos?: number; onModeChange?: (m: "slider" | "side") => void; onPosChange?: (pos: number) => void; className?: string }): ReactNode;
+export function CompareImages(p: { before?: string | null; after?: string | null; label?: string; beforeLabel?: string; afterLabel?: string; defaultMode?: "slider" | "side"; defaultPos?: number; onModeChange?: (m: "slider" | "side") => void; onPosChange?: (pos: number) => void; locale?: string; className?: string }): ReactNode;
 /** PH-139 */
 export function timeAgo(value: string | number | Date, now?: Date, o?: { maxDays?: number }): string;
 export function Ago(props: { value: string | number | Date | null | undefined; prefix?: string; maxDays?: number; className?: string }): ReactNode;

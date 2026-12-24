@@ -8,7 +8,7 @@ import { InboxIcon, SearchXIcon, AlertIcon } from './icons.jsx';
  *   <EmptyState variant="filtered" onClear={clear} />
  *   <EmptyState variant="error" body={err.message} onRetry={load} />
  */
-export function EmptyState({ variant = 'empty', icon, title, body, action, onClear, onRetry, compact = false, className = '' }) {
+export function EmptyState({ variant = 'empty', icon, title, body, action, onClear, onRetry, clearLabel = 'Clear filters', retryLabel = 'Try again', compact = false, className = '' }) {
   const Icon = icon || (variant === 'filtered' ? SearchXIcon : variant === 'error' ? AlertIcon : InboxIcon);
   const t = title || (variant === 'filtered' ? 'Nothing matches these filters' : variant === 'error' ? 'Couldn’t load this' : 'Nothing here yet');
   return (
@@ -17,8 +17,8 @@ export function EmptyState({ variant = 'empty', icon, title, body, action, onCle
       <p className="mk-empty-title">{t}</p>
       {body && <p className="mk-empty-body">{body}</p>}
       <div className="mk-empty-actions">
-        {variant === 'filtered' && onClear && <Button variant="secondary" size="sm" onClick={onClear}>Clear filters</Button>}
-        {variant === 'error' && onRetry && <Button variant="secondary" size="sm" onClick={onRetry}>Try again</Button>}
+        {variant === 'filtered' && onClear && <Button variant="secondary" size="sm" onClick={onClear}>{clearLabel}</Button>}
+        {variant === 'error' && onRetry && <Button variant="secondary" size="sm" onClick={onRetry}>{retryLabel}</Button>}
         {action}
       </div>
     </div>
@@ -31,9 +31,9 @@ export function Skeleton({ className = '', style }) {
 }
 
 /** Table-shaped skeleton so the layout doesn't jump when rows arrive. */
-export function SkeletonRows({ rows = 6, cols = 5 }) {
+export function SkeletonRows({ rows = 6, cols = 5, label = 'Loading' }) {
   return (
-    <div role="status" aria-busy="true" aria-label="Loading">
+    <div role="status" aria-busy="true" aria-label={label}>
       {Array.from({ length: rows }, (_, r) => (
         <div key={r} className="mk-skel-row">
           {Array.from({ length: cols }, (__, c) => (

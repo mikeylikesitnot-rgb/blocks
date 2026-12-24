@@ -7,11 +7,11 @@
  *   ]} onMenu={() => setMenuOpen(true)} />
  * SidebarLayout draws one for you from its `tabs` prop (values from the NavMenu on the page);
  * use this directly only outside the Shell. Items take href or onClick like NavList items.
- * `onMenu` adds a last Menu tab (`menuLabel`; `menuRef` gets its button). Shown under 640px only;
+ * `onMenu` adds a last Menu tab (`menuLabel`; `menuRef` gets its button; `menuDot` marks it with a dot, a string is read out). Shown under 640px only;
  * hidden while the on-screen keyboard is up. Counts show as in the icon rail: numbers (99+ at
  * most), a dot for words; the full count or `note` is read out.
  */
-export function BottomTabBar({ items, value, onChange, onMenu, menuLabel, menuOpen, menuRef, menuControls, label, className, }?: {
+export function BottomTabBar({ items, value, onChange, onMenu, menuLabel, menuOpen, menuRef, menuControls, menuDot, label, className, }?: {
     items?: any;
     value?: any;
     onChange?: any;
@@ -20,6 +20,7 @@ export function BottomTabBar({ items, value, onChange, onMenu, menuLabel, menuOp
     menuOpen?: boolean;
     menuRef?: any;
     menuControls?: any;
+    menuDot?: boolean;
     label?: string;
     className?: string;
 }): import("react").JSX.Element;

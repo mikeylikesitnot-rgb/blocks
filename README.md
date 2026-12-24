@@ -974,6 +974,8 @@ that Node knows the flag); keep vitest on the `forks` pool.
 
 Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-guide.md).
 
+**v0.121.0 What's new.** No breaking changes. `Changelog` takes `group="week"` (entries with `"highlight": true` as cards, the rest folded, `foldBy` for one line per project), `newIds`, `openEntry`, `showAudience`, `locale="es"` and `undated`. New `ChangelogPopup`, `useChangelogUnread` (a menu count that clears on every device; pass `load`/`save` from your ui-prefs) and `changelogLabels`. On the server, `staffChangelog(entries, { canOpen })` and `staffCanSeeShot(dir, id, file)` keep staff to entries marked `"audience": "staff"` and shots marked `"staff": true`; anything unmarked stays admin-only. `SidebarLayout` and `BottomTabBar` take `menuDot` (and `openMenuLabel`). `Modal closeLabel` and `EmptyState clearLabel`/`retryLabel` for other languages.
+
 **v0.103.1 Q&A board types.** No breaking changes. `@mn/blocks/qa` exports `QaBoardAnswer` and `QaBoardQuestion`, and `answerExtra`/`questionExtra` are typed with them (moved from Project Hub's Forum).
 
 **v0.102.0 TypeScript types.** No breaking changes. Every JS entry has a `types` condition (BLK-107): TypeScript apps get Blocks' types and delete their own `declare module '@mn/blocks…'` files (a leftover one hides the shipped types). Generated types are loose (every prop optional); precise ones are hand-written in `typed/`. Plain JS apps see no change.

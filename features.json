@@ -1517,6 +1517,19 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-126",
+      "name": "What's new: unread count, popup, highlights and staff view",
+      "area": "Changelog",
+      "status": "live",
+      "priority": "medium",
+      "since": "2026-12-24",
+      "description": "useChangelogUnread counts changes that are new to a person and clears on every device when they look; ChangelogPopup shows the latest five; Changelog group=\"week\" shows highlights as cards and folds the rest; staffChangelog keeps staff to entries and pictures marked for them; SidebarLayout menuDot marks the phone menu button. English and Spanish. First used by AutoDealer, TuroApp and Project Hub. v0.121.0.",
+      "branch": "changelog-unread",
+      "spec": null,
+      "mockup": "https://claude.ai/artifact/KYgxsPYvZMFikRM4X8EfHf",
+      "fromRequest": null
     }
   ]
 }

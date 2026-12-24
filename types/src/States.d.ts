@@ -5,7 +5,7 @@
  *   <EmptyState variant="filtered" onClear={clear} />
  *   <EmptyState variant="error" body={err.message} onRetry={load} />
  */
-export function EmptyState({ variant, icon, title, body, action, onClear, onRetry, compact, className }?: {
+export function EmptyState({ variant, icon, title, body, action, onClear, onRetry, clearLabel, retryLabel, compact, className }?: {
     variant?: string;
     icon?: any;
     title?: any;
@@ -13,6 +13,8 @@ export function EmptyState({ variant, icon, title, body, action, onClear, onRetr
     action?: any;
     onClear?: any;
     onRetry?: any;
+    clearLabel?: string;
+    retryLabel?: string;
     compact?: boolean;
     className?: string;
 }): import("react").JSX.Element;
@@ -22,9 +24,10 @@ export function Skeleton({ className, style }?: {
     style?: any;
 }): import("react").JSX.Element;
 /** Table-shaped skeleton so the layout doesn't jump when rows arrive. */
-export function SkeletonRows({ rows, cols }?: {
+export function SkeletonRows({ rows, cols, label }?: {
     rows?: number;
     cols?: number;
+    label?: string;
 }): import("react").JSX.Element;
 /** Stat tile skeletons, same grid as StatGrid. */
 export function SkeletonStats({ count }?: {

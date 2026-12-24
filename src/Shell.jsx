@@ -43,6 +43,9 @@ import { BottomTabBar, useNavTabs } from './TabBar.jsx';
  * the NavMenu in the sidebar and opens its page through NavMenu's onChange. The last
  * tab is Menu, which slides the full menu out (the top bar's ☰ then goes away);
  * `menuTab={false}` drops it and keeps ☰. At most 5 tabs in all (4 pages and Menu).
+ * `menuDot` puts a small grey dot on the phone menu button (☰, or the Menu tab) when something
+ * inside the closed menu is new; a string says what ("3 new changes") to screen readers.
+ * `openMenuLabel` names ☰ in another language.
  * Tabs show even for pages someone hid in their NavMenu; the newest NavMenu on the page feeds them.
  */
 export function SidebarLayout({
@@ -50,7 +53,7 @@ export function SidebarLayout({
   collapsible = false, pinned: pinnedProp, defaultPinned = true, onPinnedChange,
   resizable = false, sidebarWidth: widthProp, defaultSidebarWidth = null, onSidebarWidthChange,
   minWidth = 200, maxWidth = 400, skipLabel = 'Skip to content', rail = false,
-  tabs, menuTab = true, menuTabLabel = 'Menu',
+  tabs, menuTab = true, menuTabLabel = 'Menu', menuDot = false, openMenuLabel = 'Open menu',
 }) {
   const navTabs = useNavTabs(tabs);
   const hasTabs = Array.isArray(tabs) && tabs.length > 0;
@@ -223,8 +226,9 @@ export function SidebarLayout({
         </a>
       )}
       <div ref={barRef} className="mk-shell-bar">
-        <button ref={menuBtn} type="button" className="mk-shell-menu" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}>
+        <button ref={menuBtn} type="button" className="mk-shell-menu" aria-label={typeof menuDot === 'string' && menuDot ? `${openMenuLabel}, ${menuDot}` : openMenuLabel} aria-expanded={open} onClick={() => setOpen(true)}>
           <MenuIcon />
+          {menuDot && <span className="mk-shell-menu-dot" aria-hidden />}
         </button>
         {brand && <div className="mk-shell-brand">{brand}</div>}
       </div>
@@ -279,6 +283,7 @@ export function SidebarLayout({
             menuRef={menuTabRef}
             menuControls={sideId}
             menuLabel={menuTabLabel}
+            menuDot={menuDot}
           />
         </div>
       )}

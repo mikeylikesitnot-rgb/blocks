@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Changelog, CHANGE_TYPES, CompareImages, Panel, Segmented, Button, SearchInput, FilterMenu } from '../src/index.js';
+import { useEffect, useMemo, useState } from 'react';
+import { Changelog, ChangelogPopup, CHANGE_TYPES, useChangelogUnread, markChangesSeen, toDay, addDays, CompareImages, Panel, Segmented, Button, SearchInput, FilterMenu } from '../src/index.js';
 
 /* Fake screenshots: a little admin list drawn as SVG, so the demo needs no image files. */
 function shot({ rows, accent = '#1a56db', extra = false, title = 'Leads' }) {
@@ -77,6 +77,7 @@ export function ChangelogDemo() {
         />
       </Panel>
       {state !== 'data' && <Button variant="secondary" size="sm" onClick={() => setState('data')}>Back to data</Button>}
+      <WhatsNew />
       <OwnFilters />
     </div>
   );
@@ -99,4 +100,43 @@ function OwnFilters() {
       <Changelog entries={ENTRIES} repoUrl="https://github.com/example/app" toolbar={false} query={query} types={types} />
     </Panel>
   );
+}
+
+/** Count, popup, week groups with highlights, new marks and the staff label, in both languages. */
+function WhatsNew() {
+  const [lang, setLang] = useState('en');
+  const [pop, setPop] = useState(false);
+  const [page, setPage] = useState(false);
+  const list = useMemo(() => {
+    const d = (n) => addDays(toDay(), -n);
+    return [
+      { id: 'board', date: d(0), type: 'feature', feature: 'F-140', highlight: true, audience: 'staff', title: 'Pipeline board: every car from auction to sold', summary: 'Each car’s stage, days in the stage and the next step, on one board.', links: { page: '/pipeline' }, shots: [{ label: 'Pipeline', before: shot({ rows: NAMES }), after: shot({ rows: NAMES, extra: true, title: 'Pipeline' }) }] },
+      { id: 'dates', date: d(0), type: 'improvement', audience: 'staff', title: 'Pick dates from a calendar', summary: 'Or type 9/20.' },
+      { id: 'limit', date: d(1), type: 'fix', title: 'Sign-in limits hold under bursts', summary: 'The limit now holds when requests arrive together.', links: { commit: 'b8c3bd5' } },
+      { id: 'texts', date: d(8), type: 'feature', highlight: true, title: 'Review texts after a sale', summary: 'Buyers who agreed to texts get a review request 3 days after the sale.' },
+      ...['Faster search', 'Clearer errors', 'Bigger buttons on phones', 'Spanish dates'].map((title, i) => ({ id: `s${i}`, date: d(9 + i), type: i % 2 ? 'fix' : 'improvement', title, summary: 'A small change.' })),
+    ];
+  }, []);
+  // Demo only: "last visit" is always yesterday's list, so there is something new.
+  const io = useMemo(() => ({ load: async () => markChangesSeen(list.slice(3), null), save: async () => {} }), [list]);
+  const news = useChangelogUnread(list, { prefKey: 'demo.whatsNew', ...io });
+  const { open, leave } = news;
+  useEffect(() => { if (!pop) return undefined; open(); return leave; }, [pop, open, leave]);
+  return (
+    <Panel title="What's new" subtitle="useChangelogUnread + ChangelogPopup + Changelog group=&quot;week&quot;. Opening it clears the count; the marks stay until you leave."
+      actions={<Segmented label="Language" value={lang} onChange={setLang} items={[{ value: 'en', label: 'EN' }, { value: 'es', label: 'ES' }]} />}>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        <Button onClick={() => setPop(true)}>{lang === 'es' ? 'Novedades' : 'What’s new'}{news.count ? ` (${news.count})` : ''}</Button>
+        {page && <Button variant="ghost" onClick={() => setPage(false)}>Leave the page</Button>}
+      </div>
+      <ChangelogPopup open={pop} onClose={() => setPop(false)} entries={list} newIds={news.newIds} locale={lang} showAudience
+        onSeeAll={() => { setPop(false); setPage(true); }} />
+      {page && <NewsPage list={list} news={news} lang={lang} />}
+    </Panel>
+  );
+}
+
+function NewsPage({ list, news, lang }) {
+  useEffect(() => { news.open(); return news.leave; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <Changelog entries={list} group="week" newIds={news.newIds} locale={lang} showAudience toolbar={false} repoUrl="https://github.com/example/app" />;
 }

@@ -9,6 +9,7 @@ export { useShell } from "./shellContext.js";
 export { GroupedList } from "./GroupedList.jsx";
 export { cx } from "./cx.js";
 export * from "./icons.jsx";
+export { changelogLabels } from "./changelogLabels.js";
 export { useAutosave } from "./autosave.js";
 export { SaveStatus } from "./SaveStatus.jsx";
 export { useCountUp } from "./motion.js";
@@ -35,6 +36,7 @@ export { NavMenu, useNavMenu, arrangeNav, searchNav, navGroups, orderKeys, SHELL
 export { SectionTab, useCurrentSection } from "./SectionTab.jsx";
 export { titleParts } from "./title.js";
 export { filesFromPaste, fileAccepted, isImage, nameClipboardFile } from "./Attachments.jsx";
-export { Changelog, normalizeChangelog, changelogDay, CHANGE_TYPES } from "./Changelog.jsx";
+export { Changelog, ChangelogPopup, normalizeChangelog, changelogDay, CHANGE_TYPES } from "./Changelog.jsx";
+export { useChangelogUnread, unseenChanges, markChangesSeen, changelogSeenId } from "./changelogSeen.js";
 // Hand-written types (typed/index.d.ts) win for the names they declare.
 export { URL_EVENT, foldTotal, TITLE_STATUS, TitleStatusKey, PageTitleOptions, pageTitle, usePageTitle, TITLE_DOT, PageTitleProvider, useFavicon, Tone, ButtonVariant, ButtonProps, Button, BadgeProps, Badge, Panel, ChoiceItem, Tabs, StatCard, StatGrid, StageCards, Segmented, Input, Textarea, Select, SearchInput, Field, EmptyState, Skeleton, SkeletonStats, SkeletonRows, Banner, ErrorBanner, FilterOption, FilterMenu, filterSummary, RangeFilter, useSavedFilters, listParam, listValue, rangeParam, rangeBounds, matchesQuery, money, inRange, highlight, useUrlState, DataColumn, DataTable, ColumnDef, ColumnMenu, useColumnOrder, ColumnOrder, useUrlList, SearchIcon, XIcon, ChevronDownIcon, ChevronRightIcon, AlertIcon, CheckCircleIcon, InfoIcon, SidePane, SidePaneLayout, SplitPane, SplitPaneToggle, useSplitPane, Modal, OverlayProvider, ConfirmOptions, useConfirm, useAlert, useToast, Theme, useTheme, ThemeSwitch, AttachmentItem, RejectedFile, FileDrop, AttachmentGrid, checkFiles, formatBytes, Lightbox, usePasteFiles, CompareImages, timeAgo, Ago, MenuItem, MenuButton, copyText, CopyButton, Toolbar, useSavedPref, SessionUser, SessionProvider, useSession, LoginPage, AuthGate } from '../typed/index.js';

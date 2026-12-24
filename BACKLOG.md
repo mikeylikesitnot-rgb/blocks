@@ -43,6 +43,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-24: v0.121.0 What's new (BLK-126): `useChangelogUnread` (menu count, cleared on every device), `ChangelogPopup`, `Changelog group="week"` (highlights as cards, the rest folded, `foldBy`), `staffChangelog` / `staffCanSeeShot`, `SidebarLayout menuDot`, Spanish words. AutoDealer, TuroApp and Project Hub adopt it next
 - 2026-12-20: v0.114.0 Blocks without React (BLK-106): tokens also match `:host` (a shadow root gets them, the page around it doesn't), `.mk-input`/`.mk-select` size with border-box on any page, README "Without React", `demo/plain.html` (no script, one link); labadmin moved onto it 2026-12-21 (AIOps AA-037)
 - 2026-12-20: v0.113.2 Android kit: `build --url http://…` test builds open their server (cleartext reaches the project through sync, then the repo is put back), and the template's MainActivity saves cookies on pause so a sign-in survives a quick kill (BLK-119)
 - 2026-12-20: v0.113.1 webmail builds after its nightly update too (BLK-118), now that the Postbox key is on the mini

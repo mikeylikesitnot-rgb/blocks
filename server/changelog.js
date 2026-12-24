@@ -33,13 +33,44 @@ export function readChangelog(dir, { commits = {} } = {}) {
     if (!e || typeof e !== 'object' || Array.isArray(e) || typeof e.title !== 'string' || !e.title.trim()) continue;
     const img = (f) => (typeof f === 'string' && CHANGELOG_IMAGE.test(f) && isFile(join(dir, id, f)) ? `${id}/${f}` : null);
     const shots = (Array.isArray(e.shots) ? e.shots : [])
-      .map((s) => (s && typeof s === 'object' ? { label: typeof s.label === 'string' ? s.label : '', before: img(s.before), after: img(s.after) } : null))
+      .map((s) => (s && typeof s === 'object' ? { label: typeof s.label === 'string' ? s.label : '', before: img(s.before), after: img(s.after), ...(s.staff === true ? { staff: true } : {}) } : null))
       .filter((s) => s && (s.before || s.after));
     const links = { ...(e.links && typeof e.links === 'object' ? e.links : {}) };
     if (!links.commit && commits[id]) links.commit = commits[id];
     out.push({ ...e, id, links, shots });
   }
   return out;
+}
+
+/**
+ * The changelog as staff may see it, from readChangelog's list. Fails closed: only entries
+ * marked `"audience": "staff"`, only shots marked `"staff": true`, no commit or PR links, and
+ * a page link only when `canOpen(page)` says staff can open that page (without canOpen: none).
+ * Fields staff have no use for are dropped, so a new one never leaks by itself.
+ */
+export function staffChangelog(entries, { canOpen } = {}) {
+  return (Array.isArray(entries) ? entries : []).filter((e) => e?.audience === 'staff').map((e) => {
+    const page = typeof e.links?.page === 'string' && typeof canOpen === 'function' && canOpen(e.links.page) === true ? e.links.page : null;
+    return {
+      id: e.id, date: e.date, type: e.type, title: e.title, summary: e.summary, feature: e.feature,
+      highlight: e.highlight === true, audience: 'staff',
+      links: page ? { page } : {},
+      shots: (Array.isArray(e.shots) ? e.shots : []).filter((s) => s?.staff === true)
+        .map(({ label, before, after }) => ({ label, before, after })),
+    };
+  });
+}
+
+/**
+ * May staff see this picture (asked for by its address)? True only for a picture that
+ * staffChangelog would list. Check it in the image route; admins skip it.
+ */
+export function staffCanSeeShot(dir, id, file) {
+  if (!CHANGELOG_ID.test(id) || !CHANGELOG_IMAGE.test(file)) return false;
+  let e;
+  try { e = JSON.parse(readFileSync(join(dir, id, 'entry.json'), 'utf8')); } catch { return false; }
+  return e?.audience === 'staff' && Array.isArray(e.shots)
+    && e.shots.some((s) => s?.staff === true && (s.before === file || s.after === file));
 }
 
 /**
