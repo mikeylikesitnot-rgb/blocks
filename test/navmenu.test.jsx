@@ -235,7 +235,7 @@ describe('NavMenu', () => {
 
 describe('NavMenu searchExtra', () => {
   const recs = (q) => Promise.resolve(q.startsWith('ver') ? [
-    { section: 'Cars', items: [{ key: 25, label: '#25 2017 Nissan Versa', detail: 'YPP3474 · Snooze', href: '/fleet/25' }], more: { label: 'See all cars', href: '/fleet?q=ver' } },
+    { section: 'Cars', items: [{ key: 25, label: '#25 2017 Nissan Versa', detail: 'DMO3474 · Snooze', href: '/fleet/25' }], more: { label: 'See all cars', href: '/fleet?q=ver' } },
     { section: 'Trips', items: [] },
   ] : []);
 
@@ -256,7 +256,7 @@ describe('NavMenu searchExtra', () => {
       expect(sections(container)).toEqual(['Cars']);
       const link = container.querySelector('a.mk-nav-result');
       expect(link.getAttribute('href')).toBe('/fleet/25');
-      expect(link.textContent).toContain('YPP3474');
+      expect(link.textContent).toContain('DMO3474');
       expect(container.querySelector('a.mk-nav-more').textContent).toBe('See all cars');
       expect(screen.getByRole('status').textContent).toBe('0 pages, 1 more results');
     } finally { vi.useRealTimers(); }

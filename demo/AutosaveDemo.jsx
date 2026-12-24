@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAutosave, SaveStatus, Panel, Field, Input, Select, Textarea, Button, Modal, PageHeader } from '../src/index.js';
 
 /* A fake record saved to a fake server (600ms, can be told to fail), so every state can be tried. */
-const START = { name: 'Ana Lopez', vin: '3N1CN7AP5FL891596', status: 'Active', notes: 'Prefers texts.' };
+const START = { name: 'Ana Lopez', vin: '3N1CN7AP5FL900006', status: 'Active', notes: 'Prefers texts.' };
 
 function useFakeServer() {
   const [failNext, setFailNext] = useState(false);

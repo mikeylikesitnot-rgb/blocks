@@ -2,7 +2,7 @@
 /**
  * Every typed word must match somewhere in `fields`. Words match by prefix
  * of any word; digit-only terms match digits anywhere, so "2415" finds
- * plate SPT2415 and phone (214) 555-2415.
+ * plate DMO2415 and phone (214) 555-2415.
  *   rows.filter((r) => matchesQuery(q, [r.name, r.phone, r.vin]))
  */
 export function matchesQuery(query?: any, fields?: any): boolean;

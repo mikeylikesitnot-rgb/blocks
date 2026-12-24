@@ -163,7 +163,7 @@ function Demo() {
               <Button loading>Saving…</Button>
               <Button disabled>Disabled</Button>
               <Button variant="secondary" disabled>Disabled secondary</Button>
-              <CopyButton text="37 | CHEVROLET SILVERADO 2500HD LS 2003 | XLC6117 | 1GCHC23U23F258963" label="Copy car info" toast="Copied car info" />
+              <CopyButton text="37 | CHEVROLET SILVERADO 2500HD LS 2003 | DMO6117 | 1GCHC23U23F900002" label="Copy car info" toast="Copied car info" />
               <CopyButton variant="secondary" text="Hello">Copy</CopyButton>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 12 }}>

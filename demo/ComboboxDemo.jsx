@@ -8,7 +8,7 @@ const CUSTOMERS = [
 
 const VEHICLES = [
   ['v1', '2019 Toyota Camry SE', 'Stock 4411'], ['v2', '2017 Honda Accord EX', 'Stock 4398'], ['v3', '2015 Volkswagen Jetta', 'Stock 4380'],
-  ['v4', '2020 Ford F-150 XLT', 'Stock 4420'], ['v5', '2013 Hyundai Sonata', 'Stock 4302 · VIN …711809'],
+  ['v4', '2020 Ford F-150 XLT', 'Stock 4420'], ['v5', '2013 Hyundai Sonata', 'Stock 4302 · VIN …900007'],
 ].map(([value, label, detail]) => ({ value, label, detail, keywords: detail }));
 
 const LABELS = ['Urgent', 'Waiting on parts', 'Customer called', 'Paid', 'Detail done'].map((l) => ({ value: l.toLowerCase(), label: l }));
