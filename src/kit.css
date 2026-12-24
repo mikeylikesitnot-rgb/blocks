@@ -1022,6 +1022,15 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .mk-mark { background: var(--mk-mark); color: inherit; border-radius: 2px; padding: 0 1px; }
 
+/* FindBar + useFindText: drawn by the browser over the text, so the content is never changed. */
+::highlight(mk-find) { background-color: var(--mk-find, #fde68a); color: #1c1917; }
+::highlight(mk-find-now) { background-color: var(--mk-find-now, #f59e0b); color: #1c1917; }
+.mk-findbar { padding: var(--mk-space-1); background: var(--mk-surface); border: 1px solid var(--mk-border); border-radius: var(--mk-radius-lg); box-shadow: var(--mk-shadow-lg); }
+.mk-findbar-row { display: flex; align-items: center; gap: 2px; }
+.mk-findbar .mk-input { flex: 1; min-width: 0; height: var(--mk-h-sm); }
+.mk-findbar-count { padding: 0 var(--mk-space-2); font-size: var(--mk-text-sm); color: var(--mk-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mk-findbar-note { margin: 0; padding: var(--mk-space-1) var(--mk-space-2); font-size: var(--mk-text-sm); color: var(--mk-muted); }
+
 /* ───────── DataTable: table on desktop, card list under 768px ───────── */
 .mk-dt { overflow: hidden; background: var(--mk-surface); border: 1px solid var(--mk-border); border-radius: var(--mk-radius-lg); }
 .mk-dt-scroll { overflow-x: auto; }

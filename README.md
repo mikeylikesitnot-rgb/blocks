@@ -405,6 +405,9 @@ import { RichTextEditor, RichText } from '@mn/blocks/editor';
   hides their buttons and stops that markup being typed or pasted in. `minRows` (4) or
   `minHeight` (px), `storageKey` (user-resizable, height remembered), `resizable`, `id`,
   `ariaLabel`, `disabled`, `className`. Ctrl/Cmd+K opens the link form.
+- **A page of its own:** `look="page"` drops the border and the inner scroll, and `toolbarSlot={element}` draws the
+  toolbar above a title, say. Find inside it with `FindBar` and `useFindText(ref, words)` from the main entry; the
+  element behind `ref` must be there when the component that calls the hook mounts.
 - **HTML:** the same as AutoDealer and TuroApp saved before v0.7.0, so stored notes load and
   re-save unchanged (`test/editor.test.jsx` round-trips both apps' output). Links come out as
   `<a target="_blank" rel="noopener noreferrer" href="...">`; only http, https, mailto and tel links
@@ -976,12 +979,14 @@ Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-gu
 
 **v0.124.0 Switchboard client.** No breaking changes. `@mn/blocks/server/switchboard`: `createSwitchboard({ url, token, secret, store })` sends email, Slack, alerts, texts and push through Switchboard, and keeps what it can't deliver in your database until it can. `pushSender` takes `deliver` in place of `serviceAccount`. Why: docs/decisions/switchboard.md.
 
-**v0.128.0 Edit text really replaces (Project Hub PH-467).** No breaking changes. A line changed with Edit text or Find &
+**v0.128.0 Edit text really replaces (Project Hub PH-469).** No breaking changes. A line changed with Edit text or Find &
 replace loses its old words in every file the PDF workbench writes; before, they were covered and copy or search still
 found them. On a scan the pixels under the line are painted out too. A page where that isn't safe becomes a 200 dpi image
 and is named after the download, as with Redact. `buildPdf` and `splitPdf` do the same for `edit` marks, so pass
 `renderPage` (without it such a page is an error). Apps that test the workbench: Download no longer opens a dialog for
 edited lines, only for waiting deletions and redactions.
+
+**v0.127.0 Find in a page.** No breaking changes. New `FindBar` + `useFindText(ref, query)`: every match marked by the browser over the text, "2 of 5", next and previous; works over an open editor and never changes it. `RichTextEditor` and `MarkdownEditor` take `look="page"` (no border, as tall as the text) and `toolbarSlot` (an element to draw the toolbar in). First used by Project Hub's Papers.
 
 **v0.126.0 A shorter question list.** No breaking changes. `QaBoard` and `QuestionList` take `compact`: each question is its status, title and one quiet line; votes and views show above zero, the excerpt only while searching. `TagList` takes `max`. Off by default. First used by Project Hub's Forum.
 

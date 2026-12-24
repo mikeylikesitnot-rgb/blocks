@@ -1584,13 +1584,26 @@
       "fromRequest": null
     },
     {
+      "id": "BLK-131",
+      "name": "Find in a page, and an editor without a box",
+      "area": "Editor",
+      "status": "live",
+      "priority": "medium",
+      "since": "2026-12-24",
+      "description": "FindBar and useFindText find inside a page, a note or an open editor: every match is marked by the browser, with 2 of 5, next and previous, and the content is never changed. The rich text editors take look=\"page\" and toolbarSlot. First used by Project Hub's Papers. v0.127.0.",
+      "branch": "editor-find",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
+    },
+    {
       "id": "BLK-132",
       "name": "PDF Edit text removes the old words",
       "area": "PDF",
       "status": "live",
       "priority": "high",
       "since": "2026-12-24",
-      "description": "An edited line's old words are taken out of the saved PDF (and a scan's pixels under them painted) instead of being covered; a page where that isn't safe becomes an image, named after the download. The Download dialog no longer asks about old words. First used by Project Hub (PH-467). v0.128.0.",
+      "description": "An edited line's old words are taken out of the saved PDF (and a scan's pixels under them painted) instead of being covered; a page where that isn't safe becomes an image, named after the download. The Download dialog no longer asks about old words. First used by Project Hub (PH-469). v0.128.0.",
       "branch": "pdf-real-edit",
       "spec": null,
       "mockup": null,

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useEditor, useEditorState, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Button } from '../Button.jsx';
@@ -110,6 +111,9 @@ function readHeight(key) {
  * - extensions: extra Tiptap extensions added after StarterKit (MarkdownEditor passes Markdown and the task list).
  * - format: 'html' (default) or 'markdown'. Markdown needs the Markdown extension in `extensions`; value and
  *   onChange are then Markdown text. Use MarkdownEditor from '@mn/blocks/editor/markdown' rather than setting it here.
+ * - look: 'field' (default, a bordered box that scrolls) or 'page' (no border, as tall as its text, larger type): for a
+ *   document that fills its own page. Its toolbar sticks to the top of whatever scrolls.
+ * - toolbarSlot: an element to draw the toolbar in instead (above a title, say). null: not there yet, nothing is drawn.
  * - autoFocus: put the caret in the editor once it is ready (true = end of the text, 'start').
  */
 export function RichTextEditor({
@@ -117,6 +121,7 @@ export function RichTextEditor({
   minRows = 4, minHeight, storageKey, resizable = Boolean(storageKey),
   toolbar = DEFAULT_TOOLBAR, disable = [], className = '',
   extensions: extraExtensions, format = 'html', autoFocus = false,
+  look = 'field', toolbarSlot,
 }) {
   const html = value !== undefined ? value : content;
   const md = format === 'markdown';
@@ -260,8 +265,8 @@ export function RichTextEditor({
   if (minHeight) bodyStyle.minHeight = minHeight;
   if (resizable && height) bodyStyle.height = height;
 
-  return (
-    <div ref={wrapRef} className={cx('mk-rte', disabled && 'mk-rte-disabled', className)}>
+  const bar = (
+    <>
       {keys.length > 0 && (
         <div className="mk-rte-toolbar" role="toolbar" aria-label="Formatting">
           {keys.map((k, i) => {
@@ -323,6 +328,12 @@ export function RichTextEditor({
           {linkError && <p className="mk-rte-link-error" role="alert">{linkError}</p>}
         </div>
       )}
+    </>
+  );
+
+  return (
+    <div ref={wrapRef} className={cx('mk-rte', look === 'page' && 'mk-rte-page', disabled && 'mk-rte-disabled', className)}>
+      {toolbarSlot === undefined ? bar : toolbarSlot && createPortal(bar, toolbarSlot)}
 
       <div
         ref={bodyRef}

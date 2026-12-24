@@ -27,9 +27,12 @@ export function editorExtensions({ disable }?: {
  * - extensions: extra Tiptap extensions added after StarterKit (MarkdownEditor passes Markdown and the task list).
  * - format: 'html' (default) or 'markdown'. Markdown needs the Markdown extension in `extensions`; value and
  *   onChange are then Markdown text. Use MarkdownEditor from '@mn/blocks/editor/markdown' rather than setting it here.
+ * - look: 'field' (default, a bordered box that scrolls) or 'page' (no border, as tall as its text, larger type): for a
+ *   document that fills its own page. Its toolbar sticks to the top of whatever scrolls.
+ * - toolbarSlot: an element to draw the toolbar in instead (above a title, say). null: not there yet, nothing is drawn.
  * - autoFocus: put the caret in the editor once it is ready (true = end of the text, 'start').
  */
-export function RichTextEditor({ value, content, onChange, onUpdate, id, ariaLabel, disabled, minRows, minHeight, storageKey, resizable, toolbar, disable, className, extensions: extraExtensions, format, autoFocus, }?: {
+export function RichTextEditor({ value, content, onChange, onUpdate, id, ariaLabel, disabled, minRows, minHeight, storageKey, resizable, toolbar, disable, className, extensions: extraExtensions, format, autoFocus, look, toolbarSlot, }?: {
     value?: any;
     content?: any;
     onChange?: any;
@@ -47,6 +50,8 @@ export function RichTextEditor({ value, content, onChange, onUpdate, id, ariaLab
     extensions?: any;
     format?: string;
     autoFocus?: boolean;
+    look?: string;
+    toolbarSlot?: any;
 }): import("react").JSX.Element;
 export const LINK_PROTOCOLS: string[];
 export const DEFAULT_TOOLBAR: string[];

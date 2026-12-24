@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "type": "feature",
+  "feature": "BLK-131",
+  "title": "Find in a page",
+  "summary": "A small find box marks every match in a page or a note, with next and previous. The editor can also fill a page without a border."
+}
