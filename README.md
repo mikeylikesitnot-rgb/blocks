@@ -965,7 +965,16 @@ npm install
 npm run dev       # demo of every component at http://localhost:5173
 npm test          # vitest (includes the CATALOG.md check)
 npm run catalog   # rewrite CATALOG.md after adding or changing an export
+npm run pdf:corpus  # by hand, after changing src/pdf: the PDF engine against 1,077 real test PDFs
 ```
+
+`npm run pdf:corpus` (Project Hub PH-471) opens, draws, saves, edits and redacts each PDF in the pdf.js project's test
+folder with the real `src/pdf` code and lists what goes wrong in `~/.cache/mn-blocks/pdf-corpus/report.md`. It isn't in
+`verify` and never fails a build: run it before and after a change, and the second report opens with what is new and what
+is gone (the first is kept as `report-previous.md`). The first run downloads about 150 MB;
+the PDFs stay in that cache folder, pinned to one pdf.js commit, and are never committed. `-- --only <part of a name>`
+runs a few, `-- --dir <folder>` your own files (both write `report-partial.md`); the other options are at the top of `scripts/pdf-corpus.mjs`. It runs
+in Node, with a canvas in place of the browser's, so check how something looks in the demo too.
 
 [CATALOG.md](CATALOG.md) lists every export in one line each, for agents and apps to
 read instead of the source. It is generated from `scripts/catalog.mjs`: a new export

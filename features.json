@@ -1608,6 +1608,19 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-133",
+      "name": "PDF engine stress test",
+      "area": "PDF",
+      "status": "live",
+      "priority": "medium",
+      "since": "2026-12-24",
+      "description": "npm run pdf:corpus runs the PDF page's engine over the pdf.js project's 1,077 test PDFs: opens, draws, saves, edits and redacts each one and lists what goes wrong. By hand only, not in verify. The PDFs are downloaded once, at a pinned version, to a cache folder outside the repo. Project Hub PH-471.",
+      "branch": "pdf-corpus",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

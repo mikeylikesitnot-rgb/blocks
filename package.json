@@ -177,6 +177,7 @@
     "catalog:check": "node scripts/catalog.mjs --check",
     "verify": "npm run catalog:check && npm run types:check && npm test && npm run test:browser && npm run build:demo",
     "test:browser": "MK_BROWSER_TESTS=1 vitest run test/plain-css.test.js",
+    "pdf:corpus": "node scripts/pdf-corpus.mjs",
     "types": "node scripts/types.mjs",
     "types:check": "node scripts/types.mjs --check"
   },
