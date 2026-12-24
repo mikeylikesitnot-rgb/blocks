@@ -209,6 +209,22 @@ browser's find-in-page opens a closed section on a match.
 `plain` rows; several sections open at once unless you pass `single`. `saveKey` remembers which are open in
 this browser. Pass `open` + `onToggle` (or `value` + `onChange`) to control them.
 
+## Split pane
+
+v0.119.0+. A list and its content side by side, with a divider to drag and a way to hide the list:
+
+```jsx
+<SplitPane persistKey="app.chats.split" sideLabel="Chats" defaultWidth={352} minWidth={260}
+  side={<><SplitPaneToggle hideLabel="Hide chats" /><ChatList /></>}>
+  <SplitPaneToggle showLabel="Show chats" />
+  <Chat />
+</SplitPane>
+```
+
+The divider takes ← / →, Home / End, and Enter or a double-click to reset; it keeps working over an `<iframe>`.
+Hiding never remounts either panel. Give it a height, and show one panel at a time on phones. For a pane that
+opens beside a page (a chat next to a record), use `SidePane`.
+
 ## Phone tab bar and breadcrumbs
 
 v0.108.0+. On phones (under 640px) `SidebarLayout` can show a labelled tab bar along the bottom for the

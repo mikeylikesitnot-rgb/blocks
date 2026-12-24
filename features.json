@@ -1492,6 +1492,18 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-124",
+      "name": "Split pane with a divider to drag",
+      "area": "Layout",
+      "status": "live",
+      "since": "2026-12-23",
+      "description": "SplitPane puts a list beside its content with a divider to drag (it keeps working over an embedded page), keyboard control, double-click to reset, and room always kept for the content. SplitPaneToggle hides the list and brings it back at the same width. Width and hidden are remembered per browser. First used by Project Hub's Chats page. v0.119.0.",
+      "branch": "split-pane",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

@@ -14,7 +14,7 @@ From the 2026-12-18 app review (in build order):
    - [ ] `usePoll(fn, ms, { pauseHidden })` (Project Hub has `setInterval` in 23 web files)
 3. **BLK-105 UI pieces from Postbox and Project Hub:** As the owner, I want the generic pieces Postbox and Project Hub built for themselves in Blocks, so any app can use them.
    - [x] `ContextMenu`: done in BLK-109
-   - [ ] `PaneResizer` + `usePaneWidth` (drag-to-resize split views, remembered; Postbox `components.tsx`)
+   - [x] `PaneResizer` + `usePaneWidth`: done in BLK-124 as `SplitPane` (Postbox's split views can move onto it)
    - [x] `ShortcutSheet` and `CommandPalette`: done in BLK-111
    - [x] `ChipInput`: done in BLK-112 (webmail's RecipientInput can move onto it)
    - [ ] Move `qa/TagInput` (Q&A board tags) onto `ChipInput`, and AutoDealer's `VehiclePicker` onto `Combobox`
@@ -47,6 +47,7 @@ Before the review:
 - 2026-12-20: v0.113.2 Android kit: `build --url http://…` test builds open their server (cleartext reaches the project through sync, then the repo is put back), and the template's MainActivity saves cookies on pause so a sign-in survives a quick kill (BLK-119)
 - 2026-12-20: v0.113.1 webmail builds after its nightly update too (BLK-118), now that the Postbox key is on the mini
 - 2026-12-20: v0.113.0 ops/apps.mjs: a code-repo with `"build": true` runs `npm run build` after pulling and `npm ci` (BLK-118), so the Hub's nightly update rebuilds AutoDealer's and TuroApp's APKs on the mini; a failed build reads as pending and is retried. webmail stays off until its Postbox key is on the mini (a build without it empties dist/app)
+- 2026-12-23: v0.119.0 Split pane (BLK-124): `SplitPane` (a list and its content with a divider to drag, also over an iframe; keyboard, reset, `minMain`, remembered per browser), `SplitPaneToggle` (hide and bring back) and `useSplitPane`. First used by Project Hub's Chats page
 - 2026-12-20: v0.112.0 MenuButton `className` adds to the trigger's button classes instead of replacing them (BLK-117); new `unstyled` keeps the old replace behaviour (Breadcrumbs uses it)
 - 2026-12-20: v0.111.0 Public site kit (BLK-115): `@mn/blocks/site` + `site.css` with `SiteHeader` (mega menu, phone drill-down menu, sticky), `Hero`, `Section`, `FeatureGrid`, `LogoStrip`, `Stats`, `Testimonials`, `Pricing`, `Faq`, `CtaBand`, `SiteFooter`; demo Site tab; spec [docs/specs/blk-115-site.md](docs/specs/blk-115-site.md)
 - 2026-12-20: v0.110.0 Date pickers (BLK-116): `DatePicker` (typed or picked day, min/max/isDisabled, in Field), `DateRangePicker` (presets, From/To, two months), `DateRangeFilter` with `dateRangeParam`/`dateRangeValue` (presets stay rolling in the URL), `Calendar`, and day helpers (`inDateRange`, `resolveRange`, `parseDay`); spec [docs/specs/blk-116-dates.md](docs/specs/blk-116-dates.md)

@@ -1366,3 +1366,15 @@ a.mk-att-name:hover { text-decoration: underline; }
 .mk-sidepane-resize::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background 0.15s; }
 .mk-sidepane-resize:hover::after, .mk-sidepane-resize:focus-visible::after { background: var(--mk-primary); }
 .mk-sidepane-resizing, .mk-sidepane-resizing * { cursor: col-resize !important; user-select: none !important; }
+
+/* ── SplitPane: a list and its content with a divider to drag ──────────────────────────────────────── */
+.mk-split { display: flex; flex: 1 1 auto; width: 100%; height: 100%; min-width: 0; min-height: 0; }
+.mk-split-side { display: flex; flex-direction: column; flex: none; box-sizing: border-box; min-height: 0; overflow: hidden; border-right: 1px solid var(--mk-border); }
+.mk-split-side[hidden] { display: none !important; }
+.mk-split-main { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; }
+.mk-split-handle { position: relative; z-index: 2; flex: none; width: 8px; margin: 0 -4px; cursor: col-resize; touch-action: none; outline: none !important; /* the bar below is the focus mark; an app's own focus ring would double it */ }
+.mk-split-handle::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background 0.15s; }
+.mk-split-handle:hover::after, .mk-split-handle:focus-visible::after, .mk-split-resizing .mk-split-handle::after { background: var(--mk-primary); }
+.mk-split-resizing, .mk-split-resizing * { cursor: col-resize !important; user-select: none !important; }
+/* An iframe under the pointer would take the drag. */
+.mk-split-resizing iframe { pointer-events: none !important; }

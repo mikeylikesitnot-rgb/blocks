@@ -134,6 +134,14 @@ export function SidePane(p: {
   closeLabel?: string; backLabel?: string; className?: string; bodyClassName?: string;
 }): ReactNode;
 export function SidePaneLayout(p: { pane?: ReactNode; children?: ReactNode; className?: string; mainClassName?: string }): ReactNode;
+/** v0.119.0: a list and its content side by side, with a divider to drag and a way to hide the list. */
+export function SplitPane(p: {
+  side: ReactNode; children?: ReactNode; sideLabel?: string; defaultWidth?: number; minWidth?: number; maxWidth?: number; minMain?: number;
+  hidden?: boolean; defaultHidden?: boolean; onHiddenChange?: (hidden: boolean) => void; onWidthChange?: (w: number | null) => void;
+  persistKey?: string; resizeLabel?: string; className?: string; sideClassName?: string; mainClassName?: string;
+}): ReactNode;
+export function SplitPaneToggle(p: { hideLabel?: string; showLabel?: string; size?: "xs" | "sm" | "md" | "lg"; className?: string }): ReactNode;
+export function useSplitPane(): { hidden: boolean; setHidden: (hidden: boolean) => void; width: number; sideId: string } | null;
 export function Modal(p: { open: boolean; onClose?: () => void; title?: ReactNode; subtitle?: ReactNode; children?: ReactNode; footer?: ReactNode; size?: "sm" | "md" | "lg" | "xl" | "full"; side?: "center" | "right"; className?: string }): ReactNode;
 export function OverlayProvider(p: { children?: ReactNode }): ReactNode;
 export interface ConfirmOptions { title: string; body?: ReactNode; confirmLabel?: string; cancelLabel?: string; danger?: boolean }

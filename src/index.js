@@ -38,6 +38,7 @@ export { NavMenu, useNavMenu, arrangeNav, searchNav, navGroups, orderKeys, foldT
 export { useShell } from './shellContext.js';
 export { SectionTab, useCurrentSection } from './SectionTab.jsx';
 export { SidePane, SidePaneLayout } from './SidePane.jsx';
+export { SplitPane, SplitPaneToggle, useSplitPane } from './SplitPane.jsx';
 export { FilterMenu, filterSummary } from './FilterMenu.jsx';
 export { GroupedList } from './GroupedList.jsx';
 export { useTheme } from './theme.js';
