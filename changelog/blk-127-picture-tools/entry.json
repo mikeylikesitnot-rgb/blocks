@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-24",
+  "type": "feature",
+  "feature": "BLK-127",
+  "title": "Picture editing tools for Project Hub and SnagIt",
+  "summary": "One shared set of tools for picking words off a picture, finding private details, reading barcodes, and turning or resizing. Project Hub Images and SnagIt both use it.",
+  "highlight": false
+}

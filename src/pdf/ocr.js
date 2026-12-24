@@ -27,6 +27,12 @@ export function ocrEngine(cfg) {
   return engine;
 }
 
+/** Report reading progress (0..1) to `fn` until the returned function is called. */
+export function watchOcr(fn) {
+  onProgress = fn || null;
+  return () => { onProgress = null; };
+}
+
 /** Stop the worker (Cancel); the next read starts a new one. Callers race their read against their own cancel,
     because tesseract.js leaves a job that was running when its worker is terminated pending forever. */
 export async function stopOcr() {

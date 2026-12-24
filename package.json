@@ -1,6 +1,6 @@
 {
   "name": "@mn/blocks",
-  "version": "0.121.2",
+  "version": "0.122.0",
   "description": "Blocks: Michael's shared building blocks. React UI (tokens, components, login page, attachments, optional rich text editor), Express server pieces (auth, email, rate limits), mail bridge (any IMAP mailbox into Gmail), siteapi (any website to a JSON API), ops scripts (nightly VPS backup) and a one-line-per-export CATALOG.md.",
   "type": "module",
   "license": "UNLICENSED",
@@ -56,6 +56,18 @@
     "./pdf/sign": {
       "types": "./types/src/pdf/sign.d.ts",
       "default": "./src/pdf/sign.js"
+    },
+    "./image": {
+      "types": "./types/src/image/index.d.ts",
+      "default": "./src/image/index.js"
+    },
+    "./image/ocr": {
+      "types": "./types/src/image/ocr.d.ts",
+      "default": "./src/image/ocr.js"
+    },
+    "./image/codes": {
+      "types": "./types/src/image/codes-reader.d.ts",
+      "default": "./src/image/codes-reader.js"
     },
     "./package.json": "./package.json",
     "./server": {
@@ -183,7 +195,8 @@
     "react": ">=18",
     "react-dom": ">=18",
     "sanitize-html": "^2.17.0",
-    "tesseract.js": "^7.0.0"
+    "tesseract.js": "^7.0.0",
+    "zxing-wasm": "^3.1.0"
   },
   "devDependencies": {
     "@tesseract.js-data/eng": "^1.0.0",
@@ -217,7 +230,8 @@
     "tesseract.js": "^7.0.0",
     "typescript": "6.0.3",
     "vite": "^6.3.5",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "zxing-wasm": "^3.1.9"
   },
   "peerDependenciesMeta": {
     "@tiptap/extension-list": {
@@ -275,6 +289,9 @@
       "optional": true
     },
     "tesseract.js": {
+      "optional": true
+    },
+    "zxing-wasm": {
       "optional": true
     }
   }
