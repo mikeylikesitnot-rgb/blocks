@@ -3,7 +3,7 @@ import { cx } from '../cx.js';
 import { Badge } from '../Badge.jsx';
 import { Button } from '../Button.jsx';
 import { PageHeader, Segmented, Toolbar } from '../Layout.jsx';
-import { Input, SearchInput, Field } from '../Inputs.jsx';
+import { Input, SearchInput, Select, Field } from '../Inputs.jsx';
 import { FilterMenu } from '../FilterMenu.jsx';
 import { Banner, EmptyState, Skeleton } from '../States.jsx';
 import { useConfirm, useToast } from '../Overlay.jsx';
@@ -62,6 +62,8 @@ function useDebounced(value, ms) {
  * fetches the question again.
  * formatPosts: posts show typed lists, steps, "Label:" lines and **bold** as real lists and headings; what
  * is saved, and what Edit opens, doesn't change. A post that starts "Short answer:" shows it set apart.
+ * compact: a short list, two lines a question with its status first, and a sort menu in place of the row
+ * of sort buttons; on phones the status tabs scroll sideways.
  * collapseAnswered: once a question has an answer, a long question shows about 6 lines and Show more.
  */
 export function QaBoard({
@@ -78,6 +80,7 @@ export function QaBoard({
   questionExtra = null,
   formatPosts = false,
   collapseAnswered = false,
+  compact = false,
   className = '',
 }) {
   const client = useMemo(() => clientProp || qaClient(apiBase), [clientProp, apiBase]);
@@ -114,7 +117,7 @@ export function QaBoard({
         ? <AskView {...shared} />
         : id
           ? <QuestionView key={id} id={id} {...shared} answerExtra={answerExtra} questionExtra={questionExtra} formatPosts={formatPosts} collapseAnswered={collapseAnswered} />
-          : <ListView {...shared} title={title} subtitle={subtitle} urlKey={urlKey} hrefFor={hrefFor} statuses={statuses} actions={actions} />}
+          : <ListView {...shared} title={title} subtitle={subtitle} urlKey={urlKey} hrefFor={hrefFor} statuses={statuses} actions={actions} compact={compact} />}
     </div>
   );
 }
@@ -126,7 +129,7 @@ function SignInButton({ onSignIn, children }) {
 
 // ---- list ------------------------------------------------------------------
 
-function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, title, subtitle, urlKey, hrefFor, statuses, actions }) {
+function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, title, subtitle, urlKey, hrefFor, statuses, actions, compact }) {
   const [sort, setSort] = useUrlState(`${urlKey}Sort`, 'active');
   const firstStatus = statuses?.length ? statuses[0].value : '';
   const [statusRaw, setStatus] = useUrlState(`${urlKey}Status`, firstStatus);
@@ -142,6 +145,7 @@ function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, tit
   const [state, setState] = useState({ loading: true, error: null, data: null });
   const [reload, setReload] = useState(0);
   const seq = useRef(0);
+  const tabsRef = useRef(null);
 
   useEffect(() => { if (typed !== q) patchUrl({ [`${urlKey}Q`]: typed || null, [`${urlKey}Page`]: null }); }, [typed]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setText(q); }, [q]);
@@ -166,6 +170,13 @@ function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, tit
     const n = counts?.[s.value];
     return { ...s, label: n != null ? `${s.label} ${n}` : s.label };
   }), [statuses, counts]);
+
+  // The tabs may scroll sideways (compact, on a phone): keep the chosen one in view.
+  useEffect(() => {
+    const row = tabsRef.current?.firstElementChild;
+    const on = row?.querySelector('[aria-pressed="true"]');
+    if (on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+  }, [status, counts]);
 
   const setPage = (p) => { patchUrl({ [`${urlKey}Page`]: p > 1 ? p : null }); try { window.scrollTo(0, 0); } catch { /* jsdom */ } };
   const changeSort = (v) => { setSort(v); patchUrl({ [`${urlKey}Page`]: null }); };
@@ -194,17 +205,19 @@ function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, tit
     return opts;
   }, [tags, tagFilter]);
   const askButton = viewer
-    ? <Button icon={PlusIcon} onClick={() => go('ask')}>{askLabel}</Button>
+    ? <Button icon={PlusIcon} variant={compact && actions ? 'secondary' : undefined} onClick={() => go('ask')}>{askLabel}</Button>
     : viewer === null ? <SignInButton onSignIn={onSignIn}>Sign in to ask</SignInButton> : null;
 
-  return (
+  const list = (
     <>
       <PageHeader title={title} subtitle={subtitle} actions={actions ? <div className="mk-qa-header-actions">{actions}{askButton}</div> : askButton} />
       {statuses?.length > 0 && (
-        <Segmented label="Show questions" items={statusItems} value={status} onChange={changeStatus} className="mk-qa-status" />
+        <div ref={tabsRef}><Segmented label="Show questions" items={statusItems} value={status} onChange={changeStatus} className="mk-qa-status" /></div>
       )}
-      <Toolbar right={data ? `${data.total.toLocaleString()} ${data.total === 1 ? 'question' : 'questions'}` : null}>
-        <Segmented label="Sort questions" items={QA_SORT_ITEMS} value={sort} onChange={changeSort} />
+      <Toolbar className={cx(!q && !tagFilter.length && 'mk-qa-whole')} right={data ? `${data.total.toLocaleString()} ${data.total === 1 ? 'question' : 'questions'}` : null}>
+        {compact
+          ? <Select aria-label="Sort questions" value={sort} onChange={(e) => changeSort(e.target.value)}>{QA_SORT_ITEMS.map((s) => <option key={s.value} value={s.value}>{s.value === 'unanswered' ? s.label : `Sort: ${s.label}`}</option>)}</Select>
+          : <Segmented label="Sort questions" items={QA_SORT_ITEMS} value={sort} onChange={changeSort} />}
         <FilterMenu label="Tags" allLabel="All tags" options={tagOptions} value={tagFilter} onChange={changeTags} search={8} searchPlaceholder="Find a tag" />
         <SearchInput value={text} onChange={setText} placeholder="Search questions" className="mk-qa-search" />
       </Toolbar>
@@ -218,6 +231,7 @@ function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, tit
         hrefFor={hrefFor}
         onTag={addTag}
         query={q}
+        compact={compact}
         filtered={filtered}
         onClearFilters={clear}
         empty={<EmptyState title="No questions yet" body="Ask the first one." action={askButton} />}
@@ -231,6 +245,7 @@ function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, tit
       )}
     </>
   );
+  return compact ? <div className="mk-qa-compact">{list}</div> : list;
 }
 
 // ---- ask / edit --------------------------------------------------------------

@@ -21,4 +21,5 @@ export function QaBoard(p: { apiBase?: string; /** In place of apiBase: a qaClie
   answerExtra?: ((answer: QaBoardAnswer, ctx: { question: QaBoardQuestion; reload: () => void }) => ReactNode) | null;
   questionExtra?: ((question: QaBoardQuestion, ctx: { reload: () => void }) => ReactNode) | null; statuses?: QaStatusItem[] | null;
   /** v0.123.0: show typed lists, steps, labels and bold as real ones; saved text doesn't change. */ formatPosts?: boolean;
-  /** v0.123.0: a long question shows about 6 lines and Show more once it has an answer. */ collapseAnswered?: boolean; className?: string }): ReactNode;
+  /** v0.123.0: a long question shows about 6 lines and Show more once it has an answer. */ collapseAnswered?: boolean;
+  /** v0.126.0: a short list, two lines a question with its status first. */ compact?: boolean; className?: string }): ReactNode;

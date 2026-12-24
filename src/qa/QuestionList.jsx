@@ -4,20 +4,54 @@ import { CheckIcon } from '../icons.jsx';
 import { EmptyState, SkeletonRows } from '../States.jsx';
 import { highlight } from '../highlight.jsx';
 import { Ago } from '../time.jsx';
+import { dropBoldMarks } from './format.js';
 
 export { timeAgo, Ago } from '../time.jsx';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+/** A question's one status, as [label, Badge tone]: the first that applies. */
+function statusOf(q) {
+  if (q.accepted) return ['Answered', 'success'];
+  if (q.closed) return ['Closed', 'neutral'];
+  if (q.answerCount > 0) return ['Has an answer', 'info'];
+  if (q.meta?.blocking) return ['Waiting on you', 'warning'];
+  return ['Open', 'neutral'];
+}
+
+/** One question on two lines (QuestionList compact): status, title, then who, when and a few tags. */
+function CompactRow({ q, href, open, onTag, query }) {
+  const [status, tone] = statusOf(q);
+  return (
+    <li className="mk-qa-crow">
+      <Badge tone={tone} dot className="mk-qa-crow-status">{status}</Badge>
+      <div className="mk-qa-crow-main">
+        <h3 className="mk-qa-row-title"><a href={href || '#'} onClick={open}>{highlight(q.title, query)}</a></h3>
+        {/* While searching, the match may only be in the text. */}
+        {query && q.excerpt && <p className="mk-qa-row-excerpt">{highlight(dropBoldMarks(q.excerpt), query)}</p>}
+        <div className="mk-qa-crow-foot">
+          <span className="mk-qa-crow-by" title={q.authorName}>{q.meta?.project || q.authorName}</span>
+          <Ago value={q.createdAt} />
+          {q.score > 0 && <span>{plural(q.score, 'vote', 'votes')}</span>}
+          {q.views > 0 && <span>{plural(q.views, 'view', 'views')}</span>}
+          <TagList tags={q.tags} onTag={onTag} max={2} />
+        </div>
+      </div>
+    </li>
+  );
+}
+
 /**
  * The board's question rows: votes, answers (green when one is accepted) and
  * views beside the title, excerpt, tags, author and time. Stacks on phones.
  *   <QuestionList items={list.items} onOpen={(q) => go(q.id)} onTag={addTag} query={q} />
+ * compact: two lines a question instead (status, title, who, when, two tags); votes and views only
+ * above zero, the excerpt only while searching.
  * hrefFor(q) makes each title a real link (open in a new tab); onOpen still handles a plain click.
  */
 export function QuestionList({
   items = [], loading = false, error, onRetry, onOpen, onTag, hrefFor, query = '',
-  filtered = false, onClearFilters, empty, className = '',
+  filtered = false, onClearFilters, empty, compact = false, className = '',
 }) {
   if (loading && !items.length) return <SkeletonRows rows={5} cols={3} />;
   if (error && !items.length) return <EmptyState variant="error" body={error.message || String(error)} onRetry={onRetry} />;
@@ -36,6 +70,7 @@ export function QuestionList({
           e.preventDefault();
           onOpen(q);
         };
+        if (compact) return <CompactRow key={q.id} q={q} href={href} open={open} onTag={onTag} query={query} />;
         return (
           <li key={q.id} className="mk-qa-row">
             <div className="mk-qa-stats" aria-label={`${plural(q.score, 'vote', 'votes')}, ${plural(q.answerCount, 'answer', 'answers')}, ${plural(q.views, 'view', 'views')}`}>
@@ -67,18 +102,20 @@ export function QuestionList({
   );
 }
 
-/** Tags as small pills; with onTag each one is a button that filters by it. */
-export function TagList({ tags = [], onTag }) {
+/** Tags as small pills; with onTag each one is a button that filters by it. max shows that many, then "+3". */
+export function TagList({ tags = [], onTag, max = Infinity }) {
   if (!tags.length) return null;
+  const more = tags.slice(max);
   return (
     <ul className="mk-qa-tag-list" aria-label="Tags">
-      {tags.map((t) => (
+      {tags.slice(0, max).map((t) => (
         <li key={t}>
           {onTag
             ? <button type="button" className="mk-qa-tag mk-qa-tag-btn" onClick={() => onTag(t)} title={`Show questions tagged ${t}`}>{t}</button>
             : <span className="mk-qa-tag">{t}</span>}
         </li>
       ))}
+      {more.length > 0 && <li className="mk-qa-tag-more" title={more.join(', ')}>+{more.length}<span className="mk-sr-only"> more: {more.join(', ')}</span></li>}
     </ul>
   );
 }

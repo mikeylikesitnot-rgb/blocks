@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "type": "improvement",
+  "feature": "BLK-130",
+  "title": "A shorter question list",
+  "summary": "A Q&A board can show each question on two lines, with its status first. Boards turn it on themselves."
+}

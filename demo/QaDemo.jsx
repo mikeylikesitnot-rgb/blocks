@@ -17,6 +17,7 @@ const STATUSES = [QA_STATUS_ITEMS[0], { value: 'mine', label: 'Mine' }, ...QA_ST
 /* The real board on an in-browser store. Switch who is signed in to try the permissions. */
 export function QaDemo() {
   const [who, setWho] = useState('ana');
+  const [compact, setCompact] = useState(true);
   const [ready, setReady] = useState(false);
   const [rev, setRev] = useState(0);
   const { clock, store } = useMemo(() => {
@@ -41,8 +42,9 @@ export function QaDemo() {
           onChange={(v) => { setWho(v); setRev((r) => r + 1); }}
           items={[{ value: 'ana', label: 'Ana' }, { value: 'ben', label: 'Ben' }, { value: 'mod', label: 'Moderator' }, { value: 'out', label: 'Signed out' }]}
         />
+        <Segmented label="List" value={compact ? 'compact' : 'full'} onChange={(v) => setCompact(v === 'compact')} items={[{ value: 'compact', label: 'Compact list' }, { value: 'full', label: 'Full list' }]} />
       </Toolbar>
-      {ready && <QaBoard key={rev} client={live} statuses={STATUSES} formatPosts collapseAnswered
+      {ready && <QaBoard key={rev} client={live} statuses={STATUSES} formatPosts collapseAnswered compact={compact}
         actions={<Button variant="secondary" onClick={() => toast('An app opens its own ask flow here')}>Ask with a helper</Button>}
         answerExtra={(a) => (a.accepted ? <span>Sources: the team wiki (an app’s answerExtra)</span> : null)}
         questionExtra={(q, { reload }) => (!q.answers?.length ? <Button variant="ghost" size="sm" onClick={reload}>Check for answers (an app’s questionExtra)</Button> : null)}

@@ -364,3 +364,40 @@ describe('QuestionList and helpers', () => {
     expect(fetch.mock.calls[2][0]).toBe('/api/qa/questions?sort=votes&tag=a%2Cb&q=tax&page=2');
   });
 });
+
+describe('compact list', () => {
+  const row = { id: 1, title: 'A question with a long enough title', excerpt: 'Two things: **DNS** first', tags: ['a', 'b', 'c', 'd'], authorName: 'Claude · hub · mini', score: 0, answerCount: 0, views: 0, createdAt: new Date().toISOString(), accepted: false, closed: false, meta: { project: 'hub', blocking: true } };
+  const show = (o = {}, props = {}) => { cleanup(); render(<QuestionList compact items={[{ ...row, ...o }]} {...props} />); return document.querySelector('.mk-qa-crow'); };
+
+  it('gives each question one status', () => {
+    const status = (o) => show(o).querySelector('.mk-badge').textContent;
+    expect(status()).toBe('Waiting on you');
+    expect(status({ meta: null })).toBe('Open');
+    expect(status({ answerCount: 1 })).toBe('Has an answer');
+    expect(status({ closed: true })).toBe('Closed');
+    expect(status({ accepted: true, answerCount: 1, closed: true })).toBe('Answered');
+  });
+
+  it('leaves out zeros and the excerpt, and folds tags past two', () => {
+    const el = show();
+    expect(el.textContent).not.toMatch(/vote|view|DNS/);
+    expect(el.querySelector('.mk-qa-crow-by').textContent).toBe('hub');
+    expect(el.querySelectorAll('.mk-qa-tag')).toHaveLength(2);
+    expect(el.querySelector('.mk-qa-tag-more').textContent).toBe('+2 more: c, d');
+    expect(show({ score: -1 }).textContent).not.toMatch(/vote/);
+    expect(show({ score: 1, views: 3 }).textContent).toMatch(/1 vote3 views/);
+  });
+
+  it('shows the excerpt while searching, without ** marks', () => {
+    expect(show({}, { query: 'dns' }).querySelector('.mk-qa-row-excerpt').textContent).toBe('Two things: DNS first');
+    expect(show({ excerpt: 'See src/**/*.ts and **a phrase that is cu…' }, { query: 'see' }).querySelector('.mk-qa-row-excerpt').textContent).toBe('See src/**/*.ts and a phrase that is cu…');
+  });
+
+  it('QaBoard compact sorts from a menu and still filters by tag', async () => {
+    await board(ANA, { compact: true, statuses: QA_STATUS_ITEMS.slice(1) });
+    fireEvent.change(await screen.findByLabelText('Sort questions'), { target: { value: 'votes' } });
+    await waitFor(() => expect(window.location.search).toContain('qaSort=votes'));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'email' }))[0]);
+    await waitFor(() => expect(window.location.search).toContain('qaTag=email'));
+  });
+});

@@ -17,9 +17,11 @@
  * fetches the question again.
  * formatPosts: posts show typed lists, steps, "Label:" lines and **bold** as real lists and headings; what
  * is saved, and what Edit opens, doesn't change. A post that starts "Short answer:" shows it set apart.
+ * compact: a short list, two lines a question with its status first, and a sort menu in place of the row
+ * of sort buttons; on phones the status tabs scroll sideways.
  * collapseAnswered: once a question has an answer, a long question shows about 6 lines and Show more.
  */
-export function QaBoard({ apiBase, client: clientProp, title, subtitle, urlKey, onSignIn, askLabel, statuses, actions, answerExtra, questionExtra, formatPosts, collapseAnswered, className, }?: {
+export function QaBoard({ apiBase, client: clientProp, title, subtitle, urlKey, onSignIn, askLabel, statuses, actions, answerExtra, questionExtra, formatPosts, collapseAnswered, compact, className, }?: {
     apiBase?: string;
     client?: any;
     title?: string;
@@ -33,6 +35,7 @@ export function QaBoard({ apiBase, client: clientProp, title, subtitle, urlKey, 
     questionExtra?: any;
     formatPosts?: boolean;
     collapseAnswered?: boolean;
+    compact?: boolean;
     className?: string;
 }): import("react").JSX.Element;
 /** Status tabs for QaBoard's `statuses` prop; 'all' is every question. Pick the ones a board needs. */

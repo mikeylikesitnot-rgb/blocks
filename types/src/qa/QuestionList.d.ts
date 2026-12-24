@@ -3,9 +3,11 @@
  * The board's question rows: votes, answers (green when one is accepted) and
  * views beside the title, excerpt, tags, author and time. Stacks on phones.
  *   <QuestionList items={list.items} onOpen={(q) => go(q.id)} onTag={addTag} query={q} />
+ * compact: two lines a question instead (status, title, who, when, two tags); votes and views only
+ * above zero, the excerpt only while searching.
  * hrefFor(q) makes each title a real link (open in a new tab); onOpen still handles a plain click.
  */
-export function QuestionList({ items, loading, error, onRetry, onOpen, onTag, hrefFor, query, filtered, onClearFilters, empty, className, }?: {
+export function QuestionList({ items, loading, error, onRetry, onOpen, onTag, hrefFor, query, filtered, onClearFilters, empty, compact, className, }?: {
     items?: any[];
     loading?: boolean;
     error?: any;
@@ -17,12 +19,14 @@ export function QuestionList({ items, loading, error, onRetry, onOpen, onTag, hr
     filtered?: boolean;
     onClearFilters?: any;
     empty?: any;
+    compact?: boolean;
     className?: string;
 }): any;
-/** Tags as small pills; with onTag each one is a button that filters by it. */
-export function TagList({ tags, onTag }?: {
+/** Tags as small pills; with onTag each one is a button that filters by it. max shows that many, then "+3". */
+export function TagList({ tags, onTag, max }?: {
     tags?: any[];
     onTag?: any;
+    max?: number;
 }): import("react").JSX.Element;
 export default QuestionList;
 export { timeAgo, Ago } from "../time.jsx";

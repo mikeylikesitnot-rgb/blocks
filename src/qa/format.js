@@ -11,6 +11,11 @@ const BOLD = /(?<![\w*/])\*\*(?=[^\s*])[^\n]*?[^\s*]\*\*(?![\w*/])/g;
 const LABEL = /^\s*(\p{Lu}[^:.!?\n]{0,31}:)(?=\s+\S)/u;
 const SHORT_ANSWER = /^\s*short answer:/i;
 
+// A preview is cut at a length, which can leave a bold phrase without its closing marks.
+const CUT_BOLD = /(?<![\w*/])\*\*(?=[^\s*][^*]*…$)/;
+/** Plain text without its ** marks, for a one-line preview. */
+export const dropBoldMarks = (text) => String(text ?? '').replace(BOLD, (m) => m.slice(2, -2)).replace(CUT_BOLD, '');
+
 const words = (s) => s.split(/\s+/).filter(Boolean).length;
 const textOf = (nodes) => nodes.map((n) => n.textContent).join('');
 const make = (tag, nodes = []) => { const el = document.createElement(tag); el.append(...nodes); return el; };

@@ -1569,6 +1569,19 @@
       "spec": null,
       "mockup": "https://claude.ai/artifact/JYLUwZqsWeDf6UNyueN6yB",
       "fromRequest": null
+    },
+    {
+      "id": "BLK-130",
+      "name": "A shorter question list",
+      "area": "Q&A",
+      "status": "live",
+      "priority": "medium",
+      "since": "2026-12-24",
+      "description": "QaBoard and QuestionList compact: each question is its status, title and one quiet line (who, when, two tags), with a sort menu and status tabs that scroll sideways on phones. Votes and views show above zero, the excerpt only while searching. First used by Project Hub's Forum. v0.126.0.",
+      "branch": "forum-list",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }
