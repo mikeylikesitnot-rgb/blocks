@@ -1027,7 +1027,8 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
    Sticky goes on each th (not thead) with an opaque background, and the table
    uses separate borders, because collapsed borders don't travel with sticky cells. */
 .mk-dt-sticky { overflow: auto; overscroll-behavior: contain; }
-.mk-dt-sticky th { position: sticky; top: 0; z-index: 1; }
+/* Its own headings only: those of a table inside an opened row must slide under them. */
+.mk-dt-sticky :where(.mk-dt-sticky > .mk-dt-table > thead > tr) > th { position: sticky; top: 0; z-index: 1; }
 .mk-dt-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--mk-text-sm); color: var(--mk-text); }
 .mk-dt-table th {
   padding: 10px var(--mk-space-4); background: var(--mk-surface-2); border-bottom: 1px solid var(--mk-border);

@@ -57,6 +57,27 @@ describe('tokens.css in a shadow root (BLK-106)', () => {
   }, 90_000); // launching the installed Chrome is slow while the rest of the suite runs
 });
 
+describe('DataTable stickyHeader with a table inside an opened row (BLK-125)', () => {
+  it.skipIf(!runBrowser)('only its own headings stick, group headings above them', async () => {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: CHROME });
+    try {
+      const page = await browser.newPage();
+      const th = (id) => `<thead><tr><th id="${id}">H</th></tr></thead>`;
+      await page.setContent(`<style>${tokens}${kit}</style>
+        <div class="mk-dt"><div class="mk-dt-scroll mk-dt-sticky"><table class="mk-dt-table">${th('own')}<tbody><tr class="mk-dt-panel-row"><td>
+          <div class="mk-dt"><div class="mk-dt-scroll"><table class="mk-dt-table">${th('inner')}</table></div></div></td></tr></tbody></table></div></div>
+        <div class="mk-dt mk-dt-sticky-groups"><div class="mk-dt-scroll mk-dt-sticky"><table class="mk-dt-table">${th('grouped')}</table></div></div>`);
+      const read = (id) => page.evaluate((i) => { const c = getComputedStyle(document.getElementById(i)); return `${c.position} ${c.zIndex}`; }, id);
+      expect(await read('own')).toBe('sticky 1');
+      expect(await read('inner')).toBe('static auto');
+      expect(await read('grouped')).toBe('sticky 3');
+    } finally {
+      await browser.close();
+    }
+  }, 90_000);
+});
+
 describe('demo/plain.html (BLK-106)', () => {
   const html = readFileSync(join(ROOT, 'demo/plain.html'), 'utf8');
   it('loads only kit.css (which brings tokens.css) and no script', () => {

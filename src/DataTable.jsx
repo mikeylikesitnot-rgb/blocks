@@ -185,7 +185,7 @@ export function DataTable({
   } : {});
 
   const isOpen = (key) => !!renderExpanded && !!expanded[key];
-  const panelId = (layout, key) => `${uid}x${layout}${key}`;
+  const panelId = (layout, key) => `${uid}x${layout}${encodeURIComponent(key)}`; // aria-controls splits on spaces
   const expandButton = (row, key, layout) => (
     <button
       type="button"

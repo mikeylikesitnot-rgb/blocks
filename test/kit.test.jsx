@@ -342,6 +342,12 @@ describe('DataTable', () => {
       expect(document.querySelectorAll('.mk-dt-expand')).toHaveLength(0);
       expect(document.querySelector('.mk-dt-panel-row td').colSpan).toBe(2);
     });
+    it('the chevron points at its panel when the row key has spaces', () => {
+      render(<DataTable {...props} rowKey={(r) => `${r.name} Lee`} expanded={{ 'Ann Lee': true }} />);
+      const id = table().getByRole('button', { name: 'Hide trips for Ann' }).getAttribute('aria-controls');
+      expect(id).not.toMatch(/\s/);
+      expect(document.getElementById(id).textContent).toBe('Trips of Ann');
+    });
     it('without renderExpanded nothing changes', () => {
       render(<DataTable columns={X_COLS} data={X} rowKey={(r) => r.id} expanded={{ 1: true }} />);
       expect(document.querySelectorAll('.mk-dt-expand, .mk-dt-panel-row, .mk-dt-panel, .mk-dt-open')).toHaveLength(0);
