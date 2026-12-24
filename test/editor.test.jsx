@@ -190,6 +190,19 @@ describe('RichTextEditor', () => {
     expect(onChange.mock.calls.at(-1)[0]).toContain('<a target="_blank" rel="noopener noreferrer" href="https://example.com">Docs</a>');
   });
 
+  it('pressing the address in the link bar keeps the caret in the text, so the bar is still there for the click', async () => {
+    const rect = { bottom: 20, height: 20, left: 0, right: 10, top: 0, width: 10, x: 0, y: 0 };
+    const had = Range.prototype.getClientRects;
+    Range.prototype.getClientRects = () => [rect];
+    try {
+      render(<RichTextEditor value={`<p>${A}</p>`} onChange={() => {}} autoFocus="start" />);
+      const at = await waitFor(() => { const el = document.querySelector('.mk-rte-chip a'); expect(el).toBeTruthy(); return el; });
+      expect(fireEvent.mouseDown(at)).toBe(false); // false: the browser won't move the focus
+      expect(at.getAttribute('href')).toContain('https://example.com/a');
+      expect(fireEvent.click(at)).toBe(true); // and the click still opens the link
+    } finally { Range.prototype.getClientRects = had; }
+  });
+
   it('rejects a javascript: link in the form', () => {
     render(<RichTextEditor value="<p>x</p>" onChange={() => {}} />);
     fireEvent.mouseDown(screen.getByRole('button', { name: 'Link' }));

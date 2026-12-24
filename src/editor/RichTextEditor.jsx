@@ -335,7 +335,7 @@ export function RichTextEditor({
       </div>
 
       {chip && state.href && (
-        <div className="mk-rte-chip" style={{ top: chip.top, left: chip.left }} onMouseDown={(e) => { if (e.target.tagName !== 'A') e.preventDefault(); }}>
+        <div className="mk-rte-chip" style={{ top: chip.top, left: chip.left }} onMouseDown={(e) => e.preventDefault() /* the address too: a press that took the caret away would remove the chip before the click */}>
           <a href={state.href} target="_blank" rel="noopener noreferrer">{state.href}</a>
           <Button variant="ghost" size="xs" icon={PencilIcon} label="Edit link" onClick={openLink} />
           <Button variant="ghost" size="xs" icon={XIcon} label="Remove link" onClick={removeLink} />
