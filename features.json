@@ -1538,10 +1538,23 @@
       "status": "live",
       "priority": "high",
       "since": "2026-12-24",
-      "description": "@mn/blocks/image: the logic two picture editors share. Select words read off a picture, find private details and cover or pixelate them, scan barcodes and QR codes, rotate, flip, straighten and resize, plus highlight, steps and callouts. No libraries or React in the core, so a plain page can load it; reading text and codes are separate entries. The private-detail finder moved here from SnagIt. First used by Project Hub Images and SnagIt. v0.122.0.",
+      "description": "@mn/blocks/image: the logic two picture editors share. Select words read off a picture, find private details and cover or pixelate them, scan barcodes and QR codes, rotate, flip, straighten and resize, plus highlight, steps and callouts. No libraries or React in the core, so a plain page can load it; reading text and codes are separate entries. The private-detail finder moved here from SnagIt. First used by Project Hub Images and SnagIt. v0.124.0.",
       "branch": "image-tools",
       "spec": null,
       "mockup": "https://claude.ai/artifact/JYLUwZqsWeDf6UNyueN6yB",
+      "fromRequest": null
+    },
+    {
+      "id": "BLK-128",
+      "name": "Q&A posts you can scan",
+      "area": "Q&A",
+      "status": "live",
+      "priority": "medium",
+      "since": "2026-12-24",
+      "description": "QaBoard formatPosts shows typed lists, numbered steps, labels and bold as real ones and sets an opening Short answer apart, without changing what is saved. collapseAnswered cuts a long question to about 6 lines with Show more once it has an answer. First used by Project Hub's Forum. v0.123.0.",
+      "branch": "forum-scan",
+      "spec": null,
+      "mockup": null,
       "fromRequest": null
     }
   ]

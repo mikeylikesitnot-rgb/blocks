@@ -154,3 +154,26 @@ export async function seedQa(store, clock) {
   clock?.release();
   return { q1, q2, q3 };
 }
+
+/** A long, typed-out question and answer (plain lines in <p> with <br>s, as an AI or a session writes them), for formatPosts and collapseAnswered. */
+export const LONG_QUESTION = '<p>I need to change the clock spring on the steering wheel of my car.</p>'
+  + '<p>Vehicle: 2014 Volvo XC90<br>Mileage: 118,000</p>'
+  + '<p>What a good answer must cover:<br>- Step-by-step removal and replacement<br>- Airbag safety, such as how long to wait after the battery is off<br>- Any tools or parts needed<br>- Whether a reset is needed afterwards</p>'
+  + '<p>Symptoms and what was tried: not given yet.</p>'
+  + '<p>1. Do you have a specific problem, like an airbag light?<br>airbag light</p>'
+  + '<p>2. Does the car have steering wheel paddles?<br>No.</p>'
+  + '<p>is the battery already disconnected?<br>Yes</p>';
+export const LONG_ANSWER = '<p>Short answer: order the part by VIN, leave the battery off for 10 minutes, and never turn the wheel once the clock spring is out.</p>'
+  + '<p>Part number: give a parts counter the VIN. Don\'t buy by model year alone.</p>'
+  + '<p>Safety:<br>- Leave the battery off at least 10 minutes.<br>- **Never** work with the airbag facing you.</p>'
+  + '<p>Steps (typical for this platform):<br>1. Put the wheels straight ahead and lock the column.<br>2. Remove the driver airbag.<br>- Release the clips through the holes in the wheel\'s back.<br>- Unplug the airbag connector.<br>3. Unplug the wheel switch connectors.</p>'
+  + '<p>4. Read the codes with:</p><pre><code>- not a list: `scan`</code></pre><p>5. Clear them and check the light.</p>';
+
+export async function seedLongQa(store) {
+  const id = await store.createQuestion('main', {
+    title: 'How do I replace the clock spring on a 2014 Volvo XC90?', body: LONG_QUESTION, bodyText: 'I need to change the clock spring on the steering wheel of my car.',
+    tags: ['volvo', 'airbag'], authorId: 'u1', authorName: 'Ana Lopez',
+  });
+  await store.createAnswer('main', id, { body: LONG_ANSWER, bodyText: 'Order the part by VIN.', authorId: 'claude', authorName: 'Claude' });
+  return id;
+}

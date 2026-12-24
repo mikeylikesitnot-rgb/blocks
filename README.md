@@ -974,6 +974,8 @@ that Node knows the flag); keep vitest on the `forks` pool.
 
 Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-guide.md).
 
+**v0.123.0 Q&A posts you can scan.** No breaking changes. `QaBoard` takes `formatPosts` (typed bullets, numbered steps, "Label:" lines and `**bold**` show as real lists and headings, and an opening "Short answer:" is set apart; what is saved and what Edit opens don't change) and `collapseAnswered` (a long question shows about 6 lines and Show more once it has an answer). Both are off by default. `RichText` takes `transform(nodes)` with `clean`. First used by Project Hub's Forum.
+
 **v0.121.2 What's new, polished.** No API change. Phone pictures are at most 560px tall on the page (full size on click), a dialog whose focus starts on its text opens at its top, and the Spanish staff label is "Equipo".
 
 **v0.121.0 What's new.** No breaking changes. `Changelog` takes `group="week"` (entries with `"highlight": true` as cards, the rest folded, `foldBy` for one line per project), `newIds`, `openEntry`, `showAudience`, `locale="es"` and `undated`. New `ChangelogPopup`, `useChangelogUnread` (a menu count that clears on every device; pass `load`/`save` from your ui-prefs) and `changelogLabels`. On the server, `staffChangelog(entries, { canOpen })` and `staffCanSeeShot(dir, id, file)` keep staff to entries marked `"audience": "staff"` and shots marked `"staff": true`; anything unmarked stays admin-only. `SidebarLayout` and `BottomTabBar` take `menuDot` (and `openMenuLabel`). `Modal closeLabel` and `EmptyState clearLabel`/`retryLabel` for other languages.

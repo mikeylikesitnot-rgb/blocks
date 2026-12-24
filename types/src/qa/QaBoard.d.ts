@@ -15,8 +15,11 @@
  * answerExtra(answer, { question, reload }) and questionExtra(question, { reload }): an app's own
  * content under an answer's body and under the answers (sources, a progress line, Retry); reload
  * fetches the question again.
+ * formatPosts: posts show typed lists, steps, "Label:" lines and **bold** as real lists and headings; what
+ * is saved, and what Edit opens, doesn't change. A post that starts "Short answer:" shows it set apart.
+ * collapseAnswered: once a question has an answer, a long question shows about 6 lines and Show more.
  */
-export function QaBoard({ apiBase, client: clientProp, title, subtitle, urlKey, onSignIn, askLabel, statuses, actions, answerExtra, questionExtra, className, }?: {
+export function QaBoard({ apiBase, client: clientProp, title, subtitle, urlKey, onSignIn, askLabel, statuses, actions, answerExtra, questionExtra, formatPosts, collapseAnswered, className, }?: {
     apiBase?: string;
     client?: any;
     title?: string;
@@ -28,6 +31,8 @@ export function QaBoard({ apiBase, client: clientProp, title, subtitle, urlKey, 
     actions?: any;
     answerExtra?: any;
     questionExtra?: any;
+    formatPosts?: boolean;
+    collapseAnswered?: boolean;
     className?: string;
 }): import("react").JSX.Element;
 /** Status tabs for QaBoard's `statuses` prop; 'all' is every question. Pick the ones a board needs. */
