@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Segmented, Toolbar, useToast } from '../src/index.js';
 import { QaBoard, QA_STATUS_ITEMS } from '../src/qa/index.js';
 import { memoryQaStore } from '../server/qaStores.js';
-import { fakeQaClient, seedQa, seedAgentQa, demoClock } from './qaFake.js';
+import { fakeQaClient, seedQa, seedAgentQa, seedLongQa, demoClock } from './qaFake.js';
 
 const PEOPLE = {
   ana: { id: 'u1', name: 'Ana Lopez', moderator: false },
@@ -27,7 +27,7 @@ export function QaDemo() {
   const live = useMemo(() => fakeQaClient({ store, getViewer: () => PEOPLE[who], delay: 250 }), [store, who]);
   useEffect(() => {
     // StrictMode runs effects twice in dev; seed once per store.
-    if (!store.seeding) store.seeding = seedQa(store, clock).then(() => seedAgentQa(store, clock));
+    if (!store.seeding) store.seeding = seedQa(store, clock).then(() => seedAgentQa(store, clock)).then(() => seedLongQa(store));
     store.seeding.then(() => setReady(true));
   }, [store, clock]);
 
@@ -42,7 +42,7 @@ export function QaDemo() {
           items={[{ value: 'ana', label: 'Ana' }, { value: 'ben', label: 'Ben' }, { value: 'mod', label: 'Moderator' }, { value: 'out', label: 'Signed out' }]}
         />
       </Toolbar>
-      {ready && <QaBoard key={rev} client={live} statuses={STATUSES}
+      {ready && <QaBoard key={rev} client={live} statuses={STATUSES} formatPosts collapseAnswered
         actions={<Button variant="secondary" onClick={() => toast('An app opens its own ask flow here')}>Ask with a helper</Button>}
         answerExtra={(a) => (a.accepted ? <span>Sources: the team wiki (an app’s answerExtra)</span> : null)}
         questionExtra={(q, { reload }) => (!q.answers?.length ? <Button variant="ghost" size="sm" onClick={reload}>Check for answers (an app’s questionExtra)</Button> : null)}

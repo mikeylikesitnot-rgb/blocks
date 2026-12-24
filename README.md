@@ -974,7 +974,9 @@ that Node knows the flag); keep vitest on the `forks` pool.
 
 Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-guide.md).
 
-**v0.122.0 Switchboard client.** No breaking changes. `@mn/blocks/server/switchboard`: `createSwitchboard({ url, token, secret, store })` sends email, Slack, alerts, texts and push through Switchboard, and keeps what it can't deliver in your database until it can. `pushSender` takes `deliver` in place of `serviceAccount`. Why: docs/decisions/switchboard.md.
+**v0.124.0 Switchboard client.** No breaking changes. `@mn/blocks/server/switchboard`: `createSwitchboard({ url, token, secret, store })` sends email, Slack, alerts, texts and push through Switchboard, and keeps what it can't deliver in your database until it can. `pushSender` takes `deliver` in place of `serviceAccount`. Why: docs/decisions/switchboard.md.
+
+**v0.123.0 Q&A posts you can scan.** No breaking changes. `QaBoard` takes `formatPosts` (typed bullets, numbered steps, "Label:" lines and `**bold**` show as real lists and headings, and an opening "Short answer:" is set apart; what is saved and what Edit opens don't change) and `collapseAnswered` (a long question shows about 6 lines and Show more once it has an answer). Both are off by default. `RichText` takes `transform(nodes)` with `clean`. First used by Project Hub's Forum.
 
 **v0.121.2 What's new, polished.** No API change. Phone pictures are at most 560px tall on the page (full size on click), a dialog whose focus starts on its text opens at its top, and the Spanish staff label is "Equipo".
 

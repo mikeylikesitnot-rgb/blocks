@@ -1538,8 +1538,21 @@
       "status": "live",
       "priority": "high",
       "since": "2026-12-24",
-      "description": "createSwitchboard sends email, Slack, ntfy alerts, texts and push through the Switchboard app with one token per app. Messages it can't take wait encrypted in the app's database and retry for 24 hours without sending twice; sign-in codes never wait. pushSender takes a deliver function so an app needs no Firebase login. v0.122.0.",
+      "description": "createSwitchboard sends email, Slack, ntfy alerts, texts and push through the Switchboard app with one token per app. Messages it can't take wait encrypted in the app's database and retry for 24 hours without sending twice; sign-in codes never wait. pushSender takes a deliver function so an app needs no Firebase login. v0.124.0.",
       "branch": "switchboard-client",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
+    },
+    {
+      "id": "BLK-128",
+      "name": "Q&A posts you can scan",
+      "area": "Q&A",
+      "status": "live",
+      "priority": "medium",
+      "since": "2026-12-24",
+      "description": "QaBoard formatPosts shows typed lists, numbered steps, labels and bold as real ones and sets an opening Short answer apart, without changing what is saved. collapseAnswered cuts a long question to about 6 lines with Show more once it has an answer. First used by Project Hub's Forum. v0.123.0.",
+      "branch": "forum-scan",
       "spec": null,
       "mockup": null,
       "fromRequest": null

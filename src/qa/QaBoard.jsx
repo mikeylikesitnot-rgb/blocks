@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cx } from '../cx.js';
 import { Badge } from '../Badge.jsx';
 import { Button } from '../Button.jsx';
@@ -16,6 +16,7 @@ import { QuestionList, TagList, Ago } from './QuestionList.jsx';
 import { VoteButtons } from './VoteButtons.jsx';
 import { TagInput } from './TagInput.jsx';
 import { qaClient } from './client.js';
+import { formatPostNodes } from './format.js';
 import './qa.css';
 
 /** Status tabs for QaBoard's `statuses` prop; 'all' is every question. Pick the ones a board needs. */
@@ -59,6 +60,9 @@ function useDebounced(value, ms) {
  * answerExtra(answer, { question, reload }) and questionExtra(question, { reload }): an app's own
  * content under an answer's body and under the answers (sources, a progress line, Retry); reload
  * fetches the question again.
+ * formatPosts: posts show typed lists, steps, "Label:" lines and **bold** as real lists and headings; what
+ * is saved, and what Edit opens, doesn't change. A post that starts "Short answer:" shows it set apart.
+ * collapseAnswered: once a question has an answer, a long question shows about 6 lines and Show more.
  */
 export function QaBoard({
   apiBase = '/api/qa',
@@ -72,6 +76,8 @@ export function QaBoard({
   actions = null,
   answerExtra = null,
   questionExtra = null,
+  formatPosts = false,
+  collapseAnswered = false,
   className = '',
 }) {
   const client = useMemo(() => clientProp || qaClient(apiBase), [clientProp, apiBase]);
@@ -107,7 +113,7 @@ export function QaBoard({
       {view === 'ask'
         ? <AskView {...shared} />
         : id
-          ? <QuestionView key={id} id={id} {...shared} answerExtra={answerExtra} questionExtra={questionExtra} />
+          ? <QuestionView key={id} id={id} {...shared} answerExtra={answerExtra} questionExtra={questionExtra} formatPosts={formatPosts} collapseAnswered={collapseAnswered} />
           : <ListView {...shared} title={title} subtitle={subtitle} urlKey={urlKey} hrefFor={hrefFor} statuses={statuses} actions={actions} />}
     </div>
   );
@@ -304,7 +310,7 @@ function AskView({ client, go, tags, loadTags, viewer, onSignIn }) {
 
 // ---- question page -------------------------------------------------------------
 
-function QuestionView({ id, client, go, setViewer, tags, loadTags, onSignIn, answerExtra, questionExtra }) {
+function QuestionView({ id, client, go, setViewer, tags, loadTags, onSignIn, answerExtra, questionExtra, formatPosts, collapseAnswered }) {
   const [q, setQ] = useState(null);
   const [error, setError] = useState(null);
   const [editing, setEditing] = useState(false);
@@ -408,6 +414,8 @@ function QuestionView({ id, client, go, setViewer, tags, loadTags, onSignIn, ans
       <Post
         kind="question"
         post={q}
+        format={formatPosts}
+        collapse={collapseAnswered && answers.length > 0}
         vote={voteProps('question', q)}
         tags={q.tags}
         viewer={viewer}
@@ -427,6 +435,7 @@ function QuestionView({ id, client, go, setViewer, tags, loadTags, onSignIn, ans
         <AnswerPost
           key={a.id}
           answer={a}
+          format={formatPosts}
           q={q}
           viewer={viewer}
           isAsker={isAsker}
@@ -491,7 +500,46 @@ function QuestionSkeleton() {
   );
 }
 
-function Post({ kind, post, vote, tags, viewer, client, onComments, actions, side, badge, extra, children, className }) {
+/** A long body cut to about 6 lines with Show more. Short ones, and ones barely over, show whole. */
+function Collapsible({ children }) {
+  const ref = useRef(null);
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const measure = () => {
+      const line = parseFloat(getComputedStyle(el.firstElementChild || el).lineHeight) || 21;
+      setLong(el.scrollHeight > line * 9);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    if (el.firstElementChild) seen.observe(el.firstElementChild);
+    return () => seen.disconnect();
+  }, []);
+  const cut = long && !open;
+  // Closing from the end of a long text: keep its start in view, not whatever slid up under it.
+  const toggle = () => {
+    setOpen(!open);
+    if (open && ref.current.getBoundingClientRect().top < 0) ref.current.scrollIntoView?.({ block: 'center' });
+  };
+  return (
+    <div>
+      {/* Tabbing to a link in the hidden part opens it, so focus is never out of sight. */}
+      <div ref={ref} id={id} className={cx(cut && 'mk-qa-cut')} onFocus={cut ? () => setOpen(true) : undefined}>{children}</div>
+      {long && (
+        <Button variant="ghost" size="sm" className="mk-qa-more" aria-expanded={open} aria-controls={id} onClick={toggle}>
+          {open ? 'Show less' : 'Show more'}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function Post({ kind, post, format = false, collapse = false, vote, tags, viewer, client, onComments, actions, side, badge, extra, children, className }) {
+  const text = <RichText html={post.body} className={cx('mk-qa-body', format && 'mk-qa-formatted')} clean transform={format ? formatPostNodes : null} />;
   return (
     <article className={cx('mk-qa-post', className)} aria-label={kind === 'question' ? 'Question' : `Answer by ${post.authorName}`}>
       <div className="mk-qa-post-side">
@@ -500,7 +548,7 @@ function Post({ kind, post, vote, tags, viewer, client, onComments, actions, sid
       </div>
       <div className="mk-qa-post-main">
         {badge}
-        {children || <RichText html={post.body} className="mk-qa-body" clean />}
+        {children || (collapse ? <Collapsible>{text}</Collapsible> : text)}
         {extra && <div className="mk-qa-post-extra">{extra}</div>}
         {tags && <TagList tags={tags} />}
         <div className="mk-qa-post-foot">
@@ -519,7 +567,7 @@ function Post({ kind, post, vote, tags, viewer, client, onComments, actions, sid
   );
 }
 
-function AnswerPost({ answer: a, q, viewer, isAsker, client, voteProps, canEdit, run, confirm, setQ, extra }) {
+function AnswerPost({ answer: a, q, viewer, isAsker, client, voteProps, canEdit, run, confirm, setQ, extra, format }) {
   const [editing, setEditing] = useState(false);
   const accept = () => run(() => client.accept(q.id, a.accepted ? null : a.id), a.accepted ? 'Unaccepted' : 'Answer accepted');
   const remove = async () => {
@@ -544,6 +592,7 @@ function AnswerPost({ answer: a, q, viewer, isAsker, client, voteProps, canEdit,
     <Post
       kind="answer"
       post={a}
+      format={format}
       vote={voteProps}
       viewer={viewer}
       client={client}

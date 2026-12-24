@@ -7,12 +7,14 @@
  * The HTML is rendered as-is unless `clean` is set: sanitize it on the server when it is saved
  * (server/richText.js sanitizeRich). `clean` (true, or a tag list) also cleans it here, to
  * RICH_TAGS by default, and builds the nodes with DOM calls instead of innerHTML.
+ * transform(nodes) gets the cleaned nodes and returns the ones to show (with `clean` only; keep it stable).
  * Plain-text values get their line breaks kept.
  */
-export function RichText({ html, className, as: Tag, clean }?: {
+export function RichText({ html, className, as: Tag, clean, transform }?: {
     html?: any;
     className?: string;
     as?: string;
     clean?: boolean;
+    transform?: any;
 }): import("react").JSX.Element;
 export default RichText;
