@@ -95,6 +95,18 @@
 .mk-qa-post-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--mk-space-3); }
 .mk-qa-body { overflow-wrap: anywhere; }
 .mk-qa-body pre { overflow-x: auto; }
+/* formatPosts: a readable line length, and more room above a heading than under it. */
+.mk-qa-formatted { max-width: 72ch; font-size: var(--mk-text-base); line-height: 1.55; }
+.mk-qa-formatted > * + * { margin-top: var(--mk-space-3); }
+.mk-qa-formatted > * + h3 { margin-top: var(--mk-space-6); }
+.mk-qa-formatted > h3 + * { margin-top: var(--mk-space-2); }
+.mk-qa-formatted li { margin: var(--mk-space-1) 0; }
+.mk-qa-formatted li::marker { color: var(--mk-muted); font-variant-numeric: tabular-nums; }
+.mk-qa-formatted strong { color: var(--mk-heading); font-weight: var(--mk-weight-heading); }
+.mk-qa-lead { padding: var(--mk-space-3) var(--mk-space-4); border-radius: var(--mk-radius); background: var(--mk-tint-info-bg); color: var(--mk-heading); }
+/* collapseAnswered: 6 lines, fading out. The fade is a mask, so it works on any background. */
+.mk-qa-cut { max-height: 9.3em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+.mk-btn.mk-qa-more { margin: var(--mk-space-1) 0 0 calc(-1 * var(--mk-space-2)); color: var(--mk-primary); }
 .mk-qa-post-accepted { border-left: 3px solid var(--mk-success); padding-left: var(--mk-space-3); }
 .mk-qa-accepted-label { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: var(--mk-text-xs); font-weight: var(--mk-weight-label); color: var(--mk-tint-success-fg); }
 .mk-qa-accept, .mk-btn.mk-qa-accept {

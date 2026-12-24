@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "type": "improvement",
+  "feature": "BLK-128",
+  "title": "Q&A posts you can scan",
+  "summary": "A Q&A board can show typed lists, steps and labels as real lists and headings, and shorten a long question once it has an answer. The saved text doesn't change. Boards turn it on themselves."
+}
