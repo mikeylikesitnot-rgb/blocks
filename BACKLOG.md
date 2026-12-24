@@ -43,6 +43,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-24: v0.122.0 Switchboard client (BLK-127): `@mn/blocks/server/switchboard` (one token per app, encrypted retry queue on Postgres or SQLite, `mailer()` drop-in) and `pushSender({ deliver })`
 - 2026-12-24: v0.121.3 vps-ssh.sh (BLK-093): `debian-208` is now vm3632 (208.113.218.106), with its host key pinned and each computer's own `id_ed25519`; an entry that still points to another address is named with its fix instead of getting a second block ssh never reads
 - 2026-12-24: v0.121.0 What's new (BLK-126): `useChangelogUnread` (menu count, cleared on every device), `ChangelogPopup`, `Changelog group="week"` (highlights as cards, the rest folded, `foldBy`), `staffChangelog` / `staffCanSeeShot`, `SidebarLayout menuDot`, Spanish words. AutoDealer, TuroApp and Project Hub adopt it next
 - 2026-12-20: v0.114.0 Blocks without React (BLK-106): tokens also match `:host` (a shadow root gets them, the page around it doesn't), `.mk-input`/`.mk-select` size with border-box on any page, README "Without React", `demo/plain.html` (no script, one link); labadmin moved onto it 2026-12-21 (AIOps AA-037)

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "type": "feature",
+  "feature": "BLK-127",
+  "title": "Apps can send through Switchboard",
+  "summary": "An app can send email, Slack messages, alerts, texts and push with one call and one token. If Switchboard is down, the message waits in the app and retries for 24 hours. Each app starts using it when it is moved over."
+}
