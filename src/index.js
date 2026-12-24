@@ -33,6 +33,8 @@ export { BottomTabBar } from './TabBar.jsx';
 export { Breadcrumbs } from './Breadcrumbs.jsx';
 export { Tooltip } from './Tooltip.jsx';
 export { highlight } from './highlight.jsx';
+export { FindBar } from './FindBar.jsx';
+export { findRanges, useFindText } from './findText.js';
 export { SidebarLayout, NavList, InitialIcon, ThemeSwitch, initials } from './Shell.jsx';
 export { NavMenu, useNavMenu, arrangeNav, searchNav, navGroups, orderKeys, foldTotal, SHELL_OPEN_EVENT } from './NavMenu.jsx';
 export { useShell } from './shellContext.js';

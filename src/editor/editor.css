@@ -64,6 +64,13 @@
 }
 @media (min-width: 640px) { .mk-rte-input { font-size: var(--mk-text-sm); } }
 
+/* look="page": the document is the page, not a box on it. */
+.mk-rte-page { background: none; border: 0; border-radius: 0; }
+.mk-rte-page:focus-within { box-shadow: none; }
+.mk-rte-page .mk-rte-body { max-height: none; overflow: visible; }
+.mk-rte-page .mk-rte-input { padding: 0; font-size: 16px; line-height: 1.65; }
+.mk-rte-page > .mk-rte-toolbar { position: sticky; top: 0; z-index: 5; margin-bottom: var(--mk-space-3); background: var(--mk-surface); border-radius: 0; }
+
 /* Content styles, shared by the editor and RichText so a note looks the same saved as typed. */
 .mk-rte-view { font-size: var(--mk-text-sm); line-height: 1.5; color: var(--mk-text); overflow-wrap: anywhere; }
 /* Zero-specificity resets first, so the block spacing rule below wins. */

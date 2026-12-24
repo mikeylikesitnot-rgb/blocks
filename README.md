@@ -405,6 +405,9 @@ import { RichTextEditor, RichText } from '@mn/blocks/editor';
   hides their buttons and stops that markup being typed or pasted in. `minRows` (4) or
   `minHeight` (px), `storageKey` (user-resizable, height remembered), `resizable`, `id`,
   `ariaLabel`, `disabled`, `className`. Ctrl/Cmd+K opens the link form.
+- **A page of its own:** `look="page"` drops the border and the inner scroll, and `toolbarSlot={element}` draws the
+  toolbar above a title, say. Find inside it with `FindBar` and `useFindText(ref, words)` from the main entry; the
+  element behind `ref` must be there when the component that calls the hook mounts.
 - **HTML:** the same as AutoDealer and TuroApp saved before v0.7.0, so stored notes load and
   re-save unchanged (`test/editor.test.jsx` round-trips both apps' output). Links come out as
   `<a target="_blank" rel="noopener noreferrer" href="...">`; only http, https, mailto and tel links
@@ -975,6 +978,8 @@ that Node knows the flag); keep vitest on the `forks` pool.
 Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-guide.md).
 
 **v0.124.0 Switchboard client.** No breaking changes. `@mn/blocks/server/switchboard`: `createSwitchboard({ url, token, secret, store })` sends email, Slack, alerts, texts and push through Switchboard, and keeps what it can't deliver in your database until it can. `pushSender` takes `deliver` in place of `serviceAccount`. Why: docs/decisions/switchboard.md.
+
+**v0.127.0 Find in a page.** No breaking changes. New `FindBar` + `useFindText(ref, query)`: every match marked by the browser over the text, "2 of 5", next and previous; works over an open editor and never changes it. `RichTextEditor` and `MarkdownEditor` take `look="page"` (no border, as tall as the text) and `toolbarSlot` (an element to draw the toolbar in). First used by Project Hub's Papers.
 
 **v0.126.0 A shorter question list.** No breaking changes. `QaBoard` and `QuestionList` take `compact`: each question is its status, title and one quiet line; votes and views show above zero, the excerpt only while searching. `TagList` takes `max`. Off by default. First used by Project Hub's Forum.
 
