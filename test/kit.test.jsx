@@ -300,6 +300,54 @@ describe('DataTable', () => {
     localStorage.removeItem('dt-test');
   });
 
+  describe('renderExpanded (BLK-125)', () => {
+    const X_COLS = [{ key: 'name', label: 'Name' }, { key: 'cost', label: 'Cost' }];
+    const X = [{ id: 1, name: 'Ann', cost: 5 }, { id: 2, name: 'Bo', cost: 9 }];
+    const props = { columns: X_COLS, data: X, rowKey: (r) => r.id, renderExpanded: (r) => <button type="button">Trips of {r.name}</button>, expandLabel: (r) => `trips for ${r.name}` };
+    const table = () => within(document.querySelector('.mk-dt-table'));
+    it('opens and closes by itself, in the table and in the cards, and stays with its row when sorted', () => {
+      render(<DataTable {...props} />);
+      expect(document.querySelectorAll('.mk-dt-panel-row')).toHaveLength(0);
+      fireEvent.click(table().getByRole('button', { name: 'Show trips for Ann' }));
+      const btn = table().getByRole('button', { name: 'Hide trips for Ann' });
+      expect(btn.getAttribute('aria-expanded')).toBe('true');
+      const panel = document.getElementById(btn.getAttribute('aria-controls'));
+      expect(panel.textContent).toBe('Trips of Ann');
+      expect(panel.firstChild.colSpan).toBe(3);
+      expect(document.querySelectorAll('.mk-dt-card .mk-dt-panel')).toHaveLength(1);
+      fireEvent.click(table().getByRole('button', { name: /Cost/ }));
+      fireEvent.click(table().getByRole('button', { name: /Cost/ }));
+      expect([...document.querySelectorAll('.mk-dt-table tbody tr')].map((r) => r.textContent)).toEqual(['Bo9', 'Ann5', 'Trips of Ann']);
+      fireEvent.click(btn);
+      expect(document.querySelectorAll('.mk-dt-panel-row')).toHaveLength(0);
+    });
+    it('the chevron and the panel do not click the row', () => {
+      const clicks = [];
+      render(<DataTable {...props} onRowClick={(r) => clicks.push(r.id)} />);
+      fireEvent.click(table().getByRole('button', { name: 'Show trips for Bo' }));
+      screen.getAllByRole('button', { name: 'Trips of Bo' }).forEach((b) => fireEvent.click(b));
+      expect(clicks).toEqual([]);
+      fireEvent.click(table().getByText('Bo'));
+      expect(clicks).toEqual([2]);
+    });
+    it('controlled: expanded + onToggleExpanded; expandColumn={false} leaves the chevron out; group headings span it', () => {
+      const calls = [];
+      const { rerender } = render(<DataTable {...props} expanded={{ 2: true }} onToggleExpanded={(k, r) => calls.push([k, r.name])} groupBy={() => 'All'} />);
+      expect(document.querySelector('.mk-dt-panel-row').textContent).toBe('Trips of Bo');
+      expect(document.querySelector('tr.mk-dt-group th').colSpan).toBe(3);
+      fireEvent.click(table().getByRole('button', { name: 'Show trips for Ann' }));
+      expect(calls).toEqual([[1, 'Ann']]);
+      expect(document.querySelectorAll('.mk-dt-panel-row')).toHaveLength(1);
+      rerender(<DataTable {...props} expanded={{ 2: true }} expandColumn={false} />);
+      expect(document.querySelectorAll('.mk-dt-expand')).toHaveLength(0);
+      expect(document.querySelector('.mk-dt-panel-row td').colSpan).toBe(2);
+    });
+    it('without renderExpanded nothing changes', () => {
+      render(<DataTable columns={X_COLS} data={X} rowKey={(r) => r.id} expanded={{ 1: true }} />);
+      expect(document.querySelectorAll('.mk-dt-expand, .mk-dt-panel-row, .mk-dt-panel, .mk-dt-open')).toHaveLength(0);
+    });
+  });
+
   describe('groupBy (BLK-122)', () => {
     const G_COLS = [{ key: 'name', label: 'Name' }, { key: 'cost', label: 'Cost' }];
     const G = [

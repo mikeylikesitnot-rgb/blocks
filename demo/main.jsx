@@ -255,6 +255,7 @@ function Demo() {
             maxHeight="420px"
           />
           <DataTable label="Trips by car" columns={TRIP_COLS.filter((c) => c.key !== 'car')} data={trips} groupBy={(r) => r.car} stickyGroups onRowClick={(r) => toast.info(`Trip ${r.id}: ${r.guest}`)} />
+          <DataTable label="Trips that open" columns={TRIP_COLS} data={trips.slice(0, 5)} rowKey={(r) => r.id} renderExpanded={(r) => <p>Trip {r.id}: {r.guest} had {r.car}.</p>} expandLabel={(r) => `trip ${r.id}`} />
           <DataTable label="Empty" columns={TRIP_COLS} data={[]} dense empty={{ title: 'No trips yet', body: 'Import an export to start.' }} />
           <DataTable
             label="Trips with controls"

@@ -1038,7 +1038,7 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-dt-table tbody tr + tr td { border-top: 1px solid var(--mk-border); }
 .mk-dt-dense .mk-dt-table th { padding: var(--mk-space-2) var(--mk-space-3); }
 .mk-dt-dense .mk-dt-table td { padding: var(--mk-space-2) var(--mk-space-3); }
-.mk-dt-table tbody tr:hover td { background: var(--mk-surface-2); }
+.mk-dt-table tbody tr:hover > td { background: var(--mk-surface-2); }
 .mk-dt-table .mk-dt-right { text-align: right; font-variant-numeric: tabular-nums; }
 .mk-dt-table .mk-dt-center { text-align: center; }
 .mk-dt-th { display: inline-flex; align-items: center; gap: var(--mk-space-1); }
@@ -1080,6 +1080,16 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-dt-cards .mk-dt-group + .mk-dt-group { border-top: 1px solid var(--mk-border); }
 .mk-dt-group-cards { list-style: none; margin: 0; padding: 0; }
 @media (prefers-reduced-motion: reduce) { .mk-dt-group-icon { transition: none; } }
+/* Rows that open: the chevron, and the panel under the row or inside its phone card. */
+.mk-dt-table .mk-dt-expand-cell { width: 1px; padding-inline-end: 0; }
+.mk-dt-expand { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-block: -4px; padding: 0; background: none; border: 0; border-radius: var(--mk-radius-sm); color: var(--mk-muted); cursor: pointer; }
+.mk-dt-expand:hover { background: var(--mk-border); color: var(--mk-heading); }
+.mk-dt-expand:focus-visible { outline: 2px solid var(--mk-focus); outline-offset: -2px; }
+.mk-dt-card-head .mk-dt-expand { flex: none; width: 44px; height: 44px; margin: -10px -10px -10px 0; }
+.mk-dt-table tbody tr.mk-dt-open > td, .mk-dt-table tbody tr.mk-dt-panel-row > td { background: var(--mk-surface-2); }
+.mk-dt-table tbody tr.mk-dt-panel-row > td { border-top: 0; padding-block: var(--mk-space-1) var(--mk-space-4); white-space: normal; }
+.mk-dt-panel { margin-top: var(--mk-space-3); cursor: auto; }
+
 /* stickyGroups: any ancestor that scrolls (or hides overflow) would hold the heading
    instead of the page, so the box clips, and the scroller only scrolls when it must. */
 .mk-dt-sticky-groups { overflow: clip; }

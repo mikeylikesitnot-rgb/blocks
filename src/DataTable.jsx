@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, isValidElement } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, isValidElement } from 'react';
 import { cx } from './cx.js';
 import { useMatchMedia } from './media.js';
 import { EmptyState, SkeletonRows } from './States.jsx';
@@ -37,6 +37,13 @@ import { SortTh, sortRows } from './SortTh.jsx';
  * scroll box can't hold a heading to the page, so there the headings scroll away.
  * Under a fixed page header, set --mk-dt-group-top to its height.
  *
+ * Rows that open: renderExpanded(row) draws what shows under a row (and in its
+ * phone card) while it is open. Each row gets a chevron button that opens it;
+ * expandLabel(row) names it ("trips for Ann" gives "Show trips for Ann"). The table
+ * keeps which rows are open, or pass expanded ({ [row key]: true }) +
+ * onToggleExpanded(key, row). expandColumn={false} leaves the chevron out, for a
+ * table where a control in one of your own cells opens the row.
+ *
  * rowAttrs(row) adds attributes (data-*, title) to a row and its phone card.
  *
  * By default both layouts are rendered and CSS shows one. Pass `singleLayout`
@@ -47,6 +54,7 @@ import { SortTh, sortRows } from './SortTh.jsx';
 export function DataTable({
   columns, data, onRowClick, rowKey, rowClassName, rowAttrs,
   groupBy, groupLabel, renderGroup, collapsed: collapsedProp, onToggleGroup, stickyGroups = false,
+  renderExpanded, expanded: expandedProp, onToggleExpanded, expandLabel, expandColumn = true,
   sortable = true, sortBy: sortByProp, sortDir: sortDirProp, onSort, defaultSort,
   onReorder, reorderable = false, storageKey,
   loading = false, empty, filtered = false, onClearFilters,
@@ -99,6 +107,12 @@ export function DataTable({
     const box = sticky && !collapsed[key] ? e?.currentTarget.closest('.mk-dt-group') : null;
     if (box) requestAnimationFrame(() => box.scrollIntoView?.({ block: 'nearest' }));
   };
+  const [innerExpanded, setInnerExpanded] = useState({});
+  const expanded = expandedProp || innerExpanded;
+  const canExpand = !!renderExpanded && expandColumn;
+  const toggleExpanded = (key, row) => {
+    if (onToggleExpanded) onToggleExpanded(key, row); else setInnerExpanded((x) => ({ ...x, [key]: !x[key] }));
+  };
   // One nameless section when not grouping, so both layouts have a single path.
   const sections = [];
   if (groupBy) {
@@ -109,6 +123,8 @@ export function DataTable({
     }
     for (const row of sorted) byKey.get(String(groupBy(row))).rows.push(row);
   } else sections.push({ key: null, rows: sorted });
+
+  const span = cols.length + (canExpand ? 1 : 0);
 
   const wrapCls = cx('mk-dt', dense && 'mk-dt-dense', sticky && 'mk-dt-sticky-groups', className);
 
@@ -168,6 +184,23 @@ export function DataTable({
     tabIndex: 0,
   } : {});
 
+  const isOpen = (key) => !!renderExpanded && !!expanded[key];
+  const panelId = (layout, key) => `${uid}x${layout}${key}`;
+  const expandButton = (row, key, layout) => (
+    <button
+      type="button"
+      className="mk-dt-expand"
+      aria-expanded={isOpen(key)}
+      aria-controls={isOpen(key) ? panelId(layout, key) : undefined}
+      aria-label={`${isOpen(key) ? 'Hide' : 'Show'} ${expandLabel ? expandLabel(row) : 'details'}`}
+      onClick={(e) => { e.stopPropagation(); toggleExpanded(key, row); }}
+    >
+      <ChevronRightIcon className={cx('mk-dt-group-icon', isOpen(key) && 'mk-dt-group-open')} />
+    </button>
+  );
+  // A click or key inside an open panel must not count as one on the row or card around it.
+  const stop = (e) => e.stopPropagation();
+
   const groupHead = (sec, layout) => {
     const text = groupLabel ? groupLabel(sec.key, sec.rows) : sec.key;
     const shut = !!collapsed[sec.key];
@@ -193,11 +226,12 @@ export function DataTable({
     const bodyCols = cols.filter((c) => c !== titleCol && !c.mobile);
     const list = (sec, extra) => (
       <ul {...extra}>
-        {sec.rows.map((row, i) => (
-          <li key={keyOf(row, i)} {...rowAttrs?.(row)} className={cx('mk-dt-card', onRowClick && 'mk-dt-clickable', rowClassName?.(row))} {...rowProps(row)}>
+        {sec.rows.map((row, i) => { const key = keyOf(row, i); return (
+          <li key={key} {...rowAttrs?.(row)} className={cx('mk-dt-card', isOpen(key) && 'mk-dt-open', onRowClick && 'mk-dt-clickable', rowClassName?.(row))} {...rowProps(row)}>
             <div className="mk-dt-card-head">
               <div className="mk-dt-card-title">{cellValue(titleCol, row)}</div>
               {badgeCols.length > 0 && <div className="mk-dt-card-badges">{badgeCols.map((c) => <span key={c.key}>{cellValue(c, row)}</span>)}</div>}
+              {canExpand && expandButton(row, key, 'c')}
             </div>
             {subCols.length > 0 && <div className="mk-dt-card-sub">{subCols.map((c) => <span key={c.key}>{cellValue(c, row)}</span>)}</div>}
             {bodyCols.length > 0 && (
@@ -210,8 +244,9 @@ export function DataTable({
                 ))}
               </dl>
             )}
+            {isOpen(key) && <div id={panelId('c', key)} className="mk-dt-panel" onClick={stop}>{renderExpanded(row)}</div>}
           </li>
-        ))}
+        ); })}
       </ul>
     );
     cards = !groupBy ? list(sections[0], { className: 'mk-dt-cards', 'aria-label': label }) : (
@@ -237,6 +272,7 @@ export function DataTable({
         <table className="mk-dt-table" aria-label={label}>
           <thead>
             <tr>
+              {canExpand && <th scope="col" className="mk-dt-expand-cell"><span className="mk-sr-only">Open</span></th>}
               {cols.map((col, idx) => {
                 const canSort = sortable && col.sortable !== false;
                 const thProps = {
@@ -267,16 +303,18 @@ export function DataTable({
             <tbody key={sec.key ?? 'rows'}>
               {groupBy && (
                 <tr className="mk-dt-group">
-                  <th scope="rowgroup" colSpan={cols.length}>{groupHead(sec, 't')}</th>
+                  <th scope="rowgroup" colSpan={span}>{groupHead(sec, 't')}</th>
                 </tr>
               )}
-              {!(groupBy && collapsed[sec.key]) && sec.rows.map((row, i) => (
-                <tr key={keyOf(row, i)} {...rowAttrs?.(row)} className={cx(onRowClick && 'mk-dt-clickable', rowClassName?.(row))} {...rowProps(row)}>
+              {!(groupBy && collapsed[sec.key]) && sec.rows.map((row, i) => { const key = keyOf(row, i); return (<Fragment key={key}>
+                <tr {...rowAttrs?.(row)} className={cx(onRowClick && 'mk-dt-clickable', isOpen(key) && 'mk-dt-open', rowClassName?.(row))} {...rowProps(row)}>
+                  {canExpand && <td className="mk-dt-expand-cell">{expandButton(row, key, 't')}</td>}
                   {cols.map((col) => (
                     <td key={col.key} className={cx(alignCls(col.key), col.className)}>{cellValue(col, row)}</td>
                   ))}
                 </tr>
-              ))}
+                {isOpen(key) && <tr id={panelId('t', key)} className="mk-dt-panel-row"><td colSpan={span}>{renderExpanded(row)}</td></tr>}
+              </Fragment>); })}
             </tbody>
           ))}
         </table>

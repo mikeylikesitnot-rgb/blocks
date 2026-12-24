@@ -1492,6 +1492,19 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-125",
+      "name": "DataTable rows that open",
+      "area": "Lists",
+      "status": "live",
+      "priority": "medium",
+      "since": "2026-12-23",
+      "description": "DataTable renderExpanded opens a panel under a row (and inside its phone card), from a chevron the table adds or from a control in one of your own cells (expandColumn={false}). The table keeps which rows are open, or the page does. First used by TuroApp's Guests and Operations pages. v0.120.0.",
+      "branch": "dt-expanded-rows",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

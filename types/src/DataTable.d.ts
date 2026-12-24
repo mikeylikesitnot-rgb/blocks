@@ -31,6 +31,13 @@
  * scroll box can't hold a heading to the page, so there the headings scroll away.
  * Under a fixed page header, set --mk-dt-group-top to its height.
  *
+ * Rows that open: renderExpanded(row) draws what shows under a row (and in its
+ * phone card) while it is open. Each row gets a chevron button that opens it;
+ * expandLabel(row) names it ("trips for Ann" gives "Show trips for Ann"). The table
+ * keeps which rows are open, or pass expanded ({ [row key]: true }) +
+ * onToggleExpanded(key, row). expandColumn={false} leaves the chevron out, for a
+ * table where a control in one of your own cells opens the row.
+ *
  * rowAttrs(row) adds attributes (data-*, title) to a row and its phone card.
  *
  * By default both layouts are rendered and CSS shows one. Pass `singleLayout`
@@ -38,7 +45,7 @@
  * current width is rendered (via matchMedia), so each control exists once, with
  * no duplicate ids, labels, tab stops or effects.
  */
-export function DataTable({ columns, data, onRowClick, rowKey, rowClassName, rowAttrs, groupBy, groupLabel, renderGroup, collapsed: collapsedProp, onToggleGroup, stickyGroups, sortable, sortBy: sortByProp, sortDir: sortDirProp, onSort, defaultSort, onReorder, reorderable, storageKey, loading, empty, filtered, onClearFilters, dense, stickyHeader, maxHeight, mobileCards, singleLayout, label, className, }?: {
+export function DataTable({ columns, data, onRowClick, rowKey, rowClassName, rowAttrs, groupBy, groupLabel, renderGroup, collapsed: collapsedProp, onToggleGroup, stickyGroups, renderExpanded, expanded: expandedProp, onToggleExpanded, expandLabel, expandColumn, sortable, sortBy: sortByProp, sortDir: sortDirProp, onSort, defaultSort, onReorder, reorderable, storageKey, loading, empty, filtered, onClearFilters, dense, stickyHeader, maxHeight, mobileCards, singleLayout, label, className, }?: {
     columns?: any;
     data?: any;
     onRowClick?: any;
@@ -51,6 +58,11 @@ export function DataTable({ columns, data, onRowClick, rowKey, rowClassName, row
     collapsed?: any;
     onToggleGroup?: any;
     stickyGroups?: boolean;
+    renderExpanded?: any;
+    expanded?: any;
+    onToggleExpanded?: any;
+    expandLabel?: any;
+    expandColumn?: boolean;
     sortable?: boolean;
     sortBy?: any;
     sortDir?: any;

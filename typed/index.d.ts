@@ -100,6 +100,9 @@ export function DataTable<R>(p: {
   /** v0.117.0: grouped rows. Groups keep their order in `data`; sorting works inside each. Uncontrolled unless collapsed + onToggleGroup. */
   groupBy?: (r: R) => string | number; groupLabel?: (key: string, rows: R[]) => string; renderGroup?: (key: string, rows: R[]) => ReactNode; stickyGroups?: boolean;
   collapsed?: Record<string, boolean>; onToggleGroup?: (key: string) => void;
+  /** v0.120.0: rows that open. renderExpanded draws the panel; uncontrolled unless expanded + onToggleExpanded. expandColumn={false}: no chevron, a control of yours opens it. */
+  renderExpanded?: (r: R) => ReactNode; expanded?: Record<string, boolean>; onToggleExpanded?: (key: string | number, r: R) => void;
+  expandLabel?: (r: R) => string; expandColumn?: boolean;
   /** false turns sorting off. Pass sortBy/sortDir/onSort to control it (e.g. server-side sorting). */
   sortable?: boolean; sortBy?: string | null; sortDir?: "asc" | "desc"; onSort?: (key: string, dir: "asc" | "desc") => void;
   defaultSort?: { key: string; dir: "asc" | "desc" };
