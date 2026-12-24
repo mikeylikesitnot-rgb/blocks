@@ -1,6 +1,6 @@
 {
   "name": "@mn/blocks",
-  "version": "0.124.0",
+  "version": "0.125.0",
   "description": "Blocks: Michael's shared building blocks. React UI (tokens, components, login page, attachments, optional rich text editor), Express server pieces (auth, email, rate limits), mail bridge (any IMAP mailbox into Gmail), siteapi (any website to a JSON API), ops scripts (nightly VPS backup) and a one-line-per-export CATALOG.md.",
   "type": "module",
   "license": "UNLICENSED",
@@ -141,6 +141,10 @@
     "./server/app-release": {
       "types": "./types/server/appRelease.d.ts",
       "default": "./server/appRelease.js"
+    },
+    "./server/switchboard": {
+      "types": "./types/server/switchboard.d.ts",
+      "default": "./server/switchboard.js"
     },
     "./server/push": {
       "types": "./types/server/push.d.ts",

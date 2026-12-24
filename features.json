@@ -1533,15 +1533,15 @@
     },
     {
       "id": "BLK-127",
-      "name": "Picture editing tools",
-      "area": "Images",
+      "name": "Switchboard client",
+      "area": "Server",
       "status": "live",
       "priority": "high",
       "since": "2026-12-24",
-      "description": "@mn/blocks/image: the logic two picture editors share. Select words read off a picture, find private details and cover or pixelate them, scan barcodes and QR codes, rotate, flip, straighten and resize, plus highlight, steps and callouts. No libraries or React in the core, so a plain page can load it; reading text and codes are separate entries. The private-detail finder moved here from SnagIt. First used by Project Hub Images and SnagIt. v0.124.0.",
-      "branch": "image-tools",
+      "description": "createSwitchboard sends email, Slack, ntfy alerts, texts and push through the Switchboard app with one token per app. Messages it can't take wait encrypted in the app's database and retry for 24 hours without sending twice; sign-in codes never wait. pushSender takes a deliver function so an app needs no Firebase login. v0.124.0.",
+      "branch": "switchboard-client",
       "spec": null,
-      "mockup": "https://claude.ai/artifact/JYLUwZqsWeDf6UNyueN6yB",
+      "mockup": null,
       "fromRequest": null
     },
     {
@@ -1555,6 +1555,19 @@
       "branch": "forum-scan",
       "spec": null,
       "mockup": null,
+      "fromRequest": null
+    },
+    {
+      "id": "BLK-129",
+      "name": "Picture editing tools",
+      "area": "Images",
+      "status": "live",
+      "priority": "high",
+      "since": "2026-12-24",
+      "description": "@mn/blocks/image: the logic two picture editors share. Select words read off a picture, find private details and cover or pixelate them, scan barcodes and QR codes, rotate, flip, straighten and resize, plus highlight, steps and callouts. No libraries or React in the core, so a plain page can load it; reading text and codes are separate entries. The private-detail finder moved here from SnagIt. First used by Project Hub Images and SnagIt. v0.125.0.",
+      "branch": "image-tools",
+      "spec": null,
+      "mockup": "https://claude.ai/artifact/JYLUwZqsWeDf6UNyueN6yB",
       "fromRequest": null
     }
   ]

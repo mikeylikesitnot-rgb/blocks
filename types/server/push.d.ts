@@ -35,8 +35,11 @@ export function serviceAccountJwt(account?: any, { now }?: {
  *   data: small app data carried in the action token (onAction gets it back).
  *   filter(prefs, device): false skips that phone (finer choices than per channel).
  * -> {sent, skipped, gone, failed: [{deviceId, error}], off (no service account)}
+ * deliver({token, sealed, ttl}) -> 'ok' | 'gone': hands the sealed alert to something else that holds the
+ *   Firebase login (Switchboard's androidPush), so the app needs no service account.
  */
-export function pushSender({ store, secret, serviceAccount, fetch: fetchFn, now, log }?: {
+export function pushSender({ store, secret, serviceAccount, deliver, fetch: fetchFn, now, log }?: {
+    deliver?: any;
     fetch?: typeof fetch;
     now?: () => number;
     log?: () => void;

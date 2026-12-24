@@ -128,8 +128,10 @@ export function serviceAccountJwt(account, { now = Date.now() } = {}) {
  *   data: small app data carried in the action token (onAction gets it back).
  *   filter(prefs, device): false skips that phone (finer choices than per channel).
  * -> {sent, skipped, gone, failed: [{deviceId, error}], off (no service account)}
+ * deliver({token, sealed, ttl}) -> 'ok' | 'gone': hands the sealed alert to something else that holds the
+ *   Firebase login (Switchboard's androidPush), so the app needs no service account.
  */
-export function pushSender({ store, secret, serviceAccount, fetch: fetchFn = globalThis.fetch, now = () => Date.now(), log = () => {} } = {}) {
+export function pushSender({ store, secret, serviceAccount, deliver = null, fetch: fetchFn = globalThis.fetch, now = () => Date.now(), log = () => {} } = {}) {
   if (!store) throw new Error('pushSender needs a store');
   if (!secret) throw new Error('pushSender needs a secret (the app\'s session secret)');
   const account = readServiceAccount(serviceAccount);
@@ -181,13 +183,13 @@ export function pushSender({ store, secret, serviceAccount, fetch: fetchFn = glo
   }
 
   return {
-    configured: !!account,
+    configured: !!(account || deliver),
     async send(userId, alert, { key, data = {}, filter, ttl = 900 } = {}) {
       if (typeof key !== 'string' || !key || key.length > 200) throw new Error('send needs a key naming the item (e.g. "lead:42").');
       const a = clean(alert);
-      const out = { sent: 0, skipped: 0, gone: 0, failed: [], off: !account };
+      const out = { sent: 0, skipped: 0, gone: 0, failed: [], off: !account && !deliver };
       const devices = await store.listDevices(userId);
-      if (!account) { out.skipped = devices.length; return out; }
+      if (out.off) { out.skipped = devices.length; return out; }
       for (const d of devices) {
         if (d.prefs?.channels?.[a.channel] === false || (filter && !filter(d.prefs || {}, d))) { out.skipped++; continue; }
         let phone;
@@ -196,7 +198,7 @@ export function pushSender({ store, secret, serviceAccount, fetch: fetchFn = glo
         try {
           const token = actionToken({ deviceId: d.id, userId, key, data, actions: a.actions.map((x) => x.id) }, secret, { now: now() });
           const sealed = fitAlert({ tag: key, ...a, token }, phone.key);
-          const r = await fcm(phone.token, sealed, ttl);
+          const r = deliver ? await deliver({ token: phone.token, sealed, ttl }) : await fcm(phone.token, sealed, ttl);
           if (r === 'gone') { await store.removeDevice(d.id); out.gone++; } else out.sent++;
         } catch (e) {
           // Not delivered: a later send of the same item may try this phone again.

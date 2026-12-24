@@ -58,6 +58,7 @@ const ENTRIES = [
   { sub: '/android', file: 'src/android/index.js' },
   { sub: '/server/app-release', file: 'server/appRelease.js' },
   { sub: '/server/push', file: 'server/push.js' },
+  { sub: '/server/switchboard', file: 'server/switchboard.js' },
   { sub: '/server/app-signin', file: 'server/appSignIn.js' },
   { sub: '/tab-check', file: 'server/tabCheck.js' },
   { sub: '/email', file: 'server/email.js', subsetOf: '/server',
@@ -360,6 +361,10 @@ const AREAS = [
     { name: 'pushRouter', does: 'POST/GET/PATCH/DELETE /devices for signed-in people (phone token and key stored encrypted; one row per Firebase token; replaces for a new token); POST /action for alert buttons with no session (rate limited): the action token names one phone, person, item and the buttons it offered and lasts 24 h, a typed answer works once (retry after a failure; expired once its sent row is pruned), removing the phone or stillAllowed false ends it; onAction errors with .status pass their message, others say only "That didn\'t work".', props: '({store, secret, user(req) (req.user.id|email), onAction({userId, deviceId, key, data, action, text, req}), stillAllowed(userId), actionLimit 60/min, rateLimitKey(req)})' },
     { name: 'pgPushStore', also: ['sqlitePushStore', 'memoryPushStore', 'pushSchemaSql'], does: 'Stores for push_devices and push_sent (same SQL for Postgres and SQLite; prefix option); pruneSent(Date.now() - PUSH_TOKEN_TTL) daily clears old sent rows; a phone signed into by someone else starts fresh.', props: '(pool | db, {prefix \'push_\'})' },
     { name: 'sealAlert', also: ['fitAlert', 'isPhoneKey', 'MAX_SEALED', 'actionToken', 'readActionToken', 'readServiceAccount', 'serviceAccountJwt'], does: 'The pieces alone: seal an alert in the format the app opens, shorten one to fit, make or read an action token, read a service account, sign its JWT.', props: '(payload, phoneKey)' },
+  ] },
+  { title: 'Server: Switchboard (one app holds the email, Slack, alert, text and push logins)', sub: '/server/switchboard', items: [
+    { name: 'createSwitchboard', also: ['SwitchboardError', 'OUTBOX_MAX_AGE'], does: 'Sends through Switchboard with one token: email, slack, alert (ntfy), sms, webPush, androidPush (pushSender\'s deliver) and mailer() (same shape as createMailer). What Switchboard can\'t take waits encrypted in the app\'s database and retries for 24 h, never twice; {queue: false} sends now or throws.', props: '{url, token, secret, store} -> {email, slack, alert, sms, mailer, start, stop, flush, configured}' },
+    { name: 'pgOutboxStore', also: ['sqliteOutboxStore', 'memoryOutboxStore', 'outboxSchemaSql'], does: 'Where waiting messages are kept (same SQL for Postgres and SQLite).', props: '(pool | db, {table})' },
   ] },
   { title: 'Server: Android app releases (needs express)', sub: '/server/app-release', items: [
     { name: 'appReleaseRouter', also: ['readAppRelease', 'appVersionInfo'], does: 'GET /version -> {build, android {versionCode, versionName, size, sha256, builtAt} | null} and GET /download (the APK as <name>-<code>.apk) from the folder the deploy copies dist/app into; a missing or half-copied APK offers nothing; signed-in only (signedIn defaults to req.user, so a router mounted without requireAuth still refuses).', props: '({dir, build (commit; \'\' in dev), name (APK base name), signedIn(req)})' },
