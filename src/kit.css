@@ -1383,6 +1383,8 @@ a.mk-att-name:hover { text-decoration: underline; }
 /* ── SidePane: a pane beside the page (docked from the breakpoint, full screen below) ─────────────── */
 .mk-sidepane-layout { display: flex; height: 100%; min-height: 0; }
 .mk-sidepane-main { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; }
+/* Beside a docked pane the page is narrow whatever the window's width: the header stacks instead of squeezing its subtitle. */
+.mk-sidepane-layout:has(> .mk-sidepane-docked) > .mk-sidepane-main .mk-page-header-row { flex-direction: column; align-items: stretch; }
 .mk-sidepane { display: flex; flex-direction: column; min-height: 0; background: var(--mk-surface); color: var(--mk-text); outline: none; }
 .mk-sidepane-docked { position: relative; flex: none; width: var(--mk-sidepane-w, 420px); height: 100%; border-left: 1px solid var(--mk-border); }
 .mk-sidepane-docked.mk-sidepane-left { order: -1; border-left: 0; border-right: 1px solid var(--mk-border); }

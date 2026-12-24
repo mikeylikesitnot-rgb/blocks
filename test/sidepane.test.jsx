@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { useState } from 'react';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
@@ -34,6 +36,11 @@ describe('SidePane', () => {
     const field = screen.getByLabelText('Page field');
     field.focus();
     expect(document.activeElement).toBe(field);
+  });
+
+  it('stacks a page header beside a docked pane, whatever the window width', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/kit.css'), 'utf8');
+    expect(css).toMatch(/\.mk-sidepane-layout:has\(> \.mk-sidepane-docked\) > \.mk-sidepane-main \.mk-page-header-row \{ flex-direction: column;/);
   });
 
   it('moves focus in on open and back to the opener on close (✕ and Esc)', () => {
