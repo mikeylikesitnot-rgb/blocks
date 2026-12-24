@@ -178,10 +178,19 @@ describe('Changelog grouped by week', () => {
     expect(document.getElementById('n-w10')).toBeTruthy();
     void rerender;
   });
+  it('the popup takes focus without scrolling its text', () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    vi.useFakeTimers();
+    render(<ChangelogPopup open onClose={() => {}} entries={LIST} />);
+    vi.runAllTimers();
+    vi.useRealTimers();
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    focus.mockRestore();
+  });
   it('Spanish words, the Staff label only when asked, and undated entries last', () => {
     render(<Changelog entries={LIST} group="week" toolbar={false} locale="es" showAudience />);
     expect(screen.getByText('Semana del 21 de dic')).toBeTruthy();
-    expect(screen.getByText('Personal')).toBeTruthy();
+    expect(screen.getByText('Equipo')).toBeTruthy();
     cleanup();
     render(<Changelog entries={LIST} group="week" toolbar={false} />);
     expect(screen.queryByText('Staff')).toBeNull();

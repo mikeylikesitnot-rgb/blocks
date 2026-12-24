@@ -77,7 +77,9 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
     lockScroll();
     const t = setTimeout(() => {
       const el = panel.current?.querySelector('[autofocus], [data-autofocus], input:not([type=hidden]), textarea, select, button:not([data-close])');
-      (el || panel.current)?.focus();
+      const to = el || panel.current;
+      // A text area that only holds the focus (tabIndex -1) mustn't scroll: the sheet opens at its top.
+      to?.focus(to.tabIndex < 0 ? { preventScroll: true } : undefined);
     }, 0);
     const me = {};
     openModals.push(me);

@@ -1254,7 +1254,7 @@ a.mk-att-name:hover { text-decoration: underline; }
 .mk-compare-fig { position: relative; margin: 0; min-width: 0; }
 .mk-compare-img-btn { display: block; width: 100%; padding: 0; border: 1px solid var(--mk-border); border-radius: var(--mk-radius); background: var(--mk-surface-2); overflow: hidden; cursor: zoom-in; }
 .mk-compare-img-btn:focus-visible { outline: 2px solid var(--mk-focus); outline-offset: 2px; }
-.mk-compare-img-btn img { display: block; width: 100%; height: auto; }
+.mk-compare-img-btn img { display: block; width: 100%; height: auto; max-height: 560px; object-fit: contain; } /* a phone picture isn't two screens tall */
 .mk-compare-tag { position: absolute; top: var(--mk-space-2); left: var(--mk-space-2); padding: 2px var(--mk-space-2); border-radius: var(--mk-radius-full); background: var(--mk-surface); color: var(--mk-heading); box-shadow: var(--mk-shadow); font-size: var(--mk-text-xs); font-weight: var(--mk-weight-label); pointer-events: none; }
 .mk-compare-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mk-space-3); }
 @media (max-width: 599px) { .mk-compare-side { grid-template-columns: minmax(0, 1fr); } }
@@ -1263,7 +1263,7 @@ a.mk-att-name:hover { text-decoration: underline; }
    clipped to the left of the handle. Pointer drag moves the line under the
    finger; a visually hidden range input takes arrow keys and screen readers. */
 .mk-compare-slider { position: relative; overflow: hidden; border: 1px solid var(--mk-border); border-radius: var(--mk-radius); background: var(--mk-surface-2); touch-action: pan-y; cursor: ew-resize; min-height: 120px; }
-.mk-compare-slider img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+.mk-compare-slider img { display: block; width: 100%; height: auto; max-height: 560px; object-fit: contain; user-select: none; -webkit-user-drag: none; }
 /* Same width as the after image, natural height, pinned top-left: never scaled or cropped sideways, so the two line up. */
 .mk-compare-before { position: absolute; top: 0; left: 0; clip-path: inset(0 calc(100% - var(--mk-compare-pos, 50%)) 0 0); }
 .mk-compare-line { position: absolute; top: 0; bottom: 0; left: var(--mk-compare-pos, 50%); width: 2px; margin-left: -1px; background: var(--mk-surface); box-shadow: 0 0 0 1px var(--mk-border-strong); pointer-events: none; }

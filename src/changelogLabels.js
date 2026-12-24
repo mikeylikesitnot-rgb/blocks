@@ -66,7 +66,7 @@ const ES = {
   newChanges: (n) => `${n} ${n === 1 ? 'cambio nuevo' : 'cambios nuevos'}`,
   changes: (n) => `${n} ${n === 1 ? 'cambio' : 'cambios'}`,
   smaller: (n) => `${n} ${n === 1 ? 'cambio menor' : 'cambios menores'}`,
-  staff: 'Personal',
+  staff: 'Equipo',
   staffNote: 'El personal también lo ve',
   seeAll: 'Ver todos los cambios',
   moreNew: (n) => `${n} más ${n === 1 ? 'nuevo' : 'nuevos'}`,
