@@ -979,7 +979,7 @@ Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-gu
 
 **v0.124.0 Switchboard client.** No breaking changes. `@mn/blocks/server/switchboard`: `createSwitchboard({ url, token, secret, store })` sends email, Slack, alerts, texts and push through Switchboard, and keeps what it can't deliver in your database until it can. `pushSender` takes `deliver` in place of `serviceAccount`. Why: docs/decisions/switchboard.md.
 
-**v0.128.0 Edit text really replaces (Project Hub PH-469).** No breaking changes. A line changed with Edit text or Find &
+**v0.128.0 Edit text really replaces (Project Hub PH-470).** No breaking changes. A line changed with Edit text or Find &
 replace loses its old words in every file the PDF workbench writes; before, they were covered and copy or search still
 found them. On a scan the pixels under the line are painted out too. A page where that isn't safe becomes a 200 dpi image
 and is named after the download, as with Redact. `buildPdf` and `splitPdf` do the same for `edit` marks, so pass

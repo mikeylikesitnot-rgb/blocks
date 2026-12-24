@@ -1603,7 +1603,7 @@
       "status": "live",
       "priority": "high",
       "since": "2026-12-24",
-      "description": "An edited line's old words are taken out of the saved PDF (and a scan's pixels under them painted) instead of being covered; a page where that isn't safe becomes an image, named after the download. The Download dialog no longer asks about old words. First used by Project Hub (PH-469). v0.128.0.",
+      "description": "An edited line's old words are taken out of the saved PDF (and a scan's pixels under them painted) instead of being covered; a page where that isn't safe becomes an image, named after the download. The Download dialog no longer asks about old words. First used by Project Hub (PH-470). v0.128.0.",
       "branch": "pdf-real-edit",
       "spec": null,
       "mockup": null,
