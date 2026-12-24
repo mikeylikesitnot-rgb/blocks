@@ -10,7 +10,7 @@ import {
   baseName, clampZoom, insertPages, keptZoom, keysPast, movePage, nextZoom, pagesFor, pushHistory, redoStep, removePages, rotatePages,
   scrollWindow, selectedInOrder, undoStep, ZOOM_BASE,
 } from './model.js';
-import { blankPdf, buildPdf, formFieldCount, replacePages, splitPdf, zipFiles } from './ops.js';
+import { blankPdf, buildPdf, formFieldCount, splitPdf, zipFiles } from './ops.js';
 import {
   formFieldNames, imageToPdfBytes, isScanned, jpegCodec, openPdf, pageAsJpeg, pageAsPng, pageFields, pageGeometry, pageImages, pageRules,
   pageTextLines, pageWithout, samplePage, saveFile,
@@ -47,7 +47,7 @@ import { SmartTools } from './SmartTools.jsx';
 import { formatSections, markName } from './FormatControls.jsx';
 import { PropsPanel } from './PropsPanel.jsx';
 import { readPref, writePref } from '../prefs.js';
-import { docText, ocrTurnedLines } from './smart.js';
+import { docText, ocrTurnedLines, pageTextFor } from './smart.js';
 import { StampLayer } from './StampLayer.jsx';
 import { cleanStamp, stampIdsPast, stampPlan, newStampId } from './stamps.js';
 import { withCreated } from './comments.js';
@@ -803,7 +803,7 @@ export function PdfWorkbench({
     if (!fb.length) return;
     const one = fb.length === 1;
     const list = pageList(fb);
-    const msg = `${list[0].toUpperCase()}${list.slice(1)} ${one ? 'was' : 'were'} saved as ${one ? 'an image' : 'images'} (200 dpi) so the removed content is really gone; ${one ? 'its' : 'their'} text can’t be selected.`;
+    const msg = `${list[0].toUpperCase()}${list.slice(1)} ${one ? 'was' : 'were'} saved as ${one ? 'an image' : 'images'} (200 dpi) so the removed content is really gone; ${one ? 'its' : 'their'} text can’t be selected, and links and form fields on ${one ? 'it' : 'them'} no longer work.`;
     toast.info(msg);
     setAnnounce(msg);
   };
@@ -846,28 +846,16 @@ export function PdfWorkbench({
   const protectInfo = !protect ? null : protect.kind === 'file'
     ? (fileLock && { kind: 'file', open: fileLock.openPassword, restrictions: fileLock.restrictions, method: fileLock.method })
     : { ...protect, method: 'AES-256', needsPasswords: !secrets.current };
-  const editedPages = pages.filter((p) => (p.marks || []).some((m) => m.type === 'edit')).length;
-  /** Download; with removeOld, pages with edited lines become images so the old words are really gone. */
-  const downloadAll = async (removeOld) => {
+  const downloadAll = async () => {
     const report = {};
-    let out = await buildPdf(bytes.current, pages, output(report));
-    if (removeOld) {
-      const doc = await openPdf(out, workerSrc);
-      try {
-        const images = new Map();
-        for (let i = 0; i < pages.length; i += 1) {
-          if ((pages[i].marks || []).some((m) => m.type === 'edit')) images.set(i, await pageAsJpeg(doc, i, 0, { dpi: 200, quality: 0.85 }));
-        }
-        out = await replacePages(out, images);
-      } finally { doc.destroy(); }
-    }
+    const out = await buildPdf(bytes.current, pages, output(report));
     await save(out, name);
     if (protectRef.current?.kind === 'file') toast('Downloaded with its own password · Convert → Remove protection saves it without');
     noteFallback(report);
   };
   const download = () => {
     if (protect?.kind === 'new' && !secrets.current) { setDialog('protect'); return; } // passwords to re-enter first
-    if (editedPages || permanent) setDialog('download'); else run(() => downloadAll(false));
+    if (permanent) setDialog('download'); else run(downloadAll);
   };
   const extract = (keys = selected) => run(async () => {
     const picked = selectedInOrder(pages, keys);
@@ -1282,18 +1270,20 @@ export function PdfWorkbench({
   };
   const unreadScans = (list) => list.filter((p) => scanKeys?.has(`${p.src}:${p.index}`) && !ocrRef.current.has(`${p.src}:${p.index}`));
 
+  /** A page's text lines for exports and Smart Tools, before pageTextFor takes out what is deleted or redacted. */
+  const uncutLines = async (p) => {
+    const read = ocrRef.current.get(`${p.src}:${p.index}`);
+    if (!read) return (await cached(lineCache, p, pageTextLines)).lines;
+    // A turned scan's lines have no letter places: its removals are applied word by word (ocrTurnedLines).
+    return read.rotate ? ocrTurnedLines(read, p.marks) : (read.textLines || read.lines);
+  };
   /** PH-234: the document's text for Smart Tools, as the download would hold it (removals out, edits in). */
   const collectText = async () => {
     const list = latest.current;
     const entries = [];
     for (const p of list) {
-      const read = ocrRef.current.get(`${p.src}:${p.index}`);
       let lines = [];
-      try {
-        // A turned scan's lines have no letter places: its removals are applied word by word (ocrTurnedLines).
-        lines = read ? (read.rotate ? ocrTurnedLines(read, p.marks) : (read.textLines || read.lines))
-          : (await cached(lineCache, p, pageTextLines)).lines;
-      } catch { /* a page that can't be read adds no text */ }
+      try { lines = await uncutLines(p); } catch { /* a page that can't be read adds no text */ }
       entries.push({ lines, marks: p.marks });
     }
     return { ...docText(entries), unread: unreadScans(list).length };
@@ -1317,11 +1307,7 @@ export function PdfWorkbench({
     }
     const pagesLines = [];
     for (const p of targets) {
-      const read = ocrRef.current.get(`${p.src}:${p.index}`);
-      // A read page exports what was read (turned pages included); other pages their own text.
-      const { lines } = read ? { lines: cutLines(read.textLines || read.lines, p.marks) } : await getLines(p);
-      const edits = new Map((p.marks || []).filter((m) => m.type === 'edit').map((m) => [m.lineId, m.text]));
-      pagesLines.push({ lines: lines.map((l) => (edits.has(l.id) ? { ...l, text: edits.get(l.id) } : l)).filter((l) => l.text) });
+      pagesLines.push({ lines: pageTextFor(await uncutLines(p), p.marks) }); // as edited, without what is deleted or redacted
     }
     const out = kind === 'docx' ? toDocx(pagesLines) : kind === 'xlsx' ? toXlsx(pagesLines) : new TextEncoder().encode(toText(pagesLines));
     saveFile(`${base}.${kind}`, out, MIME[kind]);
@@ -1346,7 +1332,7 @@ export function PdfWorkbench({
       } catch { /* black on white */ }
     }
     const views = new Map();
-    for (const c of changes) views.set(c.page.key, (await getLines(c.page)).view);
+    for (const c of changes) if (!views.has(c.page.key)) views.set(c.page.key, await getLines(c.page));
     apply((ps) => {
       let next = ps;
       for (const c of changes) {
@@ -1355,7 +1341,7 @@ export function PdfWorkbench({
         const existing = (page.marks || []).find((m) => m.type === 'edit' && m.lineId === c.line.id);
         next = existing
           ? updateMark(next, page.key, existing.id, { text: c.text })
-          : addMark(next, page.key, withCreated(editMark(c.line, c.text, { ...(colors.get(`${page.key}:${c.line.id}`) || {}), view: views.get(page.key) })));
+          : addMark(next, page.key, withCreated(editMark(c.line, c.text, { ...(colors.get(`${page.key}:${c.line.id}`) || {}), view: views.get(page.key)?.view, others: views.get(page.key)?.lines })));
       }
       return next;
     }, true);
@@ -2120,8 +2106,8 @@ export function PdfWorkbench({
         onJump={(i) => goTo(i, { read: true })}
         onReplaceAll={replaceAll}
         onRevert={(key, id) => apply((ps) => removeMark(ps, key, id), true)} />
-      <DownloadDialog open={dialog === 'download'} editedPages={editedPages} permanent={permanent} onClose={() => setDialog(null)}
-        onDownload={(removeOld) => run(() => downloadAll(removeOld))} />
+      <DownloadDialog open={dialog === 'download'} permanent={permanent} onClose={() => setDialog(null)}
+        onDownload={() => run(downloadAll)} />
       <SignDialog open={!!signKind} kind={signKind || 'signature'} onClose={() => { signTarget.current = null; setSignKind(null); }}
         onPick={(sig) => { setSignKind(null); setMarkSel(null); if (signTarget.current) placeInField(sig); else setPlacing(sig); }} />
       <Modal open={!!noteEdit} onClose={saveNote} title="Note"

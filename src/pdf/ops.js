@@ -9,9 +9,9 @@ import {
 } from 'pdf-lib';
 import { zipSync } from 'fflate';
 import { baseName, pagesFor } from './model.js';
-import { anchorFor, fitSize, hexToRgb, standardFontName, unsupportedChars, uprightSize } from './marks.js';
+import { anchorFor, editStrips, fitSize, hexToRgb, standardFontName, unsupportedChars, uprightSize } from './marks.js';
 import { dropUnreachable, pruneResources, removeFromPage } from './content.js';
-import { cutWords, removalRects } from './redact.js';
+import { cutEditedWords, cutWords, editRects, keptEdit, removalRects } from './redact.js';
 import { CALLOUT_PAD, LINE_HEIGHT, arrowHead, calloutAnchor, calloutLines } from './shapes.js';
 import { DATE_FORMATS, cleanName, uniqueName } from './fields.js';
 import { stampPlan } from './stamps.js';
@@ -98,7 +98,7 @@ export function fillForm(doc, values, lock) {
  * New PDF from `pages` ({ src, index, rotate, marks }) in that order.
  * Options: `replace` maps a page key to { jpeg, width, height } (Shrink scans);
  * `forms` and `lockForms` as in loadSources.
- * Delete/redact marks (PH-226) take content out of the page (content.js). A page the engine
+ * Delete/redact marks (PH-226) and edited lines take content out of the page (content.js). A page the engine
  * can't clean safely is redrawn by `renderPage(page, rects)` -> { jpeg, view: [x0, y0, x1, y1] }
  * (the source page, unturned, with the rects painted over) and becomes that image; without
  * `renderPage` such a page is an error. `codec` lets partly covered JPEGs be painted.
@@ -175,7 +175,7 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
     const base = copy.getRotation().angle || 0;
     if (p.rotate) copy.setRotation(degrees((((base + p.rotate) % 360) + 360) % 360));
     const page = out.addPage(copy);
-    const rects = removalRects(p.marks);
+    const rects = [...removalRects(p.marks), ...editRects(p.marks)];
     if (rects.length) {
       removed = true;
       // A thumbnail or app data kept on the page would still show the old content.
@@ -183,11 +183,11 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
       const done = await removeFromPage(out, page, rects, { codec });
       if (!done.ok) {
         if (!renderPage) throw new Error(`Page ${pos + 1} can’t have content removed safely here (${done.reason}).`);
-        await flattenPage(ctx, page, await renderPage(p, rects));
+        await flattenPage(ctx, page, await renderPage(p, rects.flatMap((r) => (r.strips ? r.strips.map((s) => ({ ...s, scope: r.scope, fill: r.fill })) : [r]))));
         fallback.push(pos + 1);
       }
     }
-    const layer = cutWords(textLayers?.get(`${p.src}:${p.index}`), p.marks);
+    const layer = cutEditedWords(cutWords(textLayers?.get(`${p.src}:${p.index}`), p.marks), p.marks);
     // Wrap the page's own drawing in save/restore first: some files (scanners especially) leave a
     // scale or flip in effect at the end of the page, which would move the hidden text and marks.
     if (layer?.length || p.marks?.length) page.translateContent(0, 0);
@@ -195,7 +195,7 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
     // A signature field signed in the workbench (its signature image names it) is left out: the image is the signature.
     const signed = new Set((p.marks || []).filter((m) => m.type === 'image' && m.fieldId).map((m) => m.fieldId));
     for (const mark of p.marks || []) {
-      if (mark.type === 'field') { if (!((mark.kind === 'signature' || mark.kind === 'initials') && signed.has(mark.id))) placed.push({ page, mark }); } else await drawMark(ctx, page, mark);
+      if (mark.type === 'field') { if (!((mark.kind === 'signature' || mark.kind === 'initials') && signed.has(mark.id))) placed.push({ page, mark }); } else await drawMark(ctx, page, mark, p.marks);
     }
     if (p.crop || p.fit) reshape.push({ page, p });
     if (itemsFor) stampAt.push({ page, n: numberOf(p, pos) });
@@ -426,7 +426,7 @@ async function font(ctx, name) {
 }
 
 /** Draw one mark onto a page of the output (notes become comment annotations). */
-export async function drawMark(ctx, page, mark) {
+export async function drawMark(ctx, page, mark, marks) {
   const { box } = mark;
   const rot = mark.rot || 0;
   const size = uprightSize(box, rot);
@@ -487,13 +487,19 @@ export async function drawMark(ctx, page, mark) {
       if (mark.mode === 'redact') for (const r of mark.rects || []) page.drawRectangle({ x: r.x, y: r.y, width: r.w, height: r.h, color: rgb(0, 0, 0) });
       return;
     case 'edit': {
-      // Cover the old words with the page's own background, then write the new line on the same baseline.
-      page.drawRectangle({ x: box.x, y: box.y, width: box.w, height: box.h, color: color(mark.bg || '#ffffff') });
+      // The old words are already out of the page (content.js). The background still goes under the new line, so the
+      // download matches the screen where an underline, or a scan's painted-out pixels, would show.
+      for (const r of editStrips(mark)) page.drawRectangle({ x: r.x, y: r.y, width: r.w, height: r.h, color: color(mark.bg || '#ffffff') });
       const text = safeText(mark.text);
       if (!text) return;
       const f = await font(ctx, standardFontName(mark.family, mark.bold, mark.italic));
       const { size: fitted } = fitSize(f.widthOfTextAtSize(text, 1), mark.size, mark.maxW || Infinity);
-      page.drawText(text, { x: mark.base[0], y: mark.base[1], size: fitted, font: f, color: color(mark.color) });
+      const slope = mark.slope || 0;
+      const turned = slope ? { rotate: degrees((Math.atan(slope) * 180) / Math.PI) } : {};
+      // A deletion or redaction over the new words takes them out too, like any other text on the page.
+      for (const part of keptEdit(mark, marks)) {
+        page.drawText(safeText(part.text), { x: mark.base[0] + part.dx, y: mark.base[1] + part.dx * slope, size: fitted, font: f, color: color(mark.color), ...turned });
+      }
       return;
     }
     case 'shape':
@@ -659,7 +665,7 @@ export function zipFiles(files) {
 }
 
 /**
- * Swap some pages of a finished PDF for images (Remove the old words for good):
+ * Swap some pages of a finished PDF for images:
  * `images` maps a 0-based page index to { jpeg, width, height }. Other pages are copied as they are.
  */
 export async function replacePages(bytes, images) {

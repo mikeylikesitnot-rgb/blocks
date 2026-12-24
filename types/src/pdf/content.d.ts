@@ -19,7 +19,7 @@ export function lex(b?: any): ({
 })[];
 /**
  * Take what lies under `rects` out of `page` (a pdf-lib PDFPage of `doc`). Rects are
- * { x, y, w, h, fill: 'white'|'black', scope: 'text'|'box'|'image' } in the page's own space.
+ * { x, y, w, h, fill: 'white'|'black', scope: 'text'|'box'|'image'|'line' } in the page's own space (line: see editRects).
  * Returns { ok: true, stats } or { ok: false, reason } (nothing is changed then).
  * `codec` lets partly covered JPEGs be painted (the browser passes one).
  */

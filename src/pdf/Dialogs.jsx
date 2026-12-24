@@ -89,33 +89,22 @@ export function CompressDialog({ open, nowSize, scanCount, onClose, onBuild, onS
   );
 }
 
-/* Download when lines were edited (keep pages as they are, or make the edited pages images so the old
-   words are gone) and/or when deletions and redactions are waiting (PH-226: they become permanent). */
-export function DownloadDialog({ open, editedPages = 0, permanent = '', onClose, onDownload }) {
-  const [remove, setRemove] = useState(false);
+/* Download when deletions and redactions are waiting (PH-226: they become permanent). */
+export function DownloadDialog({ open, permanent = '', onClose, onDownload }) {
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (open) { setRemove(false); setBusy(false); } }, [open]);
+  useEffect(() => { if (open) setBusy(false); }, [open]);
   const go = async () => {
     setBusy(true);
-    try { await onDownload(remove); onClose(); } finally { setBusy(false); }
+    try { await onDownload(); onClose(); } finally { setBusy(false); }
   };
   return (
     <Modal open={open} onClose={onClose} title="Download"
-      subtitle={editedPages ? `Lines were changed on ${editedPages} page${editedPages === 1 ? '' : 's'}.` : undefined}
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={go} loading={busy}>Download</Button></>}>
       {permanent && (
         <Banner tone="warning" className="mk-pdf-permanent">
           <b>{permanent[0].toUpperCase() + permanent.slice(1)}.</b> The covered content is taken out of the downloaded file
           and can’t be copied, searched or recovered from it. Undo still works here until you close the page.
         </Banner>
-      )}
-      {editedPages > 0 && (
-        <div className="mk-pdf-opts" role="radiogroup" aria-label="Old words">
-          <label className="mk-pdf-opt"><input type="radio" name="mk-pdf-dl" checked={!remove} onChange={() => setRemove(false)} />
-            <span><b>Keep pages as they are</b><small>Text stays selectable. The old words are covered, but copy and search can still find them.</small></span></label>
-          <label className="mk-pdf-opt"><input type="radio" name="mk-pdf-dl" checked={remove} onChange={() => setRemove(true)} />
-            <span><b>Remove the old words for good</b><small>Edited pages become images at 200 dpi. Their text can’t be selected or searched, their form fields are printed in as they are, and notes or links on them are dropped.</small></span></label>
-        </div>
       )}
     </Modal>
   );

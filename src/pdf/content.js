@@ -12,7 +12,9 @@
        gets the covered pixels painted white (delete) or black (redact) in a new copy of the image;
      - vector paths wholly inside are dropped; for a box, paths partly inside are clipped around it;
      - form XObjects are walked the same way (a changed one is copied, never edited in place);
-     - annotations over the region are dropped; marked-content tags around removed content lose
+     - an edited line (scope line) loses the letters on its baseline between its ends, and nothing else; when those
+       letters are only a scan's hidden text (or there are none), the scan's pixels under the line are painted too;
+     - annotations over the region are dropped (not for an edited line); marked-content tags around removed content lose
        their ActualText/Alt (they become plain BMC).
    Anything that can't be placed safely (Type3 or unknown fonts or encodings, vertical text, image
    masks, unusual image formats, form fields over the region, a stream that doesn't parse) makes
@@ -604,6 +606,7 @@ async function runStream(job, bytes, res, start) {
   const strip = () => { for (const m of marked) if (m.bdc) m.strip = true; };
   const fonts = res.sub('Font');
   const textRegions = job.regions.filter((r) => r.text);
+  const lineRegions = job.regions.filter((r) => r.line);
 
   const useFont = (f, size) => {
     gs.size = size;
@@ -618,7 +621,7 @@ async function runStream(job, bytes, res, start) {
     const th = gs.Th;
     // Only text removal needs glyph places; a page with text to remove and glyphs that can't be
     // placed (Type3, unknown fonts or encodings) falls back rather than guessing where they land.
-    if (!textRegions.length) return null;
+    if (!textRegions.length && !lineRegions.length) return null;
     if (!f) unsafe('text is drawn with a font that can’t be measured (Type3 or an unknown encoding)');
     const scale = gs.size * th;
     const out2 = [];
@@ -651,7 +654,17 @@ async function runStream(job, bytes, res, start) {
         // boxes are estimates, so an edge letter mostly covered goes too).
         const gb = w0 > 0 ? quadBox(trm, 0, f.desc / 1000, w0, f.asc / 1000) : null;
         const gArea = gb ? (gb.x1 - gb.x0) * (gb.y1 - gb.y0) : 0;
-        const gone = textRegions.some((r) => {
+        let gone = false;
+        for (const r of lineRegions) {
+          const how = onLine(r, trm, w0, mid);
+          if (how === 'near') r.near = true;
+          if (how !== 'line' && how !== 'script') continue;
+          if (gs.Tr >= 4) unsafe('the edited words are also used as a clip');
+          gone = true;
+          if (how === 'line' && (f.twoByte || code !== 32)) r.hits += 1;
+          if (gs.Tr === 3) r.hidden = true; // a scan's hidden text: the words you see are pixels
+        }
+        gone ||= textRegions.some((r) => {
           if (pointIn(r, mid)) return true;
           if (!gb || !(gArea > 0)) return false;
           const ix = Math.min(gb.x1, r.x1) - Math.max(gb.x0, r.x0);
@@ -713,6 +726,7 @@ async function runStream(job, bytes, res, start) {
       case 'Tz': gs.Th = a(0) / 100; break;
       case 'TL': gs.TL = a(0); break;
       case 'Ts': gs.Ts = a(0); break;
+      case 'Tr': gs.Tr = a(0); break;
       case 'Tf': setFont(args[0]?.name, a(1)); break;
       case 'Td': Tlm = mul([1, 0, 0, 1, a(0), a(1)], Tlm); Tm = Tlm; break;
       case 'TD': gs.TL = -a(1); Tlm = mul([1, 0, 0, 1, a(0), a(1)], Tlm); Tm = Tlm; break;
@@ -788,6 +802,15 @@ async function runStream(job, bytes, res, start) {
           const pts = sp.flatMap((o) => o.dpts);
           if (pts.length && hits.some((r) => boxInside(grow(bounds(pts)), r, 0.5))) { for (const o of sp) out.set(o.i, ''); cut += 1; } else kept.push(sp);
         }
+        // Letters drawn as shapes on a scan's edited line that stick out of its box: they would stay under the cover.
+        for (const r of hits) {
+          if (r.line && op !== 'S' && op !== 's' && kept.some((sp) => {
+            if (sp[0].op === 're' || !sp.some((o) => o.dpts.length)) return false;
+            const g = bounds(sp.flatMap((o) => o.dpts));
+            const tall = g.y1 - g.y0;
+            return tall > 0.2 * r.line.size && tall < 2 * r.line.size && r.strips.some((q) => pointIn(q, [(g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2]));
+          })) unsafe('words drawn as shapes are partly on an edited line');
+        }
         const clip = hits.filter((r) => r.paths === 'clip');
         // A plain stroke (a drawn signature, a line) also loses the segments inside a box, so the
         // path data there is gone, not just hidden; what crosses the edge is clipped below.
@@ -852,9 +875,11 @@ async function runStream(job, bytes, res, start) {
       }
       case 'BI': {
         const box = quadBox(gs.ctm, 0, 0, 1, 1);
+        for (const r of lineRegions) if (r.hits) r.over += lineShare(r, box);
         const hits = regionHits(box, 'images');
         if (!hits.length) break;
-        if (hits.some((r) => boxInside(box, r, 1))) { out.set(i, ''); changed = true; job.stats.images += 1; strip(); break; }
+        for (const r of hits) if (r.line) r.painted += lineShare(r, box);
+        if (hits.some((r) => !r.line && boxInside(box, r, 1))) { out.set(i, ''); changed = true; job.stats.images += 1; strip(); break; }
         if (hits.some((r) => r.images === 'pixels')) unsafe('an inline image is partly covered');
         break;
       }
@@ -865,12 +890,15 @@ async function runStream(job, bytes, res, start) {
         const kind = nameOf(look(xobj.dict, 'Subtype'));
         if (kind === 'Image') {
           const box = quadBox(gs.ctm, 0, 0, 1, 1);
+          // A picture drawn over the line's letters hides them: the words you see are the picture's.
+          for (const r of lineRegions) if (r.hits) r.over += lineShare(r, box);
           const hits = regionHits(box, 'images');
           if (!hits.length) break;
-          if (hits.some((r) => boxInside(box, r, 1))) { out.set(i, ''); changed = true; job.stats.images += 1; strip(); break; }
+          for (const r of hits) if (r.line) r.painted += lineShare(r, box);
+          if (hits.some((r) => !r.line && boxInside(box, r, 1))) { out.set(i, ''); changed = true; job.stats.images += 1; strip(); break; }
           const partial = hits.filter((r) => r.images === 'pixels');
           if (!partial.length) break;
-          const copy = await paintImage(job.context, xobj, gs.ctm, partial, job.codec);
+          const copy = await paintImage(job.context, xobj, gs.ctm, partial.flatMap((r) => r.strips || [r]), job.codec);
           out.set(i, `${nameOut(res.add(copy))} Do`);
           changed = true;
           job.stats.pixels += 1;
@@ -922,10 +950,58 @@ async function runStream(job, bytes, res, start) {
   return { bytes: joined, changed: true };
 }
 
+/**
+ * Is a glyph (text matrix, width, height middle) part of an edited line? 'line': its size, upright, on its baseline (tilt
+ * included) and between its ends, by the same rules render.js groups lines with. 'script': a small raised or lowered
+ * letter in the line, which the new words cover. 'near': a letter the line's size under the cover but not on the baseline.
+ */
+function onLine(r, trm, w0, mid) {
+  const { line } = r;
+  if (!(trm[0] > 0) || Math.abs(trm[1]) > 0.03 * trm[0]) return null; // sideways or upside-down text isn't this line's
+  const [ox, oy] = apply(trm, 0, 0);
+  const [mx] = apply(trm, w0 / 2, 0);
+  const slack = 0.05 * line.size;
+  if (mx < line.x - slack || mx > line.x + line.w + slack) return null;
+  const size = Math.hypot(trm[2], trm[3]);
+  const ratio = size / line.size;
+  const covered = r.strips.some((q) => pointIn(q, mid));
+  if (Math.abs(oy - (line.y + (ox - line.x) * line.slope)) < 0.36 * Math.min(size, line.size) + 0.05 && ratio >= 0.75 && ratio <= 1.35) return 'line';
+  if (!covered || ratio > 1.35) return null;
+  return ratio < 0.9 ? 'script' : 'near'; // browsers set raised letters at 83%
+}
+
+/** How much of an edited line's letters (their middle band) a picture covers, 0 to 1. */
+function lineShare({ line }, box) {
+  const y = line.y + (line.slope * line.w) / 2 + 0.1 * line.size;
+  const w = Math.min(box.x1, line.x + line.w) - Math.max(box.x0, line.x);
+  const h = Math.min(box.y1, y + 0.4 * line.size) - Math.max(box.y0, y);
+  return w > 0 && h > 0 && line.w > 0 ? (w * h) / (line.w * 0.4 * line.size) : 0;
+}
+
+/** An edited line's old words must really be gone: its letters found, and on a scan the pixels under it painted. */
+function checkLines(lines) {
+  for (const r of lines) {
+    const text = r.line.text.replace(/\s/g, '');
+    // A ligature is one glyph for two or three letters.
+    const joined = (text.match(/ff[ijlt]|tt[ij]|Th|f[fijltbhk]|t[ti]|[sc]t/g) || []).reduce((n, m) => n + m.length - 1, 0);
+    const letters = [...text].length - joined;
+    const found = !r.hits || r.hits >= Math.max(1, Math.min(letters - 2, Math.floor(letters * 0.95)));
+    const painted = r.painted >= 0.9;
+    if (r.near || !found || !(r.hits && !isScan(r)) && !painted) unsafe('the old words of an edited line could not all be found');
+  }
+}
+/** Are the words you see a picture's: hidden text, or a picture drawn over the letters? */
+const isScan = (r) => r.hidden || r.over >= 0.5;
+
+/** What a run finds out about an edited line. */
+const FRESH = { hits: 0, near: false, hidden: false, over: 0, painted: 0 };
+
 /** The engine's regions from removal rects ({ x, y, w, h, fill, scope }) — see redact.js for scopes. */
 function toRegions(rects) {
   return rects.map((r) => {
     const box = { x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.h, fill: r.fill === 'black' ? 'black' : 'white' };
+    if (r.scope === 'line') return { ...box, text: false, paths: false, images: false, line: r.line, ...FRESH,
+      strips: r.strips.map((q) => ({ x0: q.x, y0: q.y, x1: q.x + q.w, y1: q.y + q.h, fill: box.fill })) };
     if (r.scope === 'image') return { ...box, text: false, paths: false, images: 'inside' };
     if (r.scope === 'box') return { ...box, text: true, paths: 'clip', images: 'pixels' };
     return { ...box, text: true, paths: 'inside', images: 'pixels' }; // selected words
@@ -934,7 +1010,7 @@ function toRegions(rects) {
 
 /**
  * Take what lies under `rects` out of `page` (a pdf-lib PDFPage of `doc`). Rects are
- * { x, y, w, h, fill: 'white'|'black', scope: 'text'|'box'|'image' } in the page's own space.
+ * { x, y, w, h, fill: 'white'|'black', scope: 'text'|'box'|'image'|'line' } in the page's own space (line: see editRects).
  * Returns { ok: true, stats } or { ok: false, reason } (nothing is changed then).
  * `codec` lets partly covered JPEGs be painted (the browser passes one).
  */
@@ -954,7 +1030,7 @@ export async function removeFromPage(doc, page, rects, { codec } = {}) {
         const rect = arrOf(look(ad, 'Rect')).map(numOf);
         if (rect.length !== 4 || !rect.every(Number.isFinite)) continue;
         const box = { x0: Math.min(rect[0], rect[2]), y0: Math.min(rect[1], rect[3]), x1: Math.max(rect[0], rect[2]), y1: Math.max(rect[1], rect[3]) };
-        const hit = regions.some((r) => (r.images === 'inside' && !r.text ? boxInside(box, r, 1) : overlaps(box, r)));
+        const hit = regions.some((r) => !r.line && (r.images === 'inside' && !r.text ? boxInside(box, r, 1) : overlaps(box, r)));
         if (!hit) continue;
         if (nameOf(look(ad, 'Subtype')) === 'Widget') unsafe('a form field is in the area');
         dropAnnots.add(k);
@@ -967,9 +1043,20 @@ export async function removeFromPage(doc, page, rects, { codec } = {}) {
     const all = new Uint8Array(size);
     let at = 0;
     for (const c of chunks) { all.set(c, at); at += c.length; all[at] = 10; at += 1; }
-    const res = new Res(context, page.node.Resources());
-    const start = { ctm: ID, font: null, size: 0, Tc: 0, Tw: 0, Th: 1, TL: 0, Ts: 0, lw: 1 };
-    const done = await runStream(job, all, res, start);
+    let res = new Res(context, page.node.Resources());
+    const start = { ctm: ID, font: null, size: 0, Tc: 0, Tw: 0, Th: 1, TL: 0, Ts: 0, Tr: 0, lw: 1 };
+    let done = await runStream(job, all, res, start);
+    const lines = regions.filter((r) => r.line);
+    const onScan = lines.filter((r) => isScan(r) || !r.hits);
+    if (onScan.length) {
+      // Edited lines of a read scan: go again from the untouched page, painting the scan's pixels under them too.
+      for (const r of lines) Object.assign(r, FRESH);
+      for (const r of onScan) { r.images = 'pixels'; r.paths = 'inside'; } // and words drawn as shapes
+      for (const k of Object.keys(job.stats)) job.stats[k] = 0;
+      res = new Res(context, page.node.Resources());
+      done = await runStream(job, all, res, start);
+    }
+    checkLines(lines);
     if (done.changed) {
       res.keepOnly(done.bytes);
       page.node.set(N('Contents'), context.obj([context.register(flate(context, done.bytes))]));

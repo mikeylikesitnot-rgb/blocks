@@ -7,7 +7,8 @@
    inside go; images partly inside get those pixels painted). box: everything inside, shapes partly
    inside are clipped. image: only images wholly inside (Delete on a picked image).
    Redact also draws a solid black box over each rect; delete leaves the gap empty. */
-import { newMarkId } from './marks.js';
+import { StandardFontEmbedder } from 'pdf-lib';
+import { editStrips, fitSize, newMarkId, standardFontName, unsupportedChars } from './marks.js';
 import { charsOf, lineBand } from './select.js';
 
 const union = (rects) => {
@@ -28,6 +29,18 @@ export const isRemoval = (m) => m?.type === 'remove';
 /** The engine's input for a page: every rect of its removal marks with its fill and scope. */
 export function removalRects(marks) {
   return (marks || []).filter(isRemoval).flatMap((m) => m.rects.map((r) => ({ ...r, scope: m.scope, fill: m.mode === 'redact' ? 'black' : 'white' })));
+}
+
+/**
+ * The engine's input for a page's edited lines (Edit text): the old line goes out of the file and the new words are
+ * drawn in its place. scope line: only letters sitting on the line's baseline between its ends, so the next line is safe
+ * however tight the spacing; the box is what a cover, a scan's pixels or the image fallback paint over.
+ */
+export function editRects(marks) {
+  return (marks || []).filter((m) => m?.type === 'edit' && m.box && m.base).map((m) => ({
+    ...m.box, scope: 'line', fill: 'white', strips: editStrips(m),
+    line: { x: m.base[0], y: m.base[1], w: Math.max(0, m.box.w - 2), size: m.size, slope: m.slope || 0, text: m.orig || '' },
+  }));
 }
 
 const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
@@ -66,6 +79,60 @@ export function cutWords(words, marks) {
     const y1 = Math.max(w.y0, w.y1) + 0.85 * w.size;
     return !rects.some((r) => x0 < r.x + r.w && x1 > r.x && y0 < r.y + r.h && y1 > r.y);
   });
+}
+
+/** OCR words without the ones an edited line replaces (its new words are real text on the page). */
+export function cutEditedWords(words, marks) {
+  const lines = editRects(marks).map((r) => r.line);
+  if (!lines.length || !words?.length) return words;
+  return words.filter((w) => {
+    const mid = (w.x0 + w.x1) / 2;
+    const y = (w.y0 + w.y1) / 2;
+    return !lines.some((l) => mid >= l.x && mid <= l.x + l.w && Math.abs(y - (l.y + (mid - l.x) * l.slope)) < 0.5 * l.size);
+  });
+}
+
+/** An edited line's new words as they are drawn: { size, width(text) }, in the PDF's own font measurements. */
+function editMeasure(mark) {
+  const font = StandardFontEmbedder.for(standardFontName(mark.family, mark.bold, mark.italic));
+  const drawn = (text) => { const bad = unsupportedChars(text); return [...text].map((ch) => (bad.includes(ch) ? '?' : ch)).join(''); };
+  const width1 = (text) => font.widthOfTextAtSize(drawn(text), 1);
+  const { size } = fitSize(width1(mark.text), mark.size, mark.maxW || Infinity);
+  return { size, width: (text) => width1(text) * size };
+}
+
+/**
+ * The parts of an edited line's new words that stay when the page also has deletions or redactions: [{ text, dx }], dx
+ * from the line's start. A redaction always applies; a deletion only when it was made after the edit (one made before
+ * took the old words). A letter goes by the engine's rule: its middle is covered, or a good part of it. The PDF writer,
+ * the exports and Smart Tools all use this, so they agree on what is left.
+ */
+export function keptEdit(mark, marks) {
+  const text = String(mark.text || '');
+  const at = (marks || []).indexOf(mark);
+  const rects = (marks || []).filter((m, i) => isRemoval(m) && m.scope !== 'image' && (m.mode === 'redact' || i > at)).flatMap((m) => m.rects);
+  const full = [{ text, dx: 0 }];
+  if (!rects.length || !text) return full;
+  const { size, width } = editMeasure(mark);
+  const out = [];
+  let run = null;
+  let cut = false;
+  let before = '';
+  for (const ch of text) {
+    const x0 = width(before);
+    before += ch;
+    const x1 = width(before);
+    const base = mark.base[1] + (mark.slope || 0) * x0;
+    const g = { x: mark.base[0] + x0, y: base - 0.22 * size, w: x1 - x0, h: 0.95 * size };
+    const hit = rects.some((r) => {
+      if (inside(r, g.x + g.w / 2, g.y + g.h / 2)) return true;
+      const ix = Math.min(g.x + g.w, r.x + r.w) - Math.max(g.x, r.x);
+      const iy = Math.min(g.y + g.h, r.y + r.h) - Math.max(g.y, r.y);
+      return ix > 0 && iy > 0 && ix * iy >= 0.35 * g.w * g.h;
+    });
+    if (hit) { cut = true; run = null; } else if (run) run.text += ch; else { run = { text: ch, dx: x0 }; out.push(run); }
+  }
+  return cut ? out.filter((r) => r.text.trim()) : full;
 }
 
 /** How many deletions and redactions are waiting, for the Download note. */

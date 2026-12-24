@@ -33,6 +33,7 @@ export function ocrToText(blocks?: any, toPdf?: any, pxPerPt?: any, { rotate, vi
         y: any;
         w: number;
         size: any;
+        slope: number;
         family: string;
         bold: boolean;
         italic: boolean;
@@ -49,6 +50,7 @@ export function ocrToText(blocks?: any, toPdf?: any, pxPerPt?: any, { rotate, vi
         y: any;
         w: number;
         size: any;
+        slope: number;
         family: string;
         bold: boolean;
         italic: boolean;
@@ -91,6 +93,7 @@ export function readPage(doc?: any, index?: any, cfg?: any, progress?: any): Pro
         y: any;
         w: number;
         size: any;
+        slope: number;
         family: string;
         bold: boolean;
         italic: boolean;
@@ -107,6 +110,7 @@ export function readPage(doc?: any, index?: any, cfg?: any, progress?: any): Pro
         y: any;
         w: number;
         size: any;
+        slope: number;
         family: string;
         bold: boolean;
         italic: boolean;

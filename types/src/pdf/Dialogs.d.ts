@@ -13,9 +13,8 @@ export function CompressDialog({ open, nowSize, scanCount, onClose, onBuild, onS
     onBuild?: any;
     onSave?: any;
 }): import("react").JSX.Element;
-export function DownloadDialog({ open, editedPages, permanent, onClose, onDownload }?: {
+export function DownloadDialog({ open, permanent, onClose, onDownload }?: {
     open?: any;
-    editedPages?: number;
     permanent?: string;
     onClose?: any;
     onDownload?: any;

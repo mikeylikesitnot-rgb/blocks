@@ -2,8 +2,7 @@
 /**
  * One page's text lines as the download will hold them. `lines` are the page's own lines (pdf.js or OCR, not cut
  * yet); `marks` its marks. A line that loses letters to a removal keeps only what is left; an edited line reads as
- * edited, unless a removal covers the edit (then the edit's words are under a black or white box too, and only the
- * letters left of the old line are used).
+ * edited, less any new words under a removal. Its old words are never used: the download doesn't have them.
  */
 export function pageTextFor(lines?: any, marks?: any): any;
 /**

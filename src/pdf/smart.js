@@ -2,7 +2,7 @@
    the file: pdf.js text or OCR lines, with words waiting to be deleted or redacted left out (cutLines) and
    edited lines as edited. The app decides which AI runs; Blocks stays AI-agnostic. */
 import { rowsOf } from './export.js';
-import { cutLines, cutWords, removalRects } from './redact.js';
+import { cutLines, cutWords, keptEdit } from './redact.js';
 
 /** The fields "Pull vehicle fields" asks for, in form order. `kind` number fields are whole numbers. */
 export const VEHICLE_FIELDS = [
@@ -18,24 +18,18 @@ export const VEHICLE_FIELDS = [
   { key: 'titleBrand', label: 'Title brand', kind: 'text' },
 ];
 
-const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-
 /**
  * One page's text lines as the download will hold them. `lines` are the page's own lines (pdf.js or OCR, not cut
  * yet); `marks` its marks. A line that loses letters to a removal keeps only what is left; an edited line reads as
- * edited, unless a removal covers the edit (then the edit's words are under a black or white box too, and only the
- * letters left of the old line are used).
+ * edited, less any new words under a removal. Its old words are never used: the download doesn't have them.
  */
 export function pageTextFor(lines, marks) {
-  const kept = cutLines(lines || [], marks || []);
-  const rects = removalRects(marks).filter((r) => r.scope !== 'image');
+  const kept = new Map(cutLines(lines || [], marks || []).map((l) => [l.id, l]));
   const edits = new Map((marks || []).filter((m) => m.type === 'edit').map((m) => [m.lineId, m]));
-  return kept.map((l) => {
+  return (lines || []).map((l) => {
     const e = edits.get(l.id);
-    if (!e) return l;
-    if (e.box && rects.some((r) => overlaps(r, e.box))) return l;
-    return { ...l, text: e.text };
-  }).filter((l) => l.text && l.text.trim());
+    return e ? { ...l, text: keptEdit(e, marks).map((p) => p.text).join('').trim() } : kept.get(l.id);
+  }).filter((l) => l?.text && l.text.trim());
 }
 
 /**

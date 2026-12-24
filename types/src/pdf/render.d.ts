@@ -74,9 +74,14 @@ export function pageRules(doc?: any, index?: any): Promise<{
 /** Every form field name in a document (pdf.js getFieldObjects), so new fields get names of their own. */
 export function formFieldNames(doc?: any): Promise<any[]>;
 /**
+ * A line's tilt (rise over run). Its text's own angle when that is turned; otherwise, when a scan's text layer sets each
+ * word level but steps up or down along a crooked line, the slope the words follow (only when they all really do).
+ */
+export function lineSlope(items?: any, size?: any): any;
+/**
  * The page's text as editable lines: runs of upright text on one baseline, split
  * where a wide gap separates columns ("Buyer      Jordan Reyes" gives two).
- * Returns { lines: [{ id, x, y (baseline), w, size, text, family, bold, italic, ascent, descent }], view }.
+ * Returns { lines: [{ id, x, y (baseline), w, size, slope, text, family, bold, italic, ascent, descent }], view }.
  */
 export function pageTextLines(doc?: any, index?: any): Promise<{
     lines: any[];

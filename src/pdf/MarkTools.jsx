@@ -158,9 +158,6 @@ export function MarkTools({ tool, view = 'read', opts, setOpts, selectedMark, pl
               ? (turnedRead ? 'This page was read, but it is turned: Edit text works on upright pages only.'
                 : canRead ? 'No text on this page yet: it’s a scan. Use Read this page above.' : 'No text on this page: it’s a scan.')
               : fieldsOnly && FIELDS_ONLY_HINTS[active.value] ? FIELDS_ONLY_HINTS[active.value] : active.hint}</span>
-            {tool === 'edittext' && lineCount !== 0 && (
-              <span className="mk-pdf-note-chip">Changed lines cover the old words. Copy and search can still find them unless you remove them on Download.</span>
-            )}
           </>
         )}
         {suggest && (

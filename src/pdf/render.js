@@ -199,9 +199,26 @@ export async function formFieldNames(doc) {
 }
 
 /**
+ * A line's tilt (rise over run). Its text's own angle when that is turned; otherwise, when a scan's text layer sets each
+ * word level but steps up or down along a crooked line, the slope the words follow (only when they all really do).
+ */
+export function lineSlope(items, size) {
+  const turned = items.find((it) => Math.abs(it.slope) > 1e-4);
+  if (turned) return turned.slope;
+  if (items.length < 4) return 0;
+  const n = items.length;
+  const mx = items.reduce((s, i) => s + i.x, 0) / n;
+  const my = items.reduce((s, i) => s + i.y, 0) / n;
+  const sxx = items.reduce((s, i) => s + (i.x - mx) ** 2, 0);
+  if (!sxx) return 0;
+  const k = items.reduce((s, i) => s + (i.x - mx) * (i.y - my), 0) / sxx;
+  return Math.abs(k) <= 0.03 && items.every((i) => Math.abs(i.y - my - k * (i.x - mx)) < 0.06 * size) ? k : 0;
+}
+
+/**
  * The page's text as editable lines: runs of upright text on one baseline, split
  * where a wide gap separates columns ("Buyer      Jordan Reyes" gives two).
- * Returns { lines: [{ id, x, y (baseline), w, size, text, family, bold, italic, ascent, descent }], view }.
+ * Returns { lines: [{ id, x, y (baseline), w, size, slope, text, family, bold, italic, ascent, descent }], view }.
  */
 export async function pageTextLines(doc, index) {
   const page = await doc.getPage(index + 1);
@@ -214,7 +231,7 @@ export async function pageTextLines(doc, index) {
     const [a, b, c, d, e, f] = it.transform;
     if (a <= 0 || Math.abs(b) > a * 0.02 || Math.abs(c) > Math.abs(d) * 0.02) continue; // only upright, left-to-right text (a slight tilt is fine)
     if (!it.str.trim()) continue; // pdf.js fills gaps with space items; the gap check below decides spaces and splits
-    items.push({ str: it.str, x: e, y: f, w: it.width, size: Math.abs(d) || a, fontName: it.fontName });
+    items.push({ str: it.str, x: e, y: f, w: it.width, size: Math.abs(d) || a, slope: b / a, fontName: it.fontName });
   }
   // Group by baseline first (top to bottom), then order each line left to right.
   items.sort((p, q) => q.y - p.y);
@@ -238,8 +255,9 @@ export async function pageTextLines(doc, index) {
       last.chars.push(...chars);
       last.text += space + it.str;
       last.w = Math.max(last.w, it.x + it.w - last.x);
+      last.items.push(it);
     } else {
-      runs.push({ x: it.x, y: it.y, w: it.w, size: it.size, text: it.str, fontName: it.fontName, chars });
+      runs.push({ x: it.x, y: it.y, w: it.w, size: it.size, text: it.str, fontName: it.fontName, chars, items: [it] });
     }
   }
   const lines = [];
@@ -255,7 +273,7 @@ export async function pageTextLines(doc, index) {
     try { if (page.commonObjs.has(r.fontName)) font = page.commonObjs.get(r.fontName); } catch { font = null; }
     lines.push({
       id: `l${i}-${Math.round(r.x)}-${Math.round(r.y)}`,
-      x: r.x, y: r.y, w: r.w, size: r.size, text, chars,
+      x: r.x, y: r.y, w: r.w, size: r.size, slope: lineSlope(r.items, r.size), text, chars,
       ...fontStyle(font, st.fontFamily),
       ascent: Number.isFinite(st.ascent) && st.ascent > 0 ? st.ascent : 0.8,
       descent: Number.isFinite(st.descent) && st.descent < 0 ? st.descent : -0.22,

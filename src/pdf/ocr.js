@@ -119,6 +119,7 @@ export function ocrToText(blocks, toPdf, pxPerPt, { rotate = 0, view = [0, 0, 61
               y: first.y0,
               w: Math.max(1, last.x1 - first.x0),
               size: median(run.map((w) => w.size)),
+              slope: bl && last.x1 > first.x0 ? Math.max(-0.1, Math.min(0.1, (last.y1 - first.y0) / (last.x1 - first.x0))) : 0, // a crooked scan
               family: 'sans',
               bold: false,
               italic: false,

@@ -5,7 +5,7 @@ export function fillForm(doc?: any, values?: any, lock?: any): void;
  * New PDF from `pages` ({ src, index, rotate, marks }) in that order.
  * Options: `replace` maps a page key to { jpeg, width, height } (Shrink scans);
  * `forms` and `lockForms` as in loadSources.
- * Delete/redact marks (PH-226) take content out of the page (content.js). A page the engine
+ * Delete/redact marks (PH-226) and edited lines take content out of the page (content.js). A page the engine
  * can't clean safely is redrawn by `renderPage(page, rects)` -> { jpeg, view: [x0, y0, x1, y1] }
  * (the source page, unturned, with the rects painted over) and becomes that image; without
  * `renderPage` such a page is an error. `codec` lets partly covered JPEGs be painted.
@@ -36,7 +36,7 @@ export function writeFields(ctx?: any, placed?: any, { values, lock }?: {
     lock?: boolean;
 }): Promise<void>;
 /** Draw one mark onto a page of the output (notes become comment annotations). */
-export function drawMark(ctx?: any, page?: any, mark?: any): Promise<void>;
+export function drawMark(ctx?: any, page?: any, mark?: any, marks?: any): Promise<void>;
 /**
  * Stamps (PH-231) on one output page, page number `n`: laid out in the page's upright view (its crop box as shown,
  * after its /Rotate), then turned onto the page, so they read upright on a turned page. A watermark "behind" goes in
@@ -57,7 +57,7 @@ export function splitPdf(sources?: any, pages?: any, groups?: any, name?: any, o
 /** A zip (Uint8Array) holding { name, bytes } files; PDFs are stored, not re-deflated. */
 export function zipFiles(files?: any): Uint8Array<ArrayBuffer>;
 /**
- * Swap some pages of a finished PDF for images (Remove the old words for good):
+ * Swap some pages of a finished PDF for images:
  * `images` maps a 0-based page index to { jpeg, width, height }. Other pages are copied as they are.
  */
 export function replacePages(bytes?: any, images?: any): Promise<Uint8Array<ArrayBufferLike>>;

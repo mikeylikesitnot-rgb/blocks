@@ -550,7 +550,7 @@ export function EditLayer({
     if (same) return;
     let colors = { color: '#000000', bg: '#ffffff' };
     try { [colors] = await sampleFor(page, [lineBox(line)]); } catch { /* keep black on white */ }
-    edit.add(editMark(line, o.text, { ...colors, view: text?.view, family: o.family, bold: o.bold, italic: o.italic }));
+    edit.add(editMark(line, o.text, { ...colors, view: text?.view, others: text?.lines, family: o.family, bold: o.bold, italic: o.italic }));
   }
 
   // What the Select tool has picked, for the popup and the keys.

@@ -18,12 +18,30 @@ export function removalMark(mode?: any, scope?: any, rects?: any, text?: string)
 /** The engine's input for a page: every rect of its removal marks with its fill and scope. */
 export function removalRects(marks?: any): any;
 /**
+ * The engine's input for a page's edited lines (Edit text): the old line goes out of the file and the new words are
+ * drawn in its place. scope line: only letters sitting on the line's baseline between its ends, so the next line is safe
+ * however tight the spacing; the box is what a cover, a scan's pixels or the image fallback paint over.
+ */
+export function editRects(marks?: any): any;
+/**
  * Lines with the removed letters taken out (the Select tool, Search, Export, Find & replace
  * see what the download will hold). A line losing every letter goes; the rest keep their places.
  */
 export function cutLines(lines?: any, marks?: any): any;
 /** OCR words (hidden text layer) without any word touching a removal: { text, x0, y0, x1, y1, size }. */
 export function cutWords(words?: any, marks?: any): any;
+/** OCR words without the ones an edited line replaces (its new words are real text on the page). */
+export function cutEditedWords(words?: any, marks?: any): any;
+/**
+ * The parts of an edited line's new words that stay when the page also has deletions or redactions: [{ text, dx }], dx
+ * from the line's start. A redaction always applies; a deletion only when it was made after the edit (one made before
+ * took the old words). A letter goes by the engine's rule: its middle is covered, or a good part of it. The PDF writer,
+ * the exports and Smart Tools all use this, so they agree on what is left.
+ */
+export function keptEdit(mark?: any, marks?: any): {
+    text: string;
+    dx: number;
+}[];
 /** How many deletions and redactions are waiting, for the Download note. */
 export function removalCounts(pages?: any): {
     redactions: number;

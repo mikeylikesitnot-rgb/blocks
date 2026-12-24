@@ -36,15 +36,35 @@ export function inkBox(points?: any, width?: number): {
 };
 /** Move a mark by (dx, dy) PDF points; ink points, markup bars, a line's ends and a callout's tip move with it. */
 export function shiftMark(mark?: any, dx?: any, dy?: any): any;
-/** An edit mark for `line` (from pageTextLines) with new `text`; `view` is the page box [x0, y0, x1, y1]. */
-export function editMark(line?: any, text?: any, { color, bg, view, family, bold, italic }?: {
+/**
+ * An edit mark for `line` (from pageTextLines) with new `text`; `view` is the page box [x0, y0, x1, y1] and `others`
+ * the page's lines. A tilted line (a scan fed in crooked) also has { slope, strips }, and its box goes round them.
+ */
+export function editMark(line?: any, text?: any, { color, bg, view, family, bold, italic, others }?: {
     color?: string;
     bg?: string;
     view?: number[];
     family?: any;
     bold?: any;
     italic?: any;
+    others?: any;
 }): {
+    base: any[];
+    size: any;
+    maxW: number;
+    family: any;
+    bold: any;
+    italic: any;
+    color: string;
+    bg: string;
+    rot: number;
+    slope: any;
+    strips: {
+        x: any;
+        y: any;
+        w: number;
+        h: any;
+    }[];
     id: string;
     type: string;
     lineId: any;
@@ -56,15 +76,6 @@ export function editMark(line?: any, text?: any, { color, bg, view, family, bold
         w: any;
         h: number;
     };
-    base: any[];
-    size: any;
-    maxW: number;
-    family: any;
-    bold: any;
-    italic: any;
-    color: string;
-    bg: string;
-    rot: number;
 };
 /**
  * Font size that fits text `width1` wide at size 1 into maxW: the line's size,
@@ -103,3 +114,4 @@ export function updateMark(pages?: any, key?: any, id?: any, patch?: any): any;
 export function removeMark(pages?: any, key?: any, id?: any): any;
 export function removeMarks(pages?: any, key?: any, ids?: any): any;
 export function markCount(pages?: any): any;
+export function editStrips(m?: any): any;

@@ -118,15 +118,55 @@ export const markCount = (pages) => pages.reduce((n, p) => n + (p.marks || []).f
    family is 'sans' | 'serif' | 'mono' (drawn as Helvetica, Times or Courier). rot is 0
    because the line sits in the page's own space and turns with the page. */
 
-/** An edit mark for `line` (from pageTextLines) with new `text`; `view` is the page box [x0, y0, x1, y1]. */
-export function editMark(line, text, { color = '#000000', bg = '#ffffff', view = [0, 0, 612, 792], family, bold, italic } = {}) {
+/**
+ * The box an edited line covers, stopping short of the lines above and below (`others`), so a caption tucked under a
+ * big heading stays. A scan's lines keep the full box: there it is also what gets painted out.
+ */
+function coverBox(line, others = []) {
+  const { x, y, w, size } = line;
+  let lo = y + line.descent * size - 1;
+  let hi = y + line.ascent * size + 1;
+  if (line.conf === undefined) {
+    for (const o of others) {
+      if (o.id === line.id || o.x >= x + w || o.x + o.w <= x) continue;
+      if (o.y < y - 0.25 * size) lo = Math.max(lo, Math.min(o.y + 0.75 * o.size, y));
+      else if (o.y > y + 0.6 * size) hi = Math.min(hi, Math.max(o.y - 0.22 * o.size, y + 0.72 * size));
+    }
+  }
+  return { x: x - 1, y: lo, w: w + 2, h: hi - lo };
+}
+
+/** A tilted line's box as short level boxes that climb with it (a level box would miss the far end). */
+function tiltStrips(box, slope, size) {
+  const n = Math.max(1, Math.ceil(Math.abs(slope * box.w) / (0.12 * size)));
+  const w = box.w / n;
+  return Array.from({ length: n }, (_, k) => ({ x: box.x + k * w, y: box.y + slope * k * w + Math.min(0, slope * w), w, h: box.h + Math.abs(slope * w) }));
+}
+
+/** The boxes an edited line covers: one, or several along a tilted line. */
+export const editStrips = (m) => m.strips || [m.box];
+
+/**
+ * An edit mark for `line` (from pageTextLines) with new `text`; `view` is the page box [x0, y0, x1, y1] and `others`
+ * the page's lines. A tilted line (a scan fed in crooked) also has { slope, strips }, and its box goes round them.
+ */
+export function editMark(line, text, { color = '#000000', bg = '#ffffff', view = [0, 0, 612, 792], family, bold, italic, others } = {}) {
+  let box = coverBox(line, others);
+  let tilt = null;
+  if (Math.abs((line.slope || 0) * line.w) > 0.05 * line.size) {
+    const strips = tiltStrips(box, line.slope, line.size);
+    const y = Math.min(...strips.map((r) => r.y));
+    box = { ...box, y, h: Math.max(...strips.map((r) => r.y + r.h)) - y };
+    tilt = { slope: line.slope, strips };
+  }
   return {
     id: newMarkId(),
     type: 'edit',
     lineId: line.id,
     orig: line.text,
     text,
-    box: { x: line.x - 1, y: line.y + line.descent * line.size - 1, w: line.w + 2, h: (line.ascent - line.descent) * line.size + 2 },
+    box,
+    ...tilt,
     base: [line.x, line.y],
     size: line.size,
     maxW: Math.max(line.w, view[2] - line.x - 18),

@@ -27,14 +27,14 @@ describe('Smart Tools text collector (PH-234)', () => {
     expect(out).toMatchObject({ pages: 3, textPages: 2, chars: out.text.length });
   });
 
-  it('reads edited lines as edited, but never an edit sitting under a removal', () => {
+  it('reads edited lines as edited, less the new words under a removal, and never the old ones', () => {
     const a = line('a', 'Mileage 120,000', 700);
     const b = line('b', 'Buyer John Smith', 680);
     const edits = [
-      { id: 'e1', type: 'edit', lineId: 'a', orig: a.text, text: 'Mileage 139,698', box: { x: 9, y: 697, w: 122, h: 12 } },
-      { id: 'e2', type: 'edit', lineId: 'b', orig: b.text, text: 'Buyer Jane Private', box: { x: 9, y: 677, w: 122, h: 12 } },
+      { id: 'e1', type: 'edit', lineId: 'a', orig: a.text, text: 'Mileage 139,698', base: [10, 700], size: 10, box: { x: 9, y: 697, w: 122, h: 12 } },
+      { id: 'e2', type: 'edit', lineId: 'b', orig: b.text, text: 'Buyer Jane Private', base: [10, 680], size: 10, box: { x: 9, y: 677, w: 122, h: 12 } },
     ];
-    const cover = removalMark('redact', 'text', [{ x: b.chars[6].x0, y: 677, w: b.chars[15].x1 - b.chars[6].x0, h: 10 }]);
+    const cover = removalMark('redact', 'text', [{ x: 38, y: 677, w: 100, h: 10 }]);
     const lines = pageTextFor([a, b], [...edits, cover]);
     expect(lines.map((l) => l.text)).toEqual(['Mileage 139,698', 'Buyer']);
     // An image-only removal doesn't touch the text.

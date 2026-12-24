@@ -211,7 +211,7 @@ describe('writing marks and forms', () => {
     expect(out.indexOf('Q', cm)).toBeLessThan(out.indexOf(hex('Mark')));
   });
 
-  it('an edited line covers the old words in the page colour and writes the new ones', async () => {
+  it('an edited line loses its old words, keeps the page colour behind it and writes the new ones', async () => {
     const doc = await PDFDocument.create();
     const f = await doc.embedFont(StandardFonts.TimesRoman);
     doc.addPage([612, 792]).drawText('Jordan Reyez', { x: 60, y: 700, size: 12, font: f });
@@ -222,13 +222,14 @@ describe('writing marks and forms', () => {
     const out = await PDFDocument.load(await buildPdf(sources, pages));
     const opsText = await pageOps(await out.save());
     expect(opsText).toContain(hex('Jordan Reyes'));
+    expect(opsText).not.toContain(hex('Reyez'));
     expect(opsText).toMatch(/0\.93\d* 0\.93\d* 0\.93\d* rg/); // cover in the sampled background
     const fonts = out.getPage(0).node.Resources().lookup(PDFName.of('Font'), PDFDict);
     const names = fonts.keys().map((k) => out.context.lookup(fonts.get(k)).get(PDFName.of('BaseFont')).toString());
     expect(names).toContain('/Times-Bold');
   });
 
-  it('Remove for good swaps chosen pages for images and leaves the rest', async () => {
+  it('replacePages swaps chosen pages for images and leaves the rest', async () => {
     const doc = await PDFDocument.create();
     const f = await doc.embedFont(StandardFonts.Helvetica);
     doc.addPage([612, 792]).drawText('Old words', { x: 60, y: 700, size: 12, font: f });

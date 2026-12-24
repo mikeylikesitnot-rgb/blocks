@@ -89,13 +89,14 @@ const download = async (choice) => {
 };
 
 describe('PdfWorkbench edit text', () => {
-  it('edits a line in place and writes the new words over a cover', async () => {
+  it('edits a line in place and writes the new words in its place', async () => {
     await open();
     await editLine('Jordan Reyez', 'Jordan Reyes');
     expect(await screen.findByText(/1 mark/)).toBeTruthy();
-    const out = await ops(await download('Keep pages'));
+    const out = await ops(await download());
     expect(out).toContain(hex('Jordan Reyes'));
-    expect(out).toMatch(/1 1 1 rg/); // white cover
+    expect(out).not.toContain(hex('Jordan Reyez'));
+    expect(out).toMatch(/1 1 1 rg/); // the page's background behind the new line
   });
 
   it('Esc cancels, and Undo change puts the original back', async () => {
@@ -129,15 +130,30 @@ describe('PdfWorkbench edit text', () => {
     await waitFor(() => expect(screen.queryByText(/· \d+ marks?$/)).toBeNull());
   });
 
-  it('Remove the old words for good turns edited pages into images', async () => {
+  it('Download saves straight away, without asking what to do with the old words', async () => {
     await open();
+    expect(screen.queryByText(/cover the old words/)).toBeNull();
     await editLine('Jordan Reyez', 'Jordan Reyes');
     await screen.findByText(/1 mark/);
-    const bytes = await download('Remove the old words');
-    const page0 = await ops(bytes, 0);
-    expect(page0).not.toContain(hex('Reyez'));
-    expect(page0).toMatch(/ Do\b/);
+    const bytes = await download();
+    expect(await ops(bytes, 0)).not.toContain(hex('Reyez'));
+    expect(await ops(bytes, 0)).toContain(hex('Jordan Reyes'));
     expect(await ops(bytes, 1)).toContain(hex('Buyers Guide'));
+  });
+
+  it('a page whose old words can’t be found becomes an image, and says so', async () => {
+    const { pageWithout } = await import('../src/pdf/render.js');
+    pageWithout.mockResolvedValueOnce({ jpeg: JPEG, view: [0, 0, 612, 792] });
+    LINES[0].push(lineFor('z', 'Not in the file', 60, 300, 90));
+    try {
+      await open();
+      await editLine('Not in the file', 'Changed');
+      await screen.findByText(/1 mark/);
+      const bytes = await download();
+      expect(await ops(bytes, 0)).toContain(hex('Changed'));
+      expect(await ops(bytes, 0)).not.toContain(hex('Jordan Reyez'));
+      expect((await screen.findAllByText(/Page 1 was saved as an image/)).length).toBeGreaterThan(0);
+    } finally { LINES[0].pop(); }
   });
 
   it('clicks inside the editor keep it open, so Undo change works with a mouse', async () => {

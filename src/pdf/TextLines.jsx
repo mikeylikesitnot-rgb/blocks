@@ -28,14 +28,19 @@ const FONT_CHOICES = [
 export function EditedLine({ m, scale }) {
   const fit = fitSize(textWidth1(m.text, m.family, m.bold, m.italic), m.size, m.maxW || Infinity);
   const px = fit.size * scale;
+  const at = [(m.base[0] - m.box.x) * scale, (m.box.y + m.box.h - m.base[1]) * scale];
   return (
-    <span className="mk-pdf-edited" style={{ background: m.bg }}>
+    <span className="mk-pdf-edited" style={m.strips ? undefined : { background: m.bg }}>
+      {(m.strips || []).map((r, k) => (
+        <span key={k} className="mk-pdf-edited-strip" style={{ left: (r.x - m.box.x) * scale, top: (m.box.y + m.box.h - r.y - r.h) * scale, width: r.w * scale + 0.5, height: r.h * scale, background: m.bg }} />
+      ))}
       <span className="mk-pdf-edited-text" style={{
-        left: (m.base[0] - m.box.x) * scale,
-        top: (m.box.y + m.box.h - m.base[1]) * scale - px * 0.8,
+        left: at[0],
+        top: at[1] - px * 0.8,
         font: cssFont(m.family, m.bold, m.italic, px),
         lineHeight: `${px}px`,
         color: m.color,
+        ...(m.slope ? { transform: `rotate(${-Math.atan(m.slope)}rad)`, transformOrigin: `0 ${px * 0.8}px` } : null),
       }}>{m.text}</span>
     </span>
   );
