@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "type": "fix",
+  "feature": "BLK-093",
+  "title": "The deploy check knows the new server",
+  "summary": "The shared server check still expected the old server, so it would have refused a correct setup and sent new computers to the old address. It now expects the new one. On a computer whose debian-208 entry still has the old address, it says which lines to change."
+}

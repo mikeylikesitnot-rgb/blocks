@@ -11,13 +11,14 @@
 # An app's deploy.sh runs `check` first (skip it when DEPLOY_HOST overrides the alias):
 #   [ -n "$DEPLOY_HOST" ] || bash node_modules/@mn/blocks/ops/vps-ssh.sh check || exit 1
 #
-# The private key (~/.ssh/<key>) is never in a repo: copy it from another computer.
+# The private key (~/.ssh/<key>) is never in a repo. Each computer has its own; its .pub
+# line goes in the VPS's ~/.ssh/authorized_keys.
 # Works in macOS bash 3.2, Linux and Git Bash on Windows. Tests point it elsewhere with
 # VPS_SSH_DIR (default ~/.ssh).
 set -u
 
 # alias | host | user | key file (in the ssh dir) | ED25519 host key fingerprint
-HOSTS="debian-208|208.113.212.217|debian|debian_208|SHA256:gS19nHsiaMp8eqm2wt5PEcQJ5mHA3W1RYZNxV34TP8Y"
+HOSTS="debian-208|208.113.218.106|debian|id_ed25519|SHA256:vBUHHUZoXXMeeuJoEWX9syP87Nem+EpzD1Uw5Ej4u5c"
 
 SSH_DIR="${VPS_SSH_DIR:-$HOME/.ssh}"
 CONFIG="$SSH_DIR/config"
@@ -47,12 +48,16 @@ known_fps() {
 # Prints the first problem and returns 1 (2 for a changed server key), or returns 0.
 problems() {
   if [ ! -f "$SSH_DIR/$KEY" ]; then
-    echo "vps-ssh: no private key $SSH_DIR/$KEY on this computer; copy it from one that deploys (it is never in a repo), chmod 600"
+    echo "vps-ssh: no private key $SSH_DIR/$KEY on this computer; make one with ssh-keygen -t ed25519 and add its .pub line to the server's authorized_keys"
     return 1
   fi
   local got
   got=$(ssh -G -F "$CONFIG" "$alias" 2>/dev/null | awk '$1 == "hostname" { print $2; exit }')
   if [ "$got" != "$HOST" ]; then
+    if [ "$got" != "$alias" ]; then
+      echo "vps-ssh: '$alias' in $CONFIG points to $got, but the VPS is now $HOST; change HostName to $HOST and IdentityFile to ~/.ssh/$KEY"
+      return 1
+    fi
     echo "vps-ssh: no '$alias' entry in $CONFIG; run: $SELF setup"
     return 1
   fi
@@ -119,6 +124,11 @@ case "$cmd" in
     ;;
   setup)
     got=$(ssh -G -F "$CONFIG" "$alias" 2>/dev/null | awk '$1 == "hostname" { print $2; exit }')
+    # An entry for another address (the VPS moved) is changed by hand: ssh uses the first
+    # match, so a second block below it would never be read.
+    if [ -n "$got" ] && [ "$got" != "$HOST" ] && [ "$got" != "$alias" ]; then
+      problems >&2; exit 1
+    fi
     [ "$got" = "$HOST" ] || add_block
     fps=$(known_fps)
     if [ -n "$fps" ] && ! printf '%s\n' "$fps" | grep -qxF "$FP"; then
