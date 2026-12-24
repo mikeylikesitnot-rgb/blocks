@@ -1085,6 +1085,7 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-dt-expand { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-block: -4px; padding: 0; background: none; border: 0; border-radius: var(--mk-radius-sm); color: var(--mk-muted); cursor: pointer; }
 .mk-dt-expand:hover { background: var(--mk-border); color: var(--mk-heading); }
 .mk-dt-expand:focus-visible { outline: 2px solid var(--mk-focus); outline-offset: -2px; }
+.mk-dt-card-badges:has(+ .mk-dt-expand) { margin-inline-start: auto; }
 .mk-dt-card-head .mk-dt-expand { flex: none; width: 44px; height: 44px; margin: -10px -10px -10px 0; }
 .mk-dt-table tbody tr.mk-dt-open > td, .mk-dt-table tbody tr.mk-dt-panel-row > td { background: var(--mk-surface-2); }
 .mk-dt-table tbody tr.mk-dt-panel-row > td { border-top: 0; padding-block: var(--mk-space-1) var(--mk-space-4); white-space: normal; }
@@ -1376,3 +1377,15 @@ a.mk-att-name:hover { text-decoration: underline; }
 .mk-sidepane-resize::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background 0.15s; }
 .mk-sidepane-resize:hover::after, .mk-sidepane-resize:focus-visible::after { background: var(--mk-primary); }
 .mk-sidepane-resizing, .mk-sidepane-resizing * { cursor: col-resize !important; user-select: none !important; }
+
+/* ── SplitPane: a list and its content with a divider to drag ──────────────────────────────────────── */
+.mk-split { display: flex; flex: 1 1 auto; width: 100%; height: 100%; min-width: 0; min-height: 0; }
+.mk-split-side { display: flex; flex-direction: column; flex: none; box-sizing: border-box; min-height: 0; overflow: hidden; border-right: 1px solid var(--mk-border); }
+.mk-split-side[hidden] { display: none !important; }
+.mk-split-main { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; }
+.mk-split-handle { position: relative; z-index: 2; flex: none; width: 8px; margin: 0 -4px; cursor: col-resize; touch-action: none; outline: none !important; /* the bar below is the focus mark; an app's own focus ring would double it */ }
+.mk-split-handle::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background 0.15s; }
+.mk-split-handle:hover::after, .mk-split-handle:focus-visible::after, .mk-split-resizing .mk-split-handle::after { background: var(--mk-primary); }
+.mk-split-resizing, .mk-split-resizing * { cursor: col-resize !important; user-select: none !important; }
+/* An iframe under the pointer would take the drag. */
+.mk-split-resizing iframe { pointer-events: none !important; }
