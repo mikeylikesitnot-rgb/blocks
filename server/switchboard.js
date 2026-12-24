@@ -15,18 +15,22 @@
  *
  * - A message Switchboard can't take right now waits in the app's own database, encrypted with `secret`,
  *   and retries for 24 hours. The same key goes with every try, so it is never sent twice.
+ * - It is written down before the first try, so a restart in the middle doesn't lose it either.
+ * - { key } names the thing it is about ('lead:42'): the same key and service goes out once.
  * - { queue: false } is for something a person is waiting on (a sign-in code): it is sent now or it throws.
  * - { sensitive: true } keeps the subject out of Switchboard's log. Such a message is never queued.
+ * - webPush and androidPush never wait: they answer 'ok' or 'gone', or throw (pushSender reports it as failed).
+ * - With no url and token, outside production, mailer() prints the email like createMailer does.
  * Needs nothing but node (the stores take a pg Pool or a better-sqlite3 Database).
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { decrypt, encrypt } from './crypto.js';
 
 const OUTBOX_SALT = 'mn-switchboard-outbox';
 /** How long a waiting message keeps being retried. */
 export const OUTBOX_MAX_AGE = 24 * 60 * 60 * 1000;
 const LEASE = 2 * 60 * 1000;
-const BACKOFF = [30, 60, 5 * 60, 15 * 60, 30 * 60, 60 * 60].map((s) => s * 1000);
+const BACKOFF = [30, 60, 5 * 60, 15 * 60].map((s) => s * 1000);
 const PATHS = { email: 'email', slack: 'slack', alert: 'alert', sms: 'sms', webPush: 'push/web', androidPush: 'push/android' };
 
 /** What Switchboard (or the connection to it) said. `retry` is true when trying later can work. */
@@ -47,37 +51,60 @@ const wire = (kind, message) => {
   if (kind !== 'email' || !message.attachments?.length) return message;
   return {
     ...message,
-    attachments: message.attachments.map(({ filename, content, contentType }) => {
-      if (content == null) throw new Error('Switchboard attachments need `content` (a Buffer or string).');
-      return { filename, contentType, content: Buffer.from(content).toString('base64') };
+    attachments: message.attachments.map(({ filename, content, contentType, encoding, cid }) => {
+      if (content == null) throw new Error('Switchboard attachments need `content` (a Buffer or string), not a path or link.');
+      const bytes = typeof content === 'string' ? Buffer.from(content, encoding || 'utf8') : Buffer.from(content);
+      return { filename, contentType, cid, content: bytes.toString('base64') };
     }),
   };
 };
 
+// Checked once at the start, without ever repeating the token: fetch's own error for a bad header quotes it.
+function readSetup(url, token) {
+  const base = String(url || '').trim().replace(/\/+$/, '');
+  const secretToken = String(token || '').trim();
+  if (!base || !secretToken) return null;
+  let u = null;
+  try { u = new URL(base); } catch { /* said below */ }
+  if (!u || !['http:', 'https:'].includes(u.protocol)) throw new Error('SWITCHBOARD_URL must start with https:// (or http:// inside one server).');
+  if (!/^[\x21-\x7e]+$/.test(secretToken)) throw new Error('SWITCHBOARD_TOKEN has a space or line break in it. Copy it again.');
+  return { base, token: secretToken };
+}
+const why = (err) => (err?.name === 'TimeoutError' ? 'no answer in time' : err?.cause?.code || 'the connection failed');
+const idFor = (kind, key) => {
+  const k = String(key);
+  return `${kind}:${/^[\x21-\x7e]{1,150}$/.test(k) ? k : createHash('sha256').update(k).digest('hex')}`;
+};
+
+/**
+ * @param {{url?: string, token?: string, secret?: string, store?: any, fetch?: any, now?: () => number, logger?: any, timeoutMs?: number, everyMs?: number}} [options]
+ */
 export function createSwitchboard({
   url, token, secret, store = null, fetch: fetchFn = (...a) => globalThis.fetch(...a),
   now = () => Date.now(), logger = console, timeoutMs = 25_000, everyMs = 30_000,
 } = {}) {
-  const base = String(url || '').replace(/\/+$/, '');
-  const configured = Boolean(base && token);
+  const setup = readSetup(url, token);
+  const configured = Boolean(setup);
   if (configured && store && !secret) throw new Error('createSwitchboard: a store needs `secret` (waiting messages are encrypted with it)');
 
   async function post(kind, body, key) {
     if (!configured) throw new SwitchboardError('Switchboard is not set up: SWITCHBOARD_URL and SWITCHBOARD_TOKEN are needed.', { code: 'not_configured' });
     let res;
     try {
-      res = await fetchFn(`${base}/v1/${PATHS[kind]}`, {
+      res = await fetchFn(`${setup.base}/v1/${PATHS[kind]}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'Idempotency-Key': key },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${setup.token}`, 'Idempotency-Key': key },
         body: JSON.stringify(body),
         redirect: 'error',
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {
-      throw new SwitchboardError(`Switchboard can't be reached (${err?.name === 'TimeoutError' ? 'no answer in time' : err?.message || err}).`, { retry: true });
+      throw new SwitchboardError(`Switchboard can't be reached (${why(err)}).`, { retry: true });
     }
     const out = await res.json().catch(() => null);
-    if (res.ok && out) return out;
+    if (res.ok && out?.status) return out;
+    // Cut off partway, or not Switchboard answering. It may have been taken: the same key makes trying again safe.
+    if (res.ok) throw new SwitchboardError('Switchboard\'s answer could not be read.', { status: res.status, code: 'unreadable', retry: true });
     throw new SwitchboardError(out?.error || `Switchboard answered ${res.status}.`, {
       status: res.status, code: out?.code || 'error',
       // `final`: Switchboard took the message and has given up on it, so the same key can only fail again.
@@ -85,19 +112,37 @@ export function createSwitchboard({
     });
   }
 
-  /** -> {status: 'sent' | 'queued' (Switchboard retries it) | 'waiting' (this app does), id, …} or throws SwitchboardError. */
+  /**
+   * -> {status: 'sent' | 'queued' (Switchboard retries it) | 'waiting' (this app does), id, …} or throws SwitchboardError.
+   * @param {string} kind
+   * @param {any} message
+   * @param {{queue?: boolean, sensitive?: boolean, key?: string}} [options]
+   */
   async function send(kind, message, { queue = true, sensitive = false, key = randomUUID() } = {}) {
     if (!PATHS[kind]) throw new Error(`Switchboard has no "${kind}" service.`);
-    const mayWait = queue && !sensitive;
-    const body = { ...wire(kind, message), queue: mayWait, sensitive };
-    try {
-      return await post(kind, body, key);
-    } catch (err) {
-      if (!mayWait || !store || !err.retry) throw err;
+    const mayWait = Boolean(queue && !sensitive && store && configured);
+    const body = { ...wire(kind, message), queue: Boolean(queue && !sensitive), sensitive: Boolean(sensitive) };
+    const id = idFor(kind, key);
+    let kept = false;
+    if (mayWait) {
       const at = now();
-      await store.add({ id: key, kind, body: encrypt(JSON.stringify(body), secret, OUTBOX_SALT), createdAt: at, nextAt: at + BACKOFF[0] });
+      // Held for this try by the lease. If the app's own database is down, it still goes out now.
+      try {
+        await store.add({ id, kind, body: encrypt(JSON.stringify(body), secret, OUTBOX_SALT), createdAt: at, nextAt: at + LEASE });
+        kept = true;
+      } catch (err) { logger.warn?.(`[switchboard] could not keep a copy of this ${kind}: ${err?.message || err}`); }
+    }
+    // A copy left behind only means one more try with the same key.
+    const forget = () => (kept ? store.remove(id).catch(() => {}) : null);
+    try {
+      const out = await post(kind, body, id);
+      await forget();
+      return out;
+    } catch (err) {
+      if (!kept || !err.retry) { await forget(); throw err; }
+      await store.later(id, now() + BACKOFF[0]).catch(() => {});
       logger.warn?.(`[switchboard] ${kind} is waiting: ${err.message}`);
-      return { status: 'waiting', id: key };
+      return { status: 'waiting', id };
     }
   }
 
@@ -113,6 +158,12 @@ export function createSwitchboard({
     for (let i = 0; i < 200; i++) {
       const row = await store.claim(now(), now() + LEASE);
       if (!row) break;
+      // Checked before sending: an app that was off for days must not send old reminders.
+      if (now() - row.createdAt >= OUTBOX_MAX_AGE) {
+        logger.error?.(`[switchboard] gave up on a waiting ${row.kind}: it is more than 24 hours old`);
+        await store.remove(row.id); out.dropped++;
+        continue;
+      }
       let body;
       try { body = JSON.parse(decrypt(row.body, secret, OUTBOX_SALT)); } catch {
         logger.error?.(`[switchboard] dropped a waiting ${row.kind}: it can't be read (was the app's secret changed?)`);
@@ -123,21 +174,25 @@ export function createSwitchboard({
         await post(row.kind, body, row.id);
         await store.remove(row.id); out.sent++;
       } catch (err) {
-        if (!err.retry || now() - row.createdAt >= OUTBOX_MAX_AGE) {
+        if (!err.retry) {
           logger.error?.(`[switchboard] gave up on a waiting ${row.kind}: ${err.message}`);
           await store.remove(row.id); out.dropped++;
           continue;
         }
         await store.later(row.id, now() + BACKOFF[Math.min(row.attempts, BACKOFF.length - 1)]);
         out.waiting++;
-        // Switchboard itself is away: the rest would fail the same way.
-        if (!err.status) break;
+        // Switchboard itself is away or refusing: the rest would fail the same way. A 500 may be this message alone.
+        if (err.status !== 500) break;
       }
     }
     return out;
   }
 
   let timer = null;
+  const print = ({ to, subject, text, html }) => {
+    logger.info?.(`\n[switchboard is not set up, printing instead]\nTo: ${[].concat(to).join(', ')}\nSubject: ${subject}\n\n${text || html}\n`);
+    return { printed: true };
+  };
   const quietly = (p) => p.catch((err) => logger.warn?.(`[switchboard] ${err?.message || err}`));
 
   return {
@@ -153,8 +208,14 @@ export function createSwitchboard({
     androidPush: async (m) => ((await send('androidPush', m, { queue: false })).status === 'gone' ? 'gone' : 'ok'),
     /** Same shape as createMailer: send() now or throw (subject kept out of the log), sendQuietly() may wait. */
     mailer: (defaults = {}) => ({
-      send: ({ sensitive = true, ...m }) => send('email', { ...defaults, ...m }, { queue: false, sensitive }),
-      sendQuietly: ({ sensitive: _s, ...m }) => { quietly(send('email', { ...defaults, ...m })); },
+      send: async ({ sensitive = true, ...m }) => {
+        if (!configured && process.env.NODE_ENV !== 'production') return print({ ...defaults, ...m });
+        return send('email', { ...defaults, ...m }, { queue: false, sensitive });
+      },
+      sendQuietly: ({ sensitive = false, ...m }) => {
+        if (!configured && process.env.NODE_ENV !== 'production') { print({ ...defaults, ...m }); return; }
+        quietly(send('email', { ...defaults, ...m }, { sensitive }));
+      },
       verify: async () => { if (!configured) throw new Error('Switchboard is not set up.'); return true; },
     }),
     flush,

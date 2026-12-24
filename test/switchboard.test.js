@@ -30,7 +30,7 @@ describe('createSwitchboard', () => {
     expect(await sb.email({ to: 'a@b.co', subject: 'Hi', text: 'x', attachments: [{ filename: 'a.pdf', content: Buffer.from('pdf') }] })).toMatchObject({ status: 'sent' });
     expect(calls[0].url).toBe('https://sb.test/v1/email');
     expect(calls[0].auth).toBe('Bearer tok');
-    expect(calls[0].key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(calls[0].key).toMatch(/^email:[0-9a-f-]{36}$/);
     expect(calls[0].body.attachments[0].content).toBe(Buffer.from('pdf').toString('base64'));
     expect(store.rows.size).toBe(0);
   });
@@ -53,6 +53,7 @@ describe('createSwitchboard', () => {
     await a.sb.slack({ text: 'x' });
     a.tick(OUTBOX_MAX_AGE + 1);
     expect((await a.sb.flush()).dropped).toBe(1);
+    expect(a.calls).toHaveLength(1); // too old: not even tried
     const b = setup([[403, { error: 'No texts for this app', code: 'not_allowed' }]]);
     await expect(b.sb.sms({ to: '+1', body: 'x' })).rejects.toMatchObject({ code: 'not_allowed', status: 403 });
     expect(b.store.rows.size).toBe(0);
@@ -76,8 +77,60 @@ describe('createSwitchboard', () => {
 
   it('drops what it cannot read instead of getting stuck on it', async () => {
     const { sb, store } = setup([[200, { status: 'sent' }]]);
-    await store.add({ id: 'bad', kind: 'slack', body: encrypt('{}', 'another-secret', 'x'), createdAt: 0, nextAt: 0 });
+    await store.add({ id: 'bad', kind: 'slack', body: encrypt('{}', 'another-secret', 'x'), createdAt: 1_000_000, nextAt: 0 });
     expect(await sb.flush()).toEqual({ sent: 0, dropped: 1, waiting: 0 });
+  });
+
+  it('keeps the message when the answer is cut off or is not Switchboard', async () => {
+    for (const res of [() => new Response('{"status":"se', { status: 200 }), () => new Response('<html>', { status: 200 })]) {
+      const { sb, store } = setup([], { fetch: async () => res() });
+      expect((await sb.slack({ text: 'x' })).status).toBe('waiting');
+      expect(store.rows.size).toBe(1);
+    }
+  });
+
+  it('writes the message down before the first try, and sends even if it cannot', async () => {
+    let during;
+    const a = setup([], { fetch: async () => { during = a.store.rows.size; return json(200, { status: 'sent' }); } });
+    await a.sb.slack({ text: 'x' });
+    expect([during, a.store.rows.size]).toEqual([1, 0]);
+    const store = { ...memoryOutboxStore(), add: async () => { throw new Error('db down'); } };
+    const b = setup([[200, { status: 'sent' }]], { store });
+    expect((await b.sb.slack({ text: 'x' })).status).toBe('sent');
+  });
+
+  it('never repeats the token in an error', async () => {
+    const make = (over) => () => createSwitchboard({ url: 'https://x', token: 'tok\nSECRET', secret, ...over });
+    expect(make()).toThrow(/line break/);
+    try { make()(); } catch (e) { expect(e.message).not.toContain('SECRET'); }
+    expect(make({ token: 'ok', url: 'sb.test' })).toThrow(/https/);
+    const { sb } = setup([new Error('header Bearer tok is bad')]);
+    await expect(sb.slack({ text: 'x' }, { queue: false })).rejects.toThrow(/^(?!.*Bearer)/);
+  });
+
+  it('keeps one key for two services apart', async () => {
+    const { sb, store } = setup([new Error('down')]);
+    await sb.email({ to: 'a@b.co' }, { key: 'lead:42' });
+    await sb.slack({ text: 'x' }, { key: 'lead:42' });
+    await sb.slack({ text: 'x' }, { key: 'lead:42' });
+    expect([...store.rows.keys()]).toEqual(['email:lead:42', 'slack:lead:42']);
+  });
+
+  it('stops a flush at the first sign Switchboard is away', async () => {
+    const { sb, store, calls } = setup([[502, {}]]);
+    for (let i = 0; i < 5; i++) await store.add({ id: `slack:${i}`, kind: 'slack', body: encrypt('{}', secret, 'mn-switchboard-outbox'), createdAt: 1_000_000, nextAt: 0 });
+    await sb.flush();
+    expect(calls).toHaveLength(1);
+  });
+
+  it('mailer: quiet mail keeps its sensitive flag, attachments keep their encoding, and dev prints', async () => {
+    const { sb, calls } = setup([[200, { status: 'sent' }]]);
+    sb.mailer().sendQuietly({ to: 'a@b.co', subject: 's', sensitive: true, attachments: [{ filename: 'a', content: 'aGk=', encoding: 'base64', cid: 'logo' }] });
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0].body).toMatchObject({ sensitive: true, queue: false, attachments: [{ content: 'aGk=', cid: 'logo' }] });
+    const info = vi.fn();
+    expect(await createSwitchboard({ logger: { info } }).mailer().send({ to: 'a@b.co', subject: 'Code 123456', text: 't' })).toEqual({ printed: true });
+    expect(info.mock.calls[0][0]).toContain('123456');
   });
 
   it('says when it is not set up', async () => {

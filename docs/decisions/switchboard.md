@@ -14,3 +14,9 @@ app talks to it. The app keeps one address and one token.
 - **401 is retried, 403 isn't.** A refused token usually means it is being replaced; "not allowed" won't fix itself.
 - **Push stays end-to-end.** Phones and their keys stay in the app; `pushSender({ deliver: sb.androidPush })` hands
   Switchboard an alert that is already sealed.
+- **Written down first, then tried.** A row is saved (held by a two-minute lease) before the first try, so a deploy in
+  the middle doesn't lose it. `timeoutMs` must stay under that lease.
+- **Too old is dropped, not sent.** After 24 hours a reminder is wrong, so age is checked before trying. Switchboard
+  keeps keys for 90 days, far longer than any retry.
+- **Errors never quote fetch's message.** For a malformed header it contains the token.
+- **Push never waits.** The app needs to know at once whether a phone is gone.
