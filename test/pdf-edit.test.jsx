@@ -156,6 +156,28 @@ describe('PdfWorkbench edit text', () => {
     } finally { LINES[0].pop(); }
   });
 
+  it('a page with a part that can’t be read is saved as an image, and says why', async () => {
+    const { pageWithout } = await import('../src/pdf/render.js');
+    pageWithout.mockResolvedValueOnce({ jpeg: JPEG, view: [0, 0, 612, 792] });
+    const doc = await PDFDocument.load(await threePages());
+    const raw = Buffer.from(await doc.save({ useObjectStreams: false })).toString('latin1').replace('/BaseFont /Times-Roman', '/BaseFont /Times,Unicode MS /FontDescriptor 1 0 R');
+    render(<OverlayProvider><PdfWorkbench workerSrc="/w.js" /></OverlayProvider>);
+    const file = new File([Buffer.from(raw, 'latin1')], 'Odd.pdf', { type: 'application/pdf' });
+    await act(async () => { fireEvent.change(document.querySelector('input[type=file]'), { target: { files: [file] } }); });
+    await screen.findByText(/^3 pages/);
+    pageWithout.mockResolvedValue({ jpeg: JPEG, view: [0, 0, 612, 792] });
+    await download();
+    // Pages 1 and 2 use the font, page 3 is empty.
+    expect((await screen.findAllByText(/Pages 1 and 2 were saved as images \(200 dpi\) because part of the page is damaged/)).length).toBeGreaterThan(0);
+    // One page on its own keeps its number.
+    saved.length = 0;
+    fireEvent.click(screen.getAllByRole('option')[1]);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Extract/ })[0]);
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect((await screen.findAllByText(/Page 2 was saved as an image \(200 dpi\) because part of the page is damaged/)).length).toBeGreaterThan(0);
+    pageWithout.mockReset();
+  });
+
   it('clicks inside the editor keep it open, so Undo change works with a mouse', async () => {
     await open();
     await editLine('Jordan Reyez', 'Jordan Reyes');

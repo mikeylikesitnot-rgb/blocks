@@ -798,15 +798,23 @@ export function PdfWorkbench({
     codec: jpegCodec,
     report,
   });
-  /** After a save: name the pages that had to become images so deleted content is really gone. */
-  const noteFallback = (report) => {
-    const fb = report.fallback || [];
-    if (!fb.length) return;
+  /** After a save: name the pages that had to become images, and why. `saved`: the pages in the file, when it isn't all of them. */
+  const noteFallback = (report, saved) => {
+    const numbers = (list) => (saved ? (list || []).map((n) => pages.findIndex((p) => p.key === saved[n - 1].key) + 1) : list);
+    const said = [
+      noteImages(numbers(report.fallback), 'so the removed content is really gone'),
+      noteImages(numbers(report.damaged), 'because part of the page is damaged in this PDF and would have gone missing'),
+    ].filter(Boolean);
+    if (said.length) setAnnounce(said.join(' '));
+  };
+  const noteImages = (pagesOut, why) => {
+    const fb = [...new Set(pagesOut)]; // split ranges can overlap
+    if (!fb.length) return '';
     const one = fb.length === 1;
     const list = pageList(fb);
-    const msg = `${list[0].toUpperCase()}${list.slice(1)} ${one ? 'was' : 'were'} saved as ${one ? 'an image' : 'images'} (200 dpi) so the removed content is really gone; ${one ? 'its' : 'their'} text can’t be selected, and links and form fields on ${one ? 'it' : 'them'} no longer work.`;
+    const msg = `${list[0].toUpperCase()}${list.slice(1)} ${one ? 'was' : 'were'} saved as ${one ? 'an image' : 'images'} (200 dpi) ${why}; ${one ? 'its' : 'their'} text can’t be selected, and links and form fields on ${one ? 'it' : 'them'} no longer work.`;
     toast.info(msg);
-    setAnnounce(msg);
+    return msg;
   };
   const removals = removalCounts(pages);
   const permanent = permanentNote(removals);
@@ -863,7 +871,7 @@ export function PdfWorkbench({
     const report = {};
     await save(await buildPdf(bytes.current, picked, output(report)), `${baseName(name)} pages.pdf`);
     toast(`Saved ${picked.length} page${picked.length === 1 ? '' : 's'} as a new PDF`);
-    noteFallback(report);
+    noteFallback(report, picked);
   });
   /** Print (PH-228): built like a download (marks flattened, form values, removals applied), printed from a hidden frame. */
   const printScope = async (scope) => {
@@ -873,7 +881,7 @@ export function PdfWorkbench({
     const out = await buildPdf(bytes.current, targets, output(report));
     const how = await printPdf(out);
     if (how === 'tab') toast('Opened the PDF in a new tab; print it from there.');
-    noteFallback(report);
+    noteFallback(report, targets);
     return how;
   };
   const split = async (groups) => {

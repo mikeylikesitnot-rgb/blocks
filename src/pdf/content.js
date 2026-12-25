@@ -253,7 +253,7 @@ const nameOf = (o) => (o instanceof PDFName ? o.decodeText() : undefined);
 const arrOf = (o) => (o instanceof PDFArray ? o.asArray() : []);
 
 /** The decoded bytes of a stream object. */
-function streamBytes(stream) {
+export function streamBytes(stream) {
   if (stream instanceof PDFRawStream) {
     try { return decodePDFRawStream(stream).decode(); } catch { unsafe('a stream uses a filter that can’t be read here'); }
   }

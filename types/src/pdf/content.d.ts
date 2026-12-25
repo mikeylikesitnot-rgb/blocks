@@ -17,6 +17,8 @@ export function lex(b?: any): ({
     end: number;
     dict?: undefined;
 })[];
+/** The decoded bytes of a stream object. */
+export function streamBytes(stream?: any): any;
 /**
  * Take what lies under `rects` out of `page` (a pdf-lib PDFPage of `doc`). Rects are
  * { x, y, w, h, fill: 'white'|'black', scope: 'text'|'box'|'image'|'line' } in the page's own space (line: see editRects).

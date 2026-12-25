@@ -96,11 +96,20 @@ export async function checkPdf(input, { password = '', maxPages = 3, onStage: te
     onStage('save');
     const sources = new Map([['a', data]]);
     const pages = pagesFor('a', doc.numPages);
+    const asPicture = (p, rects) => pageWithout(doc, p.index, rects);
     try {
       await formFieldCount(data); // the PDF page counts them while opening
-      const saved = await reopen(await buildPdf(sources, pages));
+      const report = {};
+      const saved = await reopen(await buildPdf(sources, pages, { report, renderPage: asPicture }));
+      const asImage = new Set(report.damaged);
       if (saved.numPages !== doc.numPages) problem('save', 'pages lost', `${saved.numPages} of ${doc.numPages}`);
       for (let i = 0; i < Math.min(count, saved.numPages); i += 1) {
+        if (asImage.has(i + 1)) {
+          out.images.push({ stage: 'save', page: i + 1, reason: 'part of the page is damaged' });
+          const n = pictures[i] && !slow[i] ? blockChange(pictures[i], await picture(saved, i), []) : 0;
+          if (n) problem('save', 'looks different', `${Number.isFinite(n) ? `${n} squares` : 'another page size'} (page became an image)`, i + 1);
+          continue;
+        }
         if (texts[i]) {
           const gone = missingLetters(texts[i].map((t) => t.str).join(''), (await textOf(saved, i)).map((t) => t.str).join(''));
           if (gone) problem('save', 'text lost', gone, i + 1);
@@ -123,7 +132,7 @@ export async function checkPdf(input, { password = '', maxPages = 3, onStage: te
       let view;
       try { ({ lines, view } = await pageTextLines(doc, i)); } catch (err) { problem('edit', 'lines could not be read', err.message, i + 1); continue; }
       // One page at a time from here on; the unchanged copy is what each change is compared with.
-      const plain = await reopen(await buildPdf(sources, [pages[i]]));
+      const plain = await reopen(await buildPdf(sources, [pages[i]], { renderPage: asPicture }));
       const before = await textOf(plain, 0);
       const notes = (await (await plain.getPage(1)).getAnnotations()).filter((n) => n.rect).map(({ rect: [x0, y0, x1, y1] }) => ({ x0, y0, x1, y1 }));
       const drawn = slow[i] ? null : await picture(plain, 0);
@@ -136,7 +145,7 @@ export async function checkPdf(input, { password = '', maxPages = 3, onStage: te
         try {
           bytes = await buildPdf(sources, marked, opts);
         } catch (err) {
-          image = /removed safely here \((.*)\)\.$/s.exec(err.message)?.[1] || '';
+          image = /safely here \((.*)\)\.$/s.exec(err.message)?.[1] || '';
           if (!image) { problem(stage, 'fails', `${what}: ${err.message}`, i + 1); return; }
         }
         try {

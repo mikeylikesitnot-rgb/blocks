@@ -9,7 +9,8 @@ export function fillForm(doc?: any, values?: any, lock?: any): void;
  * can't clean safely is redrawn by `renderPage(page, rects)` -> { jpeg, view: [x0, y0, x1, y1] }
  * (the source page, unturned, with the rects painted over) and becomes that image; without
  * `renderPage` such a page is an error. `codec` lets partly covered JPEGs be painted.
- * `report` (an object) gets `fallback`: the 1-based output pages that became images.
+ * A page that draws with something pdf-lib can't read (damage.js) becomes such an image too: copied, that part would be gone.
+ * `report` (an object) gets `fallback` and `damaged`: the 1-based output pages that became images, for each reason.
  * `stamps` (PH-231) is { list, total, file, date, numbers: Map(page key -> 1-based number) }: page numbers, headers and
  * footers, watermarks and Bates numbers drawn into each page. A page counts as its number in the open document
  * (`numbers`), so a printed or extracted part keeps the document's numbering; without `numbers`, its place here.
@@ -58,7 +59,8 @@ export function splitPdf(sources?: any, pages?: any, groups?: any, name?: any, o
 export function zipFiles(files?: any): Uint8Array<ArrayBuffer>;
 /**
  * Swap some pages of a finished PDF for images:
- * `images` maps a 0-based page index to { jpeg, width, height }. Other pages are copied as they are.
+ * `images` maps a 0-based page index to { jpeg, width, height }. Other pages are copied as they are. It has no way to
+ * redraw a page, so damage (damage.js) is not looked for: give it a PDF buildPdf wrote.
  */
 export function replacePages(bytes?: any, images?: any): Promise<Uint8Array<ArrayBufferLike>>;
 /** How many form fields a PDF has (0 when it has no form or the form can't be read). */

@@ -1647,6 +1647,19 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-137",
+      "name": "PDF pages never go blank silently",
+      "area": "PDF",
+      "status": "live",
+      "priority": "high",
+      "since": "2026-12-24",
+      "description": "A page that draws with a part the save library can't read (a damaged font, picture or stamp) is saved as an image and named after the download; before, that part was silently gone. buildPdf and splitPdf report such pages in report.damaged. Found by the stress test (BLK-133). Project Hub PH-476. v0.132.0.",
+      "branch": "pdf-blank-pages",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

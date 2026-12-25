@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "type": "fix",
+  "feature": "BLK-137",
+  "title": "PDF pages never go blank silently",
+  "summary": "A few damaged PDFs lost a page's text when saved, with no warning. Those pages are now saved as images, and a message names them."
+}
