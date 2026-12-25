@@ -733,6 +733,31 @@ initAndroidApp({ authBase: '/api/auth' });                                   // 
 onShared(({ text, subject, files, left }) => openCompose({ text, subject, files }));   // photos, files, text from other apps
 ```
 
+A server that can't reach Google (no way out to the network) uses a page instead of a secret and a redirect URI
+(BLK-136): `app: { scheme: 'com.example.staff', pageUri: 'https://staff.example.com/app-sign-in' }`, with
+`<AppSignInPage appName="Staff" />` at that address. It also needs its own `google.verify(idToken) -> claims`: the default one
+fetches Google's public keys, which this server can't, so every sign-in would fail. Yours must check the signature (with keys
+another program leaves for it), the issuer, the audience (your client id) and the expiry. The page's site must be an authorised JavaScript origin of the
+client, which the web button already needs.
+
+### Shortcuts, widgets, camera and lock
+
+```jsx
+import { onAppAction, takePhoto, leftPhoto, AppLockSwitch } from '@mn/blocks/android';
+// In a component that shows only once someone is signed in: a tap waits in the app until this listens.
+useEffect(() => onAppAction((name) => { if (name === 'photo') void takePhoto(savePhoto); }), []);   // a shortcut or widget tap
+useEffect(() => { void leftPhoto(savePhoto); }, []);                          // photos not saved last time
+<AppLockSwitch />                                                              // in Settings: fingerprint, face or PIN
+```
+
+The app adds its own `res/xml/shortcuts.xml` or widget; each button sends the intent `<app id>.DO` with the extra `do`
+(`AppActions.intent(context, "photo")`). See [docs/decisions/android.md](docs/decisions/android.md).
+
+### Two apps in one repo
+
+Give the second app a folder with its own `package.json`, and pass `--dir <folder> --out dist/app/<name> --own-version`
+to `build` (and `--dir`, `--out` to `install`).
+
 ## Debug captures
 
 When a bug depends on something outside the app (a page an extension read, an
@@ -1003,6 +1028,12 @@ Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-gu
 save such a page as an image through `renderPage`, and list it in `report.damaged` (`report.fallback` stays for pages that
 became images because content was removed). Without `renderPage` such a page is an error, as a page whose content can't be removed safely already was. The workbench names the pages after
 Download, Print, Extract, Split and Compress.
+
+**v0.131.0 Android shortcuts, camera and lock (BLK-136).** No breaking changes. `@mn/blocks/android` adds `onAppAction`, `takePhoto`,
+`leftPhoto`, `canTakePhoto`, `AppLockSwitch`, `appLockStatus`; the main entry adds `AppSignInPage`, and `google.app` takes
+`pageUri` for a server that can't reach Google. `ops/android-app.mjs` takes `--out` and `--own-version` for a second app in one
+repo. An app set up earlier copies `AppActions.java`, `AppCamera.java` and `AppLock.java` from `ops/android/template`, registers them
+in its `MainActivity.java` (see the template's) and adds `androidx.biometric:biometric:1.1.0`; without them these do nothing.
 
 **v0.130.2 The VPS check signs in (BLK-093).** No breaking changes. `ops/vps-ssh.sh check` (and the end of `setup`) now signs in
 to the server once, so "ready" means a deploy can log in. It exits 1 and says which when the key is refused, is locked with a

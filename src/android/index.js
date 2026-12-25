@@ -8,3 +8,6 @@ export { pushClient, alertsStatus, setAlertChannels, enableAlerts, disableAlerts
 export { PhoneAlerts } from './PhoneAlerts.jsx';
 export { APP_SIGNIN_EVENT, APP_SIGNIN_ERRORS, parseAppReturn, startAppGoogleSignIn, finishAppSignIn, initAppSignIn, canAppGoogleSignIn } from './signin.js';
 export { onShared, SHARE_LIMITS } from './share.js';
+export { onAppAction } from './actions.js';
+export { canTakePhoto, takePhoto, leftPhoto } from './camera.js';
+export { AppLockSwitch, appLockStatus } from './AppLockSwitch.jsx';

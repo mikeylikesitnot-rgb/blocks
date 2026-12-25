@@ -71,4 +71,11 @@ WM-078). Google refuses its sign-in inside a web view, and Chrome doesn't share 
 - Known gap (as in Postbox): a hostile app that claims the same scheme *and* gets you to finish a
   sign-in it started could get its own web view signed in as you. Closing it needs a verified https App
   Link (assetlinks.json); not done, because Chrome tabs don't reliably hand redirects to App Links.
+- **Page mode** (`google.app.pageUri`, v0.131.0, for Project Hub's Papers, whose server has no way
+  out to the network). The code exchange needs a call to Google, so instead Chrome opens a page of
+  the site with Google's own button (`AppSignInPage`), which gives the ID token straight to the page.
+  The page posts it with the `state` to `/google/app/page` and gets the link back to the app. The same
+  checks hold: signature, the nonce from the sealed state, verified email, `admit`, and the ticket with
+  its binding cookie. No PKCE, because there is no code. State and nonce travel after the `#`, so they
+  reach no log; the page takes them out of the address. That route gives Chrome no session.
 - Inside the app, LoginPage hides Google's own button when the server has no `google.app`: it can't work there.

@@ -2,7 +2,7 @@
 /** The settings' problems (empty when fine). */
 export function checkAppSignIn(app?: any, clientSecret?: any): string[];
 /**
- * The three steps, for createAuth. verifyIdToken(idToken) -> claims (createAuth's Google verifier);
+ * The steps, for createAuth. verifyIdToken(idToken) -> claims (createAuth's Google verifier);
  * admit(claims) -> user | null (the same rule as /google); signIn(res, user) starts the session.
  */
 export function appSignIn({ secret, clientId, clientSecret, app, cookieName, secureCookie, verifyIdToken, admit, findUser, signIn, fetch: fetchFn, logger }?: {
@@ -19,8 +19,9 @@ export function appSignIn({ secret, clientId, clientSecret, app, cookieName, sec
     fetch?: typeof fetch;
     logger?: Console;
 }): {
-    start: (_req?: any, res?: any) => void;
+    start: (_req?: any, res?: any) => any;
     callback: (req?: any, res?: any) => Promise<any>;
+    page: (req?: any, res?: any) => Promise<any>;
     redeem: (req?: any, res?: any) => Promise<any>;
 };
 export const APP_TICKET_TTL_SEC: 120;

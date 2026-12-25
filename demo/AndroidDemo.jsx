@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, PageHeader, Panel, Segmented, useToast } from '../src/index.js';
-import { AppUpdateBar, PhoneAlerts, UPDATE_LATER_KEY, onShared, releaseLine } from '../src/android/index.js';
+import { AppLockSwitch, AppUpdateBar, PhoneAlerts, UPDATE_LATER_KEY, onShared, releaseLine } from '../src/android/index.js';
 
 const RELEASE = { versionCode: 312, versionName: '1.0.312 (4f2c9ab)', size: 6_142_311, sha256: 'a'.repeat(64), builtAt: '2026-12-16T15:20:00Z' };
 
@@ -66,6 +66,13 @@ function SharedIn() {
   );
 }
 
+/* The app's AppLock plugin, faked: Android would ask for the fingerprint here. */
+function fakeLock() {
+  const state = { available: true, on: false };
+  const AppLock = { status: async () => ({ ...state }), set: async ({ on }) => { state.on = on; return { ...state }; } };
+  return { isNativePlatform: () => true, Plugins: { AppLock } };
+}
+
 const ALERT_TYPES = [
   { id: 'leads', name: 'NextGen Leads', description: 'New website leads and customers texting back' },
   { id: 'tasks', name: 'Tasks', description: 'Tasks assigned to you' },
@@ -77,11 +84,12 @@ export function AndroidDemo() {
   const [round, setRound] = useState(0);
   const toast = useToast();
   const alerts = useMemo(() => fakeAlerts(() => toast('Android would open its notification settings here.')), [toast]);
+  const lock = useMemo(fakeLock, []);
   const fetchVersion = useMemo(() => async () => ({ build: '4f2c9ab', android: RELEASE }), []);
   const again = () => { localStorage.removeItem(`${UPDATE_LATER_KEY}-demo`); setRound((r) => r + 1); };
   return (
     <>
-      <PageHeader title="Android app" subtitle="AppUpdateBar, PhoneAlerts and onShared from @mn/blocks/android (LoginPage switches to Google through a Chrome tab inside the app). ops/android-app.mjs makes the app; @mn/blocks/server/app-release serves the APK and @mn/blocks/server/push sends alerts." />
+      <PageHeader title="Android app" subtitle="AppUpdateBar, PhoneAlerts, AppLockSwitch and onShared from @mn/blocks/android (LoginPage switches to Google through a Chrome tab inside the app). ops/android-app.mjs makes the app; @mn/blocks/server/app-release serves the APK and @mn/blocks/server/push sends alerts." />
       <div style={{ display: 'grid', gap: 16 }}>
         <Panel>
           <p style={{ margin: '0 0 8px' }}>Where the page is open: in the Android app (build 311 installed) or a browser tab loaded before the last deploy.</p>
@@ -100,6 +108,7 @@ export function AndroidDemo() {
           storageKey={`${UPDATE_LATER_KEY}-demo`}
         />
         <PhoneAlerts client={alerts.client} user="demo@example.com" channels={ALERT_TYPES} capacitor={alerts.cap} />
+        <Panel title="App lock"><AppLockSwitch capacitor={lock} /></Panel>
         <SharedIn />
         <Panel title="Postbox on your phone">
           <p style={{ margin: 0 }}>Newest: {RELEASE.versionName.split(' ')[0]} · {releaseLine(RELEASE)}</p>

@@ -12,6 +12,11 @@ import { decrypt, encrypt } from './crypto.js';
  *      a ticket (or ?error=…).
  *   3. POST redeem (in the app): the ticket works once, for two minutes, and only next to the binding
  *      cookie of the web view that started, so an app that grabs the link can't use it.
+ * A server that can't reach Google (no way out to the network) sets `app.pageUri` instead of a client
+ * secret and redirectUri. Step 1 then returns that page's address with the state and nonce after the
+ * #; AppSignInPage shows Google's own button there, which gives the ID token to the page, and
+ *   2b. POST page (in Chrome) checks state, token and nonce the same way and answers { to }: the
+ *      <scheme>://login link for the page to open.
  * createAuth mounts these when `google.app` is set; see docs/decisions/auth.md.
  */
 
@@ -32,14 +37,23 @@ const same = (a, b) => {
   return x.length === y.length && x.length > 0 && timingSafeEqual(x, y);
 };
 
+const isSite = (address) => {
+  try {
+    const u = new URL(String(address ?? ''));
+    return u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname));
+  } catch { return false; }
+};
+
 /** The settings' problems (empty when fine). */
 export function checkAppSignIn(app, clientSecret) {
   const out = [];
-  if (!clientSecret) out.push('google.clientSecret is needed for app sign-in');
   if (!SCHEME.test(String(app?.scheme ?? ''))) out.push('google.app.scheme must be the app id, e.g. com.example.app');
-  let uri = null;
-  try { uri = new URL(String(app?.redirectUri ?? '')); } catch { /* reported below */ }
-  if (!uri || !(uri.protocol === 'https:' || (uri.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(uri.hostname)))) {
+  if (app?.pageUri) {
+    if (!isSite(app.pageUri)) out.push('google.app.pageUri must be the https address of the page that shows AppSignInPage');
+    return out;
+  }
+  if (!clientSecret) out.push('google.clientSecret is needed for app sign-in');
+  if (!isSite(app?.redirectUri)) {
     out.push('google.app.redirectUri must be the https address of <auth router>/google/app/callback');
   }
   return out;
@@ -57,7 +71,7 @@ function open(text, secret, salt) {
 }
 
 /**
- * The three steps, for createAuth. verifyIdToken(idToken) -> claims (createAuth's Google verifier);
+ * The steps, for createAuth. verifyIdToken(idToken) -> claims (createAuth's Google verifier);
  * admit(claims) -> user | null (the same rule as /google); signIn(res, user) starts the session.
  */
 export function appSignIn({ secret, clientId, clientSecret, app, cookieName, secureCookie, verifyIdToken, admit, findUser, signIn, fetch: fetchFn = globalThis.fetch, logger = console }) {
@@ -82,6 +96,7 @@ export function appSignIn({ secret, clientId, clientSecret, app, cookieName, sec
     const nonce = b64url(randomBytes(16));
     res.cookie(bindCookie, bind, { httpOnly: true, sameSite: 'lax', secure: secureCookie, maxAge: APP_STATE_TTL_SEC * 1000, path: '/' });
     const state = seal({ v: verifier, n: nonce, b: sha(bind), e: nowSec() + APP_STATE_TTL_SEC }, secret, STATE_SALT);
+    if (app.pageUri) return res.json({ url: `${app.pageUri}#${new URLSearchParams({ state, nonce })}` });
     const url = `${GOOGLE_AUTH}?${new URLSearchParams({
       client_id: clientId, redirect_uri: app.redirectUri, response_type: 'code', scope: 'openid email profile',
       state, nonce, code_challenge: createHash('sha256').update(verifier).digest('base64url'),
@@ -112,11 +127,28 @@ export function appSignIn({ secret, clientId, clientSecret, app, cookieName, sec
       logger.warn?.('[blocks auth] app Google sign-in failed:', e?.message || e);
       return fail('failed');
     }
-    if (!same(claims?.nonce, s.n) || !claims?.email || claims.email_verified === false) return fail('failed');
+    res.redirect(303, back(await outcome(claims, s)));
+  }
+
+  /** { ticket } for someone who may come in, else { error }. */
+  async function outcome(claims, s) {
+    if (!same(claims?.nonce, s.n) || !claims?.email || claims.email_verified === false) return { error: 'failed' };
     const user = await admit(claims);
-    if (!user) return fail('access');
-    const exp = nowSec() + APP_TICKET_TTL_SEC;
-    res.redirect(303, back({ ticket: seal({ u: user.email, b: s.b, e: exp, j: b64url(randomBytes(12)) }, secret, TICKET_SALT) }));
+    if (!user) return { error: 'access' };
+    return { ticket: seal({ u: user.email, b: s.b, e: nowSec() + APP_TICKET_TTL_SEC, j: b64url(randomBytes(12)) }, secret, TICKET_SALT) };
+  }
+
+  // Runs in Chrome too, for pageUri: the page has the ID token from Google's button. It gets no
+  // session, only the link back to the app.
+  async function page(req, res) {
+    const s = open(req.body?.state, secret, STATE_SALT);
+    if (!s || !(s.e > nowSec()) || !s.n || !s.b) return res.json({ to: back({ error: 'expired' }) });
+    let claims;
+    try { claims = await verifyIdToken(String(req.body?.credential ?? '')); } catch (e) {
+      logger.warn?.('[blocks auth] app Google sign-in failed:', e?.message || e);
+      return res.json({ to: back({ error: 'failed' }) });
+    }
+    res.json({ to: back(await outcome(claims, s)) });
   }
 
   async function redeem(req, res) {
@@ -140,5 +172,5 @@ export function appSignIn({ secret, clientId, clientSecret, app, cookieName, sec
     return null;
   }
 
-  return { start, callback, redeem };
+  return { start, callback, page, redeem };
 }
