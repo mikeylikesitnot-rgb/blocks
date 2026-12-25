@@ -85,5 +85,7 @@ WM-078). Google refuses its sign-in inside a web view, and Chrome doesn't share 
   `capacitor.config.json`, looked up by the origin the browser reports, never by what the page says: an app that opens two sites
   would otherwise let one of them collect sign-ins for the other. `native.clientId` may differ from the website's client, because
   Google lets one Android app (id + signing key) belong to one Google Cloud project only.
-- **Two apps, one server** (`google.app.schemes`): the sealed state remembers which listed app asked, and Chrome goes back there.
+- **One server sends Chrome back to one app.** A second app id was tried and dropped: the link reaches whichever site that app shows, so
+  an app with two sites could hand one site's page a ticket for the other, made with a binding cookie of the attacker's. A second app signs
+  in with the picker only (`pickerOnly`).
 - Inside the app, LoginPage hides Google's own button when the server has no `google.app`: it can't work there.

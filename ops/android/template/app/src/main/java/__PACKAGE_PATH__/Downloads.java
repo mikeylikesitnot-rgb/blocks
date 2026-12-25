@@ -57,9 +57,10 @@ final class Downloads implements DownloadListener, WebViewCompat.WebMessageListe
             readBlob(url, name, mimeType);
             return;
         }
-        // The session cookie goes with the request, so only the app's own sites' files.
+        // The session cookie goes with the request, so only a file of the site that is showing, and only the app's own sites.
+        String page = String.valueOf(webView.getUrl());
         boolean ours = false;
-        for (String origin : origins) ours |= url.startsWith(origin + "/");
+        for (String origin : origins) ours |= url.startsWith(origin + "/") && page.startsWith(origin + "/");
         if (!ours) {
             toast("This file can't be downloaded in the app.");
             return;

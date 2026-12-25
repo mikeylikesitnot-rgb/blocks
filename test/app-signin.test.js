@@ -189,17 +189,12 @@ describe('Google sign-in in the Android app (BLK-100)', () => {
       expect((await request(app).post('/api/auth/google/app/start').send({ native: true })).body.url).toMatch(/^https:\/\/accounts\.google\.com/);
       expect((await request(app).post('/api/auth/google/app/native').send({})).status).toBe(404);
       expect(checkAppSignIn({ scheme: SCHEME, redirectUri: REDIRECT, native: {} }, 'cs')).toHaveLength(1);
-      expect(checkAppSignIn({ scheme: SCHEME, redirectUri: REDIRECT, schemes: ['https'] }, 'cs')).toHaveLength(1);
     });
 
-    it('sends Chrome back to the app that asked, among the ids in the settings only', async () => {
-      const { app } = nativeSetup({ schemes: ['com.example.second'] });
-      const from = async (scheme) => {
-        const state = new URL((await request(app).post('/api/auth/google/app/start').send({ scheme })).body.url).searchParams.get('state');
-        return (await request(app).get('/api/auth/google/app/callback').query({ state, error: 'access_denied' })).headers.location;
-      };
-      expect(await from('com.example.second')).toBe('com.example.second://login?error=cancelled');
-      expect(await from('com.evil.app')).toBe(`${SCHEME}://login?error=cancelled`);
+    it('never sends Chrome anywhere but the app in the settings, whatever the page asks for', async () => {
+      const { app } = nativeSetup();
+      const state = new URL((await request(app).post('/api/auth/google/app/start').send({ scheme: 'com.example.second' })).body.url).searchParams.get('state');
+      expect((await request(app).get('/api/auth/google/app/callback').query({ state, error: 'access_denied' })).headers.location).toBe(`${SCHEME}://login?error=cancelled`);
     });
   });
 

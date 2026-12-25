@@ -4,11 +4,15 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.CookieManager;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
+import java.io.ByteArrayInputStream;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -49,6 +53,17 @@ public class MainActivity extends BridgeActivity {
             // Only the app's own sites may hand over files, never a frame inside it.
             WebViewCompat.addWebMessageListener(webView, Downloads.BRIDGE_NAME, origins, downloads);
         }
+        // Capacitor's own routes hand the app's files to a page, or fetch any address for it. No page of ours needs them.
+        getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                String path = request.getUrl().getPath();
+                if (path != null && path.startsWith("/_capacitor_")) {
+                    return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", null, new ByteArrayInputStream(new byte[0]));
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+        });
         AppGoogle.attach(this, webView, getBridge().getConfig().getPluginConfiguration("AppGoogle").getObject("clients"));
         // A file input offers the camera next to Files and Photos.
         webView.setWebChromeClient(new FilePicker(this, getBridge()));

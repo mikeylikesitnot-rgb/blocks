@@ -209,6 +209,10 @@ describe('android-app setup', () => {
     expect(java).toContain('clients.keySet()');
     expect(java).not.toMatch(/opt(String|JSONObject)\("client/);
     expect(t('MainActivity.java')).toContain('AppGoogle.attach(');
+    // Two sites in one app can't reach each other through Capacitor.
+    expect(capacitorConfig(OPTS).plugins).toEqual({ CapacitorHttp: { disabled: true }, CapacitorCookies: { disabled: true } });
+    expect(t('MainActivity.java')).toContain('startsWith("/_capacitor_")');
+    expect(t('Downloads.java')).toContain('page.startsWith(origin + "/")');
     expect(t('build.gradle')).toContain('com.google.android.libraries.identity.googleid:googleid');
     expect(t('proguard-rules.pro')).toContain('androidx.credentials.playservices');
   });

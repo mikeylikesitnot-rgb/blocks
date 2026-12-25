@@ -95,7 +95,10 @@ account sheet instead of Chrome. Off until set, and Chrome stays the way in when
 app it doesn't know as "cancelled" with `[16]`, so that one goes to Chrome too. Setup: README, "The account picker".
 
 **More than one site in an app** (`server.allowNavigation`, exact host names): those sites get the app's bridge and downloads too, so
-list only your own.
+list only your own. They must also not be able to reach each other through the app: Capacitor's `CapacitorHttp` sends the web view's
+cookies to any address, with no CORS and no `Origin`. So setup writes `"disabled": true` for `CapacitorHttp` and `CapacitorCookies`, and
+`MainActivity` refuses Capacitor's own `/_capacitor_…` file routes. An app set up before v0.136.0 adds both before it lists a second site.
+A download goes only to the site whose page asked for it.
 
 **Share into the app (BLK-100, new; Postbox WM-080 never shipped it):** the app is a share target
 for any file and for text. `AppShare.java` copies a share into the app's cache (10 files, 25 MB in

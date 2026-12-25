@@ -79,18 +79,17 @@ export async function forgetGoogleAccount(win = globalThis.window) { if (picker(
 /**
  * Opens Google's sign-in: Android's account picker when the app and the server have it (BLK-143), else a
  * Chrome tab. The picker's answer is announced like Chrome's, and closing it announces { cancelled: true }
- * with no error. `auto` takes the account used before without a tap, if there is only one. `scheme` is this
- * app's id when its server signs in more than one app (google.app.schemes).
+ * with no error. `auto` takes the account used before without a tap, if there is only one. `pickerOnly` never uses
+ * Chrome: for a site whose server sends Chrome back to another app.
  * Throws when the app or server can't. Closing the tab
  * without finishing announces APP_SIGNIN_ERRORS.cancelled.
  */
-export async function startAppGoogleSignIn({ apiBase = '/api/auth', auto = false, scheme, capacitor, fetch: fetchFn = globalThis.fetch, win = globalThis.window } = {}) {
+export async function startAppGoogleSignIn({ apiBase = '/api/auth', auto = false, pickerOnly = false, capacitor, fetch: fetchFn = globalThis.fetch, win = globalThis.window } = {}) {
   const browser = plugins(capacitor).Browser;
   if (!isNativeApp(capacitor) || !browser) throw new Error('Google sign-in in the app needs a newer copy of the app.');
-  const which = scheme ? { scheme } : {};
   if (picker(win)) {
     // A server without the picker answers with Chrome's address instead.
-    const begun = await post(`${apiBase}/google/app/start`, { ...which, native: true }, fetchFn);
+    const begun = await post(`${apiBase}/google/app/start`, { native: true }, fetchFn);
     if (begun.nonce && begun.state) {
       const r = await askPicker({ nonce: begun.nonce, auto }, win);
       if (r.error === 'cancelled' || r.error === 'busy') { announce({ cancelled: true }, win); return; }
@@ -101,7 +100,8 @@ export async function startAppGoogleSignIn({ apiBase = '/api/auth', auto = false
       }
     }
   }
-  const { url } = await post(`${apiBase}/google/app/start`, which, fetchFn);
+  if (pickerOnly) throw new Error('This phone’s Google account picker didn’t open. Please try again.');
+  const { url } = await post(`${apiBase}/google/app/start`, {}, fetchFn);
   waiting = true;
   let handle = null;
   if (browser.addListener) {

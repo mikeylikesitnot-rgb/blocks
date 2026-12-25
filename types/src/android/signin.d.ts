@@ -12,17 +12,17 @@ export function forgetGoogleAccount(win?: Window & typeof globalThis): Promise<v
 /**
  * Opens Google's sign-in: Android's account picker when the app and the server have it (BLK-143), else a
  * Chrome tab. The picker's answer is announced like Chrome's, and closing it announces { cancelled: true }
- * with no error. `auto` takes the account used before without a tap, if there is only one. `scheme` is this
- * app's id when its server signs in more than one app (google.app.schemes).
+ * with no error. `auto` takes the account used before without a tap, if there is only one. `pickerOnly` never uses
+ * Chrome: for a site whose server sends Chrome back to another app.
  * Throws when the app or server can't. Closing the tab
  * without finishing announces APP_SIGNIN_ERRORS.cancelled.
  */
-export function startAppGoogleSignIn({ apiBase, auto, scheme, capacitor, fetch: fetchFn, win }?: {
+export function startAppGoogleSignIn({ apiBase, auto, pickerOnly, capacitor, fetch: fetchFn, win }?: {
     apiBase?: string;
     auto?: boolean;
+    pickerOnly?: boolean;
     fetch?: typeof fetch;
     win?: Window & typeof globalThis;
-    scheme?: any;
     capacitor?: any;
 }): Promise<void>;
 /**

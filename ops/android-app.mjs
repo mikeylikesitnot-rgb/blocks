@@ -83,6 +83,8 @@ export function capacitorConfig({ id, name, url }) {
     server: { url: server, cleartext: server.startsWith('http://') },
     // Capacitor keeps only this server in the app; links to other sites open in Chrome.
     android: { allowMixedContent: false },
+    // They'd let any page of the app send the web view's cookies anywhere (docs/decisions/android.md).
+    plugins: { CapacitorHttp: { disabled: true }, CapacitorCookies: { disabled: true } },
   };
 }
 

@@ -131,12 +131,12 @@ describe('Android\'s account picker (BLK-143)', () => {
     return body.credential === 'stranger' ? json(403, { error: 'no access' }) : json(200, { user: { email: 'ben@example.com' } });
   });
 
-  it('signs in without Chrome, and passes on auto and the app\'s id', async () => {
+  it('signs in without Chrome, and passes on auto', async () => {
     const { cap, Plugins } = fakeCap(), { win, seen } = page(), fetch = api();
     const sent = withPicker(win, () => ({ credential: 'tok' }));
-    await startAppGoogleSignIn({ auto: true, scheme: 'com.example.app', capacitor: cap, fetch, win });
+    await startAppGoogleSignIn({ auto: true, capacitor: cap, fetch, win });
     expect(sent).toMatchObject([{ nonce: 'n1', auto: true }]);
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ scheme: 'com.example.app', native: true });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ native: true });
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ state: 's1', credential: 'tok' });
     expect(seen).toEqual([{ user: { email: 'ben@example.com' } }]);
     expect(Plugins.Browser.open).not.toHaveBeenCalled();
@@ -153,6 +153,24 @@ describe('Android\'s account picker (BLK-143)', () => {
     withPicker(win, () => ({ error: 'unavailable' }));
     await startAppGoogleSignIn({ capacitor: cap, fetch, win });
     expect(Plugins.Browser.open).toHaveBeenCalledWith({ url: 'https://accounts.google.com/x' });
+    Plugins.Browser.open.mockClear();
+    await expect(startAppGoogleSignIn({ pickerOnly: true, capacitor: cap, fetch, win })).rejects.toThrow(/picker/);
+    expect(Plugins.Browser.open).not.toHaveBeenCalled();
+  });
+
+  it('LoginPage takes the known account by itself once; a tap shows them all', async () => {
+    globalThis.Capacitor = fakeCap().cap;
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => (url.endsWith('/config') ? json(200, { password: false, google: 'x', googleApp: true }) : api()(url, init))));
+    const sent = withPicker(window, () => ({ error: 'cancelled' }));
+    try {
+      render(<LoginPage appSignIn={{ auto: true, pickerOnly: true }} />);
+      await waitFor(() => expect(sent).toHaveLength(1));
+      const button = screen.getByRole('button', { name: 'Continue with Google' });
+      await waitFor(() => expect(button.disabled).toBe(false));
+      fireEvent.click(button);
+      await waitFor(() => expect(sent).toHaveLength(2));
+      expect(sent.map((s) => s.auto)).toEqual([true, false]);
+    } finally { delete window.AppGoogle; }
   });
 
   it('forgets the account after signing out, and never fails without a picker', async () => {

@@ -134,7 +134,7 @@ function GoogleButton({ clientId, onCredential, oneTap = true, nonce }) {
  * signed in to Google; pass oneTap={false} to show only the button.
  * Inside the Android app (BLK-100) Google refuses its own button, so when the server has google.app
  * on, "Continue with Google" opens Android's account picker (BLK-143), or a Chrome tab, and the app comes back signed in.
- * appSignIn = { auto, scheme }: options of startAppGoogleSignIn. With auto it starts by itself, once.
+ * appSignIn = { auto, pickerOnly }: options of startAppGoogleSignIn. With auto it starts by itself, once; a tap always shows every account.
  */
 export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedIn, footer, oneTap = true, appSignIn }) {
   const session = useContext(SessionCtx);
@@ -232,13 +232,14 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
   // In the app: the Chrome tab when the server offers it; Google's own button never works there.
   const appGoogle = canAppGoogleSignIn(config);
   const showGoogle = !!config?.google && (appGoogle || !isNativeApp());
-  const openAppGoogle = run('google', () => startAppGoogleSignIn({ apiBase, ...appSignIn }));
+  const openAppGoogle = run('google', () => startAppGoogleSignIn({ apiBase, ...appSignIn, auto: false }));
+  const autoAppGoogle = run('google', () => startAppGoogleSignIn({ apiBase, ...appSignIn }));
   const started = useRef(false);
   const goAuto = !!appSignIn?.auto && appGoogle;
   useEffect(() => {
     if (!goAuto || started.current) return;
     started.current = true;
-    openAppGoogle();
+    autoAppGoogle();
   });
 
   return (
