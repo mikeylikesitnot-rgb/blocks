@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "type": "fix",
+  "feature": "BLK-135",
+  "title": "Hidden PDF layers stay hidden",
+  "summary": "A PDF can hide parts of a page in layers. Downloads used to show them; now they stay hidden."
+}

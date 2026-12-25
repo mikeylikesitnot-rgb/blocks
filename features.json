@@ -1621,6 +1621,32 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-134",
+      "name": "PDF scans that showed blank",
+      "area": "PDF",
+      "status": "live",
+      "priority": "high",
+      "since": "2026-12-24",
+      "description": "Fax (CCITT), JBIG2 and JPEG 2000 scans and more Asian text now show in the PDF workbench. pdfAssets() is a Vite plugin that serves pdf.js's decoders, character maps and fonts; the workbench takes assetsUrl. Found by the stress test (BLK-133). v0.129.0.",
+      "branch": "pdf-scans-layers",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
+    },
+    {
+      "id": "BLK-135",
+      "name": "Hidden PDF layers stay hidden",
+      "area": "PDF",
+      "status": "live",
+      "priority": "high",
+      "since": "2026-12-24",
+      "description": "A layer a PDF hides stays hidden in every file the PDF workbench writes, also after an edit or a redaction inside it; before, it showed in the download. Layer names, order and locks are kept. Found by the stress test (BLK-133). v0.129.0.",
+      "branch": "pdf-scans-layers",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

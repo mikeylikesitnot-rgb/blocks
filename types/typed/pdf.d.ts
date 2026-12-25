@@ -6,7 +6,7 @@
 import type { ReactNode } from "react";
 
 /** PH-216: read and organise PDFs in the browser (needs pdfjs-dist, pdf-lib, fflate). */
-export function PdfWorkbench(p: { workerSrc: string; ocr?: { workerPath: string; corePath: string; langPath: string } | null; maxSize?: number; maxPages?: number; warnSize?: number; title?: ReactNode; /** v0.63.0: take the container's full height. */ fill?: boolean; className?: string;
+export function PdfWorkbench(p: { workerSrc: string; /** v0.129.0: the folder pdfAssets() fills ("/pdfjs/"). Without it fax, JBIG2 and JPEG 2000 scans are blank and some Asian text is missing. */ assetsUrl?: string; ocr?: { workerPath: string; corePath: string; langPath: string } | null; maxSize?: number; maxPages?: number; warnSize?: number; title?: ReactNode; /** v0.63.0: take the container's full height. */ fill?: boolean; className?: string;
   /** v0.66.0: where work is kept (default IndexedDB, per `storageKey`); false keeps nothing. */ store?: unknown | false; storageKey?: string;
   /** v0.73.0 (PH-234): Smart Tools. Only the document's text is passed, never the file. */
   ai?: PdfAi;

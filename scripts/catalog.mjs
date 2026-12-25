@@ -53,6 +53,7 @@ const ENTRIES = [
   { sub: '/siteapi', file: 'server/siteapi.js' },
   { sub: '/server/spam', file: 'server/spam.js' },
   { sub: '/server/capture', file: 'server/capture.js' },
+  { sub: '/server/pdf-assets', file: 'server/pdf-assets.js' },
   { sub: '/desktop-update', file: 'server/desktopUpdate.js' },
   { sub: '/ext-update', file: 'src/extUpdate.js' },
   { sub: '/android', file: 'src/android/index.js' },
@@ -320,6 +321,9 @@ const AREAS = [
   ] },
   { title: 'Server: debug captures (no deps)', sub: '/server/capture', items: [
     { name: 'saveCapture', also: ['readCapture', 'listCaptures', 'redactCapture', 'CAPTURE_KEEP', 'CAPTURE_MAX_BYTES', 'CAPTURE_REDACTED'], does: 'Keeps exactly what an outside source sent (a page an extension read, an API reply, a job log) as <dir>/<name>-<time>.json, newest `keep` only, secret-looking keys blanked, cut to maxBytes; never throws. readCapture gets it back for a replay test, so a failed run is debugged from real input instead of re-run by hand.', props: "(dir, name a-z0-9-, data, {keep 5, maxBytes 2 MB}) -> path | null; readCapture(dir, name, {index 0}) -> {at, name, data, truncated?} | null" },
+  ] },
+  { title: 'Server: files pdf.js needs (Vite plugin)', sub: '/server/pdf-assets', items: [
+    { name: 'pdfAssets', also: ['pdfAssetFiles'], does: 'Vite plugin that serves pdf.js\'s image decoders, character maps and standard fonts in dev and writes them into the build (about 4 MB, loaded only when a PDF needs one). Without them fax (CCITT), JBIG2 and JPEG 2000 scans are blank in PdfWorkbench and some Asian text is missing.', props: "({folder 'pdfjs'}); then <PdfWorkbench assetsUrl=\"/pdfjs/\">" },
   ] },
   { title: 'Server: siteapi (any website to an API; no deps, captureHar needs playwright-core)', sub: '/siteapi', items: [
     { name: 'siteFetch', also: ['SiteApiError'], does: 'Polite JSON client for one site\'s internal API: one request at a time with minGap between, cookie/token from ~/.config/siteapi/<site>.env, SiteApiError with .expired on 401/403 or an HTML page (logged out, bot wall).', props: '({base, site, minGap 1000, headers (object or (env) => object), timeoutMs, env}) -> {get(path, params), post(path, body, params), call(method, path, {params, body, headers}), env}' },

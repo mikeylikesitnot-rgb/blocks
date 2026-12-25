@@ -10,9 +10,10 @@ import {
 import { zipSync } from 'fflate';
 import { baseName, pagesFor } from './model.js';
 import { anchorFor, editStrips, fitSize, hexToRgb, standardFontName, unsupportedChars, uprightSize } from './marks.js';
-import { dropUnreachable, pruneResources, removeFromPage } from './content.js';
+import { closeTags, dropUnreachable, pruneResources, removeFromPage } from './content.js';
 import { cutEditedWords, cutWords, editRects, keptEdit, removalRects } from './redact.js';
 import { CALLOUT_PAD, LINE_HEIGHT, arrowHead, calloutAnchor, calloutLines } from './shapes.js';
+import { fieldsInLayers, keepLayers, tagLayers } from './layers.js';
 import { DATE_FORMATS, cleanName, uniqueName } from './fields.js';
 import { stampPlan } from './stamps.js';
 import { fitTransform, keptRect } from './pagetools.js';
@@ -90,7 +91,7 @@ export function fillForm(doc, values, lock) {
     }
   }
   if (lock) {
-    try { form.flatten(); } catch { throw new Error('This form could not be locked. Download it without Lock form.'); }
+    try { form.updateFieldAppearances(); fieldsInLayers(doc); form.flatten({ updateFieldAppearances: false }); } catch { throw new Error('This form could not be locked. Download it without Lock form.'); }
   }
 }
 
@@ -138,6 +139,7 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
     if (!bySrc.has(p.src)) bySrc.set(p.src, []);
     bySrc.get(p.src).push(p.index);
   }
+  const layers = tagLayers(docs);
   for (const [src, all] of bySrc) {
     // A page used twice (Duplicate, PH-232) is copied again in a later round, with its own copier: one copier would
     // hand both pages the same annotation objects, so the copy's form fields would be the original's widgets.
@@ -157,6 +159,7 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
       });
     }
   }
+  keepLayers(out, docs, layers);
   const fallback = [];
   const placed = []; // my form fields (PH-230): [{ page, mark }], written once the pages' own fields are listed
   const reshape = []; // crop and resize (PH-232): [{ page, p }], applied once everything is drawn in the page's own space
@@ -188,6 +191,7 @@ async function assemble(docs, pages, { replace, textLayers, renderPage, codec, r
       }
     }
     const layer = cutEditedWords(cutWords(textLayers?.get(`${p.src}:${p.index}`), p.marks), p.marks);
+    if (layers.length && (layer?.length || p.marks?.length || itemsFor)) closeTags(out, page);
     // Wrap the page's own drawing in save/restore first: some files (scanners especially) leave a
     // scale or flip in effect at the end of the page, which would move the hidden text and marks.
     if (layer?.length || p.marks?.length) page.translateContent(0, 0);
@@ -357,7 +361,7 @@ export async function writeFields(ctx, placed, { values = {}, lock = false } = {
   }
   if (needAppearances) form.acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True);
   if (lock) {
-    try { form.flatten({ updateFieldAppearances: false }); } catch { throw new Error('This form could not be locked. Download it without Lock form.'); }
+    try { fieldsInLayers(out); form.flatten({ updateFieldAppearances: false }); } catch { throw new Error('This form could not be locked. Download it without Lock form.'); }
   }
 }
 

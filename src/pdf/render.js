@@ -3,18 +3,30 @@
    (Vite: import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'). */
 import * as pdfjs from 'pdfjs-dist';
 import { spreadText } from './select.js';
+import { dropHidden, textRuns } from './hiddenText.js';
 import { imagePlacements, pathRules } from './pageObjects.js';
 
 let workerSet = '';
 
+/**
+ * Where pdf.js finds its decoders, character maps and fonts, from the folder pdfAssets() fills (server/pdf-assets.js).
+ * An object ({ wasmUrl, cMapUrl, … }) is passed on as it is. The worker needs whole addresses, not ones relative to the page.
+ */
+export function assetUrls(assetsUrl) {
+  if (!assetsUrl) return {};
+  if (typeof assetsUrl === 'object') return assetsUrl;
+  const base = new URL(`${String(assetsUrl).replace(/\/+$/, '')}/${pdfjs.version}/`, document.baseURI).href;
+  return { cMapUrl: `${base}cmaps/`, iccUrl: `${base}iccs/`, standardFontDataUrl: `${base}standard_fonts/`, wasmUrl: `${base}wasm/` };
+}
+
 /** Open bytes with pdf.js. pdf.js takes ownership of the buffer, so it gets a copy. */
-export async function openPdf(bytes, workerSrc) {
+export async function openPdf(bytes, workerSrc, assetsUrl) {
   if (!workerSrc) throw new Error('PdfWorkbench needs workerSrc (the pdf.js worker URL).');
   if (workerSet !== workerSrc) {
     pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
     workerSet = workerSrc;
   }
-  const task = pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false });
+  const task = pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, ...assetUrls(assetsUrl) });
   try {
     const doc = await task.promise;
     // pdf.js 6 closes a document through its loading task; keep doc.destroy() working for callers.
@@ -222,16 +234,22 @@ export function lineSlope(items, size) {
  */
 export async function pageTextLines(doc, index) {
   const page = await doc.getPage(index + 1);
-  await page.getOperatorList(); // loads the fonts, so their names and styles are known
+  const steps = await page.getOperatorList(); // loads the fonts too, so their names and styles are known
   const content = await page.getTextContent();
   const measure = letterWidth();
-  const items = [];
+  let items = [];
   for (const it of content.items) {
     if (typeof it.str !== 'string' || !it.transform) continue;
     const [a, b, c, d, e, f] = it.transform;
     if (a <= 0 || Math.abs(b) > a * 0.02 || Math.abs(c) > Math.abs(d) * 0.02) continue; // only upright, left-to-right text (a slight tilt is fine)
     if (!it.str.trim()) continue; // pdf.js fills gaps with space items; the gap check below decides spaces and splits
     items.push({ str: it.str, x: e, y: f, w: it.width, size: Math.abs(d) || a, slope: b / a, fontName: it.fontName });
+  }
+  // Words in a layer the PDF hides are not lines: nobody can see them, and edited they would show.
+  const layers = await doc.getOptionalContentConfig?.();
+  if (layers && [...layers].some(([id]) => !layers.isVisible({ type: 'OCG', id }))) {
+    const unitOf = (name) => { try { return page.commonObjs.get(name)?.fontMatrix?.[0] || 0.001; } catch { return 0.001; } };
+    items = dropHidden(items, textRuns(steps, pdfjs.OPS, { isVisible: (group) => layers.isVisible(group), unitOf }));
   }
   // Group by baseline first (top to bottom), then order each line left to right.
   items.sort((p, q) => q.y - p.y);

@@ -754,8 +754,14 @@ stay on the computer: keep their folder out of git.
 
 ```jsx
 <div style={{ height: '100vh' }}>
-  <PdfWorkbench workerSrc={workerSrc} fill />
+  <PdfWorkbench workerSrc={workerSrc} assetsUrl="/pdfjs/" fill />
 </div>
+```
+
+```js
+// vite.config.js: the decoders, character maps and fonts pdf.js loads itself (without them many scans are blank)
+import { pdfAssets } from '@mn/blocks/server/pdf-assets';
+export default defineConfig({ plugins: [react(), pdfAssets()] });
 ```
 
 **v0.63.0 layout change.** The workbench is now laid out like a desktop PDF editor: a top bar (file name, page and
@@ -987,6 +993,15 @@ that Node knows the flag); keep vitest on the `forks` pool.
 Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-guide.md).
 
 **v0.124.0 Switchboard client.** No breaking changes. `@mn/blocks/server/switchboard`: `createSwitchboard({ url, token, secret, store })` sends email, Slack, alerts, texts and push through Switchboard, and keeps what it can't deliver in your database until it can. `pushSender` takes `deliver` in place of `serviceAccount`. Why: docs/decisions/switchboard.md.
+
+**v0.129.0 Scans that were blank, and hidden layers (BLK-134, BLK-135).** No breaking changes, but **an app that shows PDFs
+needs two lines** or many scans stay blank: pdf.js 6 decodes fax (CCITT), JBIG2 and JPEG 2000 pictures with files it loads
+itself. Add `pdfAssets()` from `@mn/blocks/server/pdf-assets` to the Vite plugins (it serves pdf.js's decoders, character
+maps and fonts at `/pdfjs/<version>/`, about 4 MB, loaded only when a PDF needs one) and pass `assetsUrl="/pdfjs/"` to
+`PdfWorkbench`. A site under a Vite `base` passes
+`` `${import.meta.env.BASE_URL}pdfjs/` `` instead. A Content-Security-Policy needs `'wasm-unsafe-eval'` in `script-src`. Layers a PDF hides now stay hidden in
+every file the workbench writes, locked forms included, and their words are left out of Edit text, Search and the exports;
+before, they showed in the download.
 
 **v0.128.0 Edit text really replaces (Project Hub PH-470).** No breaking changes. A line changed with Edit text or Find &
 replace loses its old words in every file the PDF workbench writes; before, they were covered and copy or search still

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "type": "fix",
+  "feature": "BLK-134",
+  "title": "Scans that showed blank now appear",
+  "summary": "Fax-style and JPEG 2000 scans opened as empty pages in the PDF page. They show now, and so does more Chinese, Japanese and Korean text."
+}

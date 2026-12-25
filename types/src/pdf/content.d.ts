@@ -40,6 +40,8 @@ export function removeFromPage(doc?: any, page?: any, rects?: any, { codec }?: {
     reason: string;
     stats?: undefined;
 }>;
+/** Close tagged content the page leaves open (damaged files), so what is drawn next isn't part of a hidden layer. */
+export function closeTags(doc?: any, page?: any): void;
 /**
  * Trim a page's resources to what its content uses (pages can share one resources dictionary,
  * so an image deleted from one page would otherwise stay in the file through another).

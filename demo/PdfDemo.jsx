@@ -90,7 +90,7 @@ function FieldsOnlyDemo() {
       {!file && <Button variant="secondary" onClick={start}>Place signing fields (fields only)</Button>}
       {file && (
         <div style={{ height: 'min(70vh, 760px)' }}>
-          <PdfWorkbench workerSrc={workerSrc} fill file={file}
+          <PdfWorkbench workerSrc={workerSrc} assetsUrl="/pdfjs/" fill file={file}
             fieldsOnly={{ signers: SIGNERS, fields: saved || [], onSave: (f) => { setSaved(f); setFile(null); }, onCancel: () => setFile(null) }} />
         </div>
       )}
@@ -105,7 +105,7 @@ export function PdfDemo() {
       <CustomerSignDemo />
       <FieldsOnlyDemo />
       <div style={{ height: 'min(86vh, 980px)' }}>
-        <PdfWorkbench workerSrc={workerSrc} title="Deal paperwork" storageKey="demo" fill ai={demoAi} />
+        <PdfWorkbench workerSrc={workerSrc} assetsUrl="/pdfjs/" title="Deal paperwork" storageKey="demo" fill ai={demoAi} />
       </div>
     </>
   );

@@ -101,9 +101,10 @@ function keptProtect(p, lockMap) {
    its container's full height (give the container a height) instead of a fixed-height work area.
    Work is kept in this browser (PH-227): `store` is where (default IndexedDB, database `mn-blocks-pdf`, or
    `mn-blocks-pdf:<storageKey>`; any object with the keep.js store methods, e.g. memoryPdfStore()); `store={false}`
-   keeps nothing, so a reload clears the page as before. */
+   keeps nothing, so a reload clears the page as before. `assetsUrl` is the folder with pdf.js's decoders and fonts
+   (pdfAssets() in @mn/blocks/server/pdf-assets fills it); without it many scans are blank. */
 export function PdfWorkbench({
-  workerSrc, ocr, maxSize = 200e6, maxPages = 500, warnSize = 100e6, title, fill = false, className = '',
+  workerSrc, assetsUrl, ocr, maxSize = 200e6, maxPages = 500, warnSize = 100e6, title, fill = false, className = '',
   store, storageKey, ai, file = null, fieldsOnly = null,
 }) {
   const toast = useToast();
@@ -415,7 +416,7 @@ export function PdfWorkbench({
         const un = await unlockBytes(data, file.name);
         if (!un) continue; // Cancel on the password prompt: this file is left out
         data = un.data;
-        const doc = await openPdf(data, workerSrc);
+        const doc = await openPdf(data, workerSrc, assetsUrl);
         if (base + added.length + doc.numPages > maxPages) {
           doc.destroy();
           toast.error(`${file.name} would go past ${maxPages} pages.`);
@@ -535,7 +536,7 @@ export function PdfWorkbench({
         if (un.lock) newLocks.set(f.id, { lock: un.lock, original: un.original });
         u8 = un.data;
         newBytes.set(f.id, u8);
-        newDocs.set(f.id, await openPdf(u8, workerSrc));
+        newDocs.set(f.id, await openPdf(u8, workerSrc, assetsUrl));
       }
     } catch (err) {
       for (const d of newDocs.values()) d.destroy();
@@ -929,7 +930,7 @@ export function PdfWorkbench({
       // Only owner restrictions: it opens without a password, so count it; otherwise it asks on Combine.
       try { data = (await decryptPdf(data, '')).bytes; } catch (err) { if (err.code === 'PASSWORD') return { locked: true }; throw err; }
     }
-    const d = await openPdf(data, workerSrc);
+    const d = await openPdf(data, workerSrc, assetsUrl);
     try { return d.numPages; } finally { d.destroy(); }
   };
   /** Combine: the files in order replace the open document (it stays in Recent when kept) or go after the current page. */
@@ -1297,7 +1298,7 @@ export function PdfWorkbench({
     const base = baseName(name);
     if (kind === 'png') {
       const built = await buildPdf(bytes.current, targets, output());
-      const doc = await openPdf(built, workerSrc);
+      const doc = await openPdf(built, workerSrc, assetsUrl);
       try {
         const files = [];
         for (let i = 0; i < targets.length; i += 1) files.push({ name: `${base} p${i + 1}.png`, bytes: await pageAsPng(doc, i, 0) });

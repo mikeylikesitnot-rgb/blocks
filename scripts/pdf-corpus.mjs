@@ -133,19 +133,40 @@ export function since(old, results) {
   });
 }
 
+/** How each step went, by file: { step: { passed, image, failed, skipped } }. Skipped: never reached, or nothing to try. */
+export function byStep(results) {
+  const out = {};
+  const names = ['open', 'draw', 'save', 'edit', 'redact'];
+  for (const name of names) {
+    const t = { passed: 0, image: 0, failed: 0, skipped: 0 };
+    for (const r of results) {
+      const bad = new Set(r.problems.map((p) => p.stage.split(/[ ,]/)[0]));
+      const ended = r.problems.some((p) => /does not (open|save)|takes too long|crashes|fails|not checked/.test(p.kind) && names.indexOf(p.stage.split(/[ ,]/)[0]) < names.indexOf(name));
+      if (bad.has(name)) t.failed += 1;
+      else if (r.skipped || (name === 'edit' && !r.edits) || (name === 'redact' && !r.redactions) || (ended && !(name === 'edit' && r.edits) && !(name === 'redact' && r.redactions))) t.skipped += 1;
+      else if (r.images.some((i) => i.stage === name)) t.image += 1;
+      else t.passed += 1;
+    }
+    out[name] = t;
+  }
+  return out;
+}
+
 /** The report as Markdown: totals first, then every problem by step. `previous`: an earlier run's results. */
 export function report(results, { source, seconds, stopped = 0, previous }) {
   const diff = previous && since(previous, results);
   const bad = results.filter((r) => r.problems.length);
+  const skipped = results.filter((r) => r.skipped);
   const sum = (k) => results.reduce((n, r) => n + r[k], 0);
   const images = results.flatMap((r) => r.images);
   const kinds = tally(results.flatMap((r) => [...new Set(r.problems.map((p) => `${p.stage.split(/[ ,]/)[0]}: ${p.kind}`))]));
   const lines = [
     '# PDF stress test', '',
     ...(stopped ? [`**Stopped early: ${results.length} of ${stopped} files.**`, ''] : []),
-    `${source}. ${results.length} files in ${Math.round(seconds)} s: **${results.length - bad.length} without a problem, ${bad.length} with one or more**.`,
+    `${source}. ${results.length} files in ${Math.round(seconds)} s: **${results.length - bad.length - skipped.length} without a problem, ${bad.length} with one or more**, ${skipped.length} skipped${skipped.length ? ` (${tally(skipped.map((r) => r.skipped)).map(([k, n]) => `${n} ${k}`).join(', ')})` : ''}.`,
     `${sum('edits')} lines edited and ${sum('redactions')} areas redacted; ${images.filter((i) => i.stage === 'edit').length} of the edits and ${images.filter((i) => i.stage === 'redact').length} of the redactions made the page an image (allowed: that is the safe way out). On ${sum('slowPages')} pages with very large pictures only the text was compared.`, '',
     ...(diff ? ['## Since the last full run', '', ...(diff.length ? ['| File | | Problem |', '|---|---|---|', ...diff.map((d) => `| ${cell(d.file)} | ${d.change} | ${d.what} |`)] : ['The same problems.']), ''] : []),
+    '## By step', '', '| Step | Passed | Page became an image | Failed | Skipped |', '|---|---|---|---|---|', ...Object.entries(byStep(results)).map(([k, t]) => `| ${k} | ${t.passed} | ${t.image} | ${t.failed} | ${t.skipped} |`), '',
     '## Problems by kind', '', '| Problem | Files |', '|---|---|', ...kinds.map(([k, n]) => `| ${k} | ${n} |`), '',
     '## Why pages became images', '', '| Reason | Times |', '|---|---|', ...tally(images.map((i) => i.reason)).map(([k, n]) => `| ${cell(k)} | ${n} |`), '',
     '## Files', '', '| File | Page | Step | Problem | Detail |', '|---|---|---|---|---|',

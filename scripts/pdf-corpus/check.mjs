@@ -1,6 +1,7 @@
 // Put one PDF through what the PDF page does with it: open, draw, save, Edit text, Redact. Runs the real src/pdf files.
 import './browser.mjs';
 import { createRequire } from 'node:module';
+import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { decryptPdf, readProtection } from '../../src/pdf/crypt.js';
 import { buildPdf, formFieldCount } from '../../src/pdf/ops.js';
@@ -12,6 +13,9 @@ import { blockChange, isPainted, mayChange, missingLetters, pixelChange, placed,
 
 // After browser.mjs has set up its hook (static imports are resolved before any of them runs).
 const { drawPage, jpegCodec, openPdf, pageTextLines, pageWithout, samplePage } = await import('../../src/pdf/render.js');
+const pdfjsDir = dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'));
+// What pdfAssets() serves to the browser, read from disk here.
+const assets = { cMapUrl: `${pdfjsDir}/cmaps/`, iccUrl: `${pdfjsDir}/iccs/`, standardFontDataUrl: `${pdfjsDir}/standard_fonts/`, wasmUrl: `${pdfjsDir}/wasm/` };
 const workerSrc = pathToFileURL(createRequire(import.meta.url).resolve('pdfjs-dist/legacy/build/pdf.worker.mjs')).href;
 const NEW = 'Zq 7';
 const WIDTH = 500; // pixels a page is drawn wide when two drawings are compared
@@ -50,7 +54,7 @@ async function onScreen(doc, index, boxes) {
 /**
  * { pages, problems: [{ stage, kind, page?, detail }], images: [{ stage, page, reason }], edits, redactions }.
  * problems are things to look at; images are pages the engine chose to turn into a picture, which is allowed.
- * slowPages: pages whose text was checked but whose picture was not compared.
+ * skipped: why the file could not be tried at all. slowPages: pages whose text was checked but whose picture was not compared.
  * `onStage` hears each step's name and what was found so far, so a file that hangs or crashes keeps its findings.
  */
 export async function checkPdf(input, { password = '', maxPages = 3, onStage: tell = () => {} } = {}) {
@@ -65,13 +69,14 @@ export async function checkPdf(input, { password = '', maxPages = 3, onStage: te
     let info = null;
     try { info = await readProtection(data); } catch (err) { if (err.code === 'UNSUPPORTED') throw err; }
     if (info) data = (await decryptPdf(data, '', info).catch((err) => { if (err.code !== 'PASSWORD' || !password) throw err; return decryptPdf(data, password, info); })).bytes;
-    doc = await openPdf(data, workerSrc);
+    doc = await openPdf(data, workerSrc, assets);
   } catch (err) {
-    problem('open', 'does not open', err.message);
+    if (err.code === 'PASSWORD' && !password) out.skipped = 'needs a password';
+    else problem('open', 'does not open', err.message);
     return out;
   }
   const opened = [doc];
-  const reopen = async (bytes) => { const d = await openPdf(bytes, workerSrc); opened.push(d); return d; };
+  const reopen = async (bytes) => { const d = await openPdf(bytes, workerSrc, assets); opened.push(d); return d; };
   const closeLast = async () => { await opened.pop().destroy(); };
   try {
     out.pages = doc.numPages;

@@ -541,6 +541,11 @@ class Res {
       for (const k of scrub) {
         const prop = look(sub, k);
         if (!(prop instanceof PDFDict)) continue;
+        // A layer is known by its reference, so it is cleaned where it is: a copy would be another layer, always shown.
+        if (sub.get(N(k)) instanceof PDFRef && /^OC(G|MD)$/.test(nameOf(look(prop, 'Type')) || '')) {
+          for (const t of ['ActualText', 'Alt', 'E']) prop.delete(N(t));
+          continue;
+        }
         const clean = prop.clone(this.context);
         for (const t of ['ActualText', 'Alt', 'E']) clean.delete(N(t));
         copy.set(N(k), clean);
@@ -753,8 +758,9 @@ async function runStream(job, bytes, res, start) {
       case 'EMC': {
         const m = marked.pop();
         if (m?.strip) {
-          out.set(m.index, `${nameOut(m.tag)} BMC`);
-          changed = true;
+          // A layer's tag stays, or what is left would show even when the layer is hidden; keepOnly takes any text out of
+          // what it names. One that names nothing (its details written in the page, which PDF doesn't allow) goes.
+          if (m.tag !== 'OC' || !m.prop) { out.set(m.index, `${nameOut(m.tag)} BMC`); changed = true; }
           if (m.prop) (res.stripped ||= new Set()).add(m.prop);
         }
         break;
@@ -1084,6 +1090,19 @@ export async function removeFromPage(doc, page, rects, { codec } = {}) {
     if (err instanceof Unsafe) return { ok: false, reason: err.message };
     return { ok: false, reason: `the page content could not be read (${err?.message || 'unknown error'})` };
   }
+}
+
+/** Close tagged content the page leaves open (damaged files), so what is drawn next isn't part of a hidden layer. */
+export function closeTags(doc, page) {
+  const context = doc.context;
+  let open = 0;
+  try {
+    const contents = page.node.Contents();
+    const streams = contents instanceof PDFArray ? contents.asArray().map((r) => context.lookup(r)) : contents ? [contents] : [];
+    const text = streams.flatMap((s) => [...lex(streamBytes(s))]);
+    for (const { op } of text) { if (op === 'BMC' || op === 'BDC') open += 1; else if (op === 'EMC') open = Math.max(0, open - 1); }
+  } catch { return; } // content that can't be read is left alone
+  if (open) page.node.addContentStream(context.register(context.stream(Array(open).fill('EMC').join('\n'))));
 }
 
 /**
