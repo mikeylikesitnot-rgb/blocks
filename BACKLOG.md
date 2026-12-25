@@ -43,6 +43,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-25: v0.133.1 The shell clears the phone's status bar and Android's buttons (BLK-140): top bar, slide-in menu, right drawer and page end. The menu button could not be tapped in an edge-to-edge Android app.
 - 2026-12-24: v0.130.2 `ops/vps-ssh.sh check` really signs in (BLK-093): it said "ready" while the server refused the login. It now looks at the key file the alias names and says whether the key was refused, is locked with a passphrase, or the server could not be reached.
 - 2026-12-24: v0.130.1 `ops/backup.sh` also cleans up its readable files, and reports the failure, when a signal stops it (BLK-022).
 - 2026-12-24: v0.130.0 `ops/backup.sh` can encrypt its local copies (BLK-022): set `LOCAL_ENCRYPT_TO` to an age public key; local backup files are now private to the account either way. For AutoDealer first.

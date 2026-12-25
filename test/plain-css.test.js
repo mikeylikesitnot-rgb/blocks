@@ -78,6 +78,45 @@ describe('DataTable stickyHeader with a table inside an opened row (BLK-125)', (
   }, 90_000);
 });
 
+describe('the shell under the phone\'s own bars (BLK-140)', () => {
+  it.skipIf(!runBrowser)('bar, menu, drawer and page end clear a 40px status bar and 48px Android buttons', async () => {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: CHROME });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      const cdp = await page.context().newCDPSession(page);
+      const insets = (top, bottom) => cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top, bottom } });
+      const shell = (cls = '') => page.setContent(`<meta name="viewport" content="width=device-width, viewport-fit=cover"><style>body{margin:0}${tokens}${kit}</style>
+        <div class="mk-root mk-shell ${cls}"><div class="mk-shell-bar"><button class="mk-shell-menu">M</button></div>
+        <aside class="mk-shell-side"><div class="mk-shell-side-head"><button class="mk-shell-close">X</button></div><div class="mk-shell-nav"></div><div class="mk-shell-foot">F</div></aside>
+        <main class="mk-shell-main"><div id="body" style="height:2000px"></div></main></div>
+        <div class="mk-root"><div class="mk-modal mk-modal-right" style="position:fixed;top:0"><div class="mk-modal-head" id="drawer">D</div></div></div>`);
+      const read = () => page.evaluate(() => {
+        const box = (q) => document.querySelector(q).getBoundingClientRect();
+        const main = document.querySelector('.mk-shell-main');
+        return { bar: box('.mk-shell-bar').height, menu: box('.mk-shell-menu').top, close: box('.mk-shell-close').top, foot: innerHeight - box('.mk-shell-foot').bottom,
+          drawer: box('#drawer').top, page: box('#body').top - main.getBoundingClientRect().top, end: main.getBoundingClientRect().bottom - box('#body').bottom };
+      });
+      await shell('mk-shell-open');
+      const flat = await read();
+      expect(flat).toMatchObject({ bar: 56, drawer: 0, page: 0, end: 0 }); // no bars: as before
+      await insets(40, 48);
+      const phone = await read();
+      expect(phone).toMatchObject({ bar: 96, drawer: 40, page: 0, end: 48 });
+      expect(phone.menu - flat.menu).toBe(40);
+      expect(phone.close - flat.close).toBe(40);
+      expect(phone.foot - flat.foot).toBe(48);
+      await shell('mk-shell-has-tabs'); // the tab bar has its own room at the bottom
+      expect((await read()).end).toBe(0);
+      await page.setViewportSize({ width: 1024, height: 768 }); // a tablet: no top bar, the page makes the room
+      await shell();
+      expect(await read()).toMatchObject({ page: 40, end: 48 });
+    } finally {
+      await browser.close();
+    }
+  }, 90_000);
+});
+
 describe('demo/plain.html (BLK-106)', () => {
   const html = readFileSync(join(ROOT, 'demo/plain.html'), 'utf8');
   it('loads only kit.css (which brings tokens.css) and no script', () => {

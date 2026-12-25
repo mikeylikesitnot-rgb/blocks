@@ -313,7 +313,7 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
   .mk-modal-full { max-width: 72rem; }
 }
 /* side="right": a drawer. Full screen on phones; full height on the right on desktop. */
-.mk-modal-right { height: 100dvh; max-height: 100dvh; border-radius: 0; }
+.mk-modal-right { box-sizing: border-box; height: 100dvh; max-height: 100dvh; padding-top: env(safe-area-inset-top, 0px); border-radius: 0; }
 @media (min-width: 640px) {
   .mk-modal-root-right { align-items: stretch; justify-content: flex-end; padding: 0; }
   .mk-modal-root-right .mk-modal-right { height: 100%; border-radius: 0; animation: mk-drawer-in 240ms cubic-bezier(0.32, 0.72, 0, 1); }
@@ -383,7 +383,7 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-shell-side {
   position: sticky; top: 0; height: var(--mk-shell-h, 100dvh); overflow-y: auto;
   display: flex; flex-direction: column; gap: var(--mk-space-2);
-  padding: var(--mk-space-4) var(--mk-space-3);
+  padding: calc(var(--mk-space-4) + env(safe-area-inset-top, 0px)) var(--mk-space-3) calc(var(--mk-space-4) + env(safe-area-inset-bottom, 0px));
   padding-left: max(var(--mk-space-3), env(safe-area-inset-left, 0px));
   background: var(--mk-sidebar-bg); border-right: 1px solid var(--mk-border);
   outline: none;
@@ -392,7 +392,9 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-shell-brand { font-size: var(--mk-text-base); font-weight: var(--mk-weight-heading); color: var(--mk-heading); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mk-shell-nav { flex: 1 0 auto; } /* grows, never shrinks under the footer: a long menu scrolls the sidebar */
 .mk-shell-foot { padding-top: var(--mk-space-3); }
-.mk-shell-main { min-width: 0; }
+/* Edge to edge (the Android app, an installed page), the phone's own bars lie over the page and take the
+   taps: the shell keeps its bar, its menu and the end of the page clear of them (BLK-140). */
+.mk-shell-main { min-width: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
 .mk-shell-main:focus { outline: none; } /* focused by the skip link, not a control */
 .mk-shell-menu, .mk-shell-close, .mk-shell-pin {
   display: grid; place-items: center; width: var(--mk-h-md); height: var(--mk-h-md); flex: none;
@@ -422,7 +424,7 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
   .mk-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .mk-shell-bar {
     position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: var(--mk-space-2);
-    height: 56px; padding: 0 var(--mk-space-2);
+    box-sizing: border-box; height: calc(56px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) var(--mk-space-2) 0;
     padding-left: max(var(--mk-space-2), env(safe-area-inset-left, 0px));
     background: var(--mk-sidebar-bg); border-bottom: 1px solid var(--mk-border);
   }
@@ -441,7 +443,7 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
   .mk-shell-unpinned { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .mk-shell-unpinned .mk-shell-bar {
     position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: var(--mk-space-2);
-    height: 56px; padding: 0 var(--mk-space-2);
+    box-sizing: border-box; height: calc(56px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) var(--mk-space-2) 0;
     background: var(--mk-sidebar-bg); border-bottom: 1px solid var(--mk-border);
   }
   .mk-shell-unpinned .mk-shell-close { display: grid; }
@@ -454,6 +456,8 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
   .mk-shell-unpinned.mk-shell-open .mk-shell-backdrop { display: block; position: fixed; inset: 0; z-index: 40; background: var(--mk-overlay); }
 }
 @media (max-width: 859px) { .mk-shell-pin { display: none; } }
+/* No top bar beside a pinned sidebar or the icon rail: the page itself clears the status bar. */
+@media (min-width: 860px) { .mk-shell:not(.mk-shell-unpinned) > .mk-shell-main { padding-top: env(safe-area-inset-top, 0px); } }
 /* rail (collapsible + rail, unpinned) on desktop: an icons-only strip; opening
    it (⌘K, the search icon) slides the full menu out over the page. */
 @media (min-width: 860px) {
@@ -702,6 +706,7 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-tabbar-badge-dot { min-width: 10px; width: 10px; height: 10px; top: -2px; left: 20px; padding: 0; }
 @media (max-width: 639px) {
   .mk-shell-has-tabs { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .mk-shell-has-tabs > .mk-shell-main { padding-bottom: 0; } /* the tab bar clears the bottom */
   .mk-shell-menu-tab .mk-shell-menu { display: none; }
   .mk-shell-menu-tab .mk-shell-bar { padding-left: max(var(--mk-space-4), env(safe-area-inset-left, 0px)); }
   /* Toasts sit above the tab bar, not over its labels. */
@@ -1297,11 +1302,11 @@ a.mk-att-name:hover { text-decoration: underline; }
 
 /* Skip link (Shell): hidden until a keyboard user tabs to it. */
 .mk-skip-link {
-  position: fixed; top: var(--mk-space-2); left: var(--mk-space-2); z-index: 1200;
+  position: fixed; top: calc(var(--mk-space-2) + env(safe-area-inset-top, 0px)); left: var(--mk-space-2); z-index: 1200;
   padding: var(--mk-space-2) var(--mk-space-3); border-radius: var(--mk-radius-sm);
   background: var(--mk-surface); color: var(--mk-heading); box-shadow: var(--mk-shadow-lg);
   font-size: var(--mk-text-sm); font-weight: var(--mk-weight-label); text-decoration: none;
-  transform: translateY(-200%);
+  transform: translateY(calc(-200% - env(safe-area-inset-top, 0px)));
 }
 .mk-skip-link:focus { transform: none; outline: 2px solid var(--mk-primary); outline-offset: 2px; }
 

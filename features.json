@@ -1699,6 +1699,19 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-140",
+      "name": "Shell clears the phone's status bar and buttons",
+      "area": "Layout",
+      "status": "live",
+      "priority": "high",
+      "since": "2026-12-25",
+      "description": "In an edge-to-edge Android app the status bar lay over the shell's top bar and took the taps, so the menu button did nothing. The top bar, slide-in menu, right drawer and page end now leave room for the phone's own bars. v0.133.1.",
+      "branch": "safe-area",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

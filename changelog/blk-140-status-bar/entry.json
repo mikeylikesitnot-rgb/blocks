@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "type": "fix",
+  "feature": "BLK-140",
+  "title": "Phone apps: the menu button works again",
+  "summary": "In the Android apps the phone's status bar covered the top bar, so the menu button could not be tapped. The top bar, menu and page end now keep clear of the phone's own bars."
+}

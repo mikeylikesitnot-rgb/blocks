@@ -1023,6 +1023,10 @@ Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-gu
 
 **v0.124.0 Switchboard client.** No breaking changes. `@mn/blocks/server/switchboard`: `createSwitchboard({ url, token, secret, store })` sends email, Slack, alerts, texts and push through Switchboard, and keeps what it can't deliver in your database until it can. `pushSender` takes `deliver` in place of `serviceAccount`. Why: docs/decisions/switchboard.md.
 
+**v0.133.1 The shell clears the phone's status bar (BLK-140).** No breaking changes. In an edge-to-edge app (the Android kit, with
+`viewport-fit=cover`) the top bar, slide-in menu, right drawer and page end now leave room for the status bar and Android's buttons,
+which had been taking the taps. An app that pins something under the 56px bar should use `calc(56px + env(safe-area-inset-top, 0px))`.
+
 **v0.133.0 The page you pick is the page you save (BLK-138).** No breaking changes. In a PDF with a damaged page, pdf-lib leaves
 that page out while pdf.js still counts it, so Extract, Split and a partial Print saved the page after the one picked. Pass
 `buildPdf` and `splitPdf` the pdf.js document, `shownDoc: (src) => doc`, and pages are found by object number instead of
