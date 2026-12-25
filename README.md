@@ -1026,6 +1026,10 @@ Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-gu
 repo. An app set up earlier copies `AppActions.java`, `AppCamera.java` and `AppLock.java` from `ops/android/template`, registers them
 in its `MainActivity.java` (see the template's) and adds `androidx.biometric:biometric:1.1.0`; without them these do nothing.
 
+**v0.130.2 The VPS check signs in (BLK-093).** No breaking changes. `ops/vps-ssh.sh check` (and the end of `setup`) now signs in
+to the server once, so "ready" means a deploy can log in. It exits 1 and says which when the key is refused, is locked with a
+passphrase, or the server can't be reached. It checks the key file your `~/.ssh/config` names, not always `id_ed25519`.
+
 **v0.129.0 Scans that were blank, and hidden layers (BLK-134, BLK-135).** No breaking changes, but **an app that shows PDFs
 needs two lines** or many scans stay blank: pdf.js 6 decodes fax (CCITT), JBIG2 and JPEG 2000 pictures with files it loads
 itself. Add `pdfAssets()` from `@mn/blocks/server/pdf-assets` to the Vite plugins (it serves pdf.js's decoders, character

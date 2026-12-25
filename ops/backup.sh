@@ -44,7 +44,7 @@
 # Without LOCAL_ENCRYPT_TO the local copies are readable by whoever can read
 # this account's files. With it, each night is one file only the matching
 # private key opens (never on the VPS), and the staging folder is removed at
-# the end of every run. The VPS needs `age` (apt install age):
+# the end of every run (after a power cut or kill -9, by the next run). The VPS needs `age` (apt install age):
 #   age -d -i <private-key-file> 2026-12-24.tar.age | tar xf -
 #
 # The restic password is the only key to the Drive copy. Keep it in the
@@ -107,6 +107,8 @@ tidy() {
   [ -z "$LOCAL_ENCRYPT_TO" ] || rm -rf "$DIR" "$LOCAL_DIR/.local.tar" "$LOCAL_DIR/.local.age"
 }
 trap 'rc=$?; tidy; [ "$rc" = 0 ] || ping_hc /fail' EXIT
+# dash skips the EXIT trap when a signal kills it; exiting here runs it.
+trap 'exit 1' HUP INT TERM
 ping_hc /start
 log "backup starting"
 
