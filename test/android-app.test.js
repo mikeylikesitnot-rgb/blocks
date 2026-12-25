@@ -195,6 +195,8 @@ describe('android-app setup', () => {
       expect(t('MainActivity.java')).toContain(`registerPlugin(${p}.class)`);
     }
     expect(t('AppActions.java')).toContain('[a-z][a-z0-9-]{0,31}');
+    // A tap behind the lock waits, both as an event and when the page asks for it.
+    expect(t('AppActions.java').match(/AppLock\.whenOpen\(/g)).toHaveLength(2);
     expect(t('AppLock.java')).toContain('FLAG_SECURE');
     expect(t('build.gradle')).toContain('androidx.biometric:biometric');
   });

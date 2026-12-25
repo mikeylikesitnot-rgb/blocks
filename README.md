@@ -1029,6 +1029,8 @@ save such a page as an image through `renderPage`, and list it in `report.damage
 became images because content was removed). Without `renderPage` such a page is an error, as a page whose content can't be removed safely already was. The workbench names the pages after
 Download, Print, Extract, Split and Compress.
 
+**v0.131.1 Shortcut taps wait for the app lock (BLK-136).** No breaking changes. An app made with v0.131.0 copies `AppActions.java` again.
+
 **v0.131.0 Android shortcuts, camera and lock (BLK-136).** No breaking changes. `@mn/blocks/android` adds `onAppAction`, `takePhoto`,
 `leftPhoto`, `canTakePhoto`, `AppLockSwitch`, `appLockStatus`; the main entry adds `AppSignInPage`, and `google.app` takes
 `pageUri` for a server that can't reach Google. `ops/android-app.mjs` takes `--out` and `--own-version` for a second app in one

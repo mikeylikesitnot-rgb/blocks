@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "type": "fix",
+  "feature": "BLK-136",
+  "title": "Widget and icon taps wait for the app lock",
+  "summary": "With the lock on, tapping a widget or icon shortcut does nothing until you unlock the app."
+}

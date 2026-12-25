@@ -13,7 +13,7 @@ import java.util.UUID;
  * A tap on an icon shortcut or a home screen widget, handed to the page as one "action" event
  * (onAppAction in @mn/blocks/android), kept until the page says it acted on it (done). It carries only a name, such as
  * "photo"; the page decides what the names it knows do. Any app can send this intent, so an action
- * may open something but must never save, send or delete.
+ * may open something but must never save, send or delete. While the app is locked it waits (AppLock).
  */
 @CapacitorPlugin(name = "AppActions")
 public class AppActions extends Plugin {
@@ -40,15 +40,17 @@ public class AppActions extends Plugin {
         action.put("id", UUID.randomUUID().toString());
         action.put("name", name);
         synchronized (LOCK) { pending = action; }
-        notifyListeners("action", action);
+        AppLock.whenOpen(() -> notifyListeners("action", action));
     }
 
     /** {action: {id, name}} still waiting, if any: the tap that started the app comes this way. */
     @PluginMethod
     public void take(PluginCall call) {
-        JSObject out = new JSObject();
-        synchronized (LOCK) { if (pending != null) out.put("action", pending); }
-        call.resolve(out);
+        AppLock.whenOpen(() -> {
+            JSObject out = new JSObject();
+            synchronized (LOCK) { if (pending != null) out.put("action", pending); }
+            call.resolve(out);
+        });
     }
 
     @PluginMethod

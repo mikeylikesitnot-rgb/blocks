@@ -46,6 +46,7 @@ share-into-app. Capacitor can, and it keeps one interface to maintain, not a nat
   as `onAppAction`. The launcher activity is exported, so any app can send one: a name may open a
   screen, never save, send or delete. A launch from the recent apps list doesn't repeat it.
   The app keeps the last tap until the page says it had it, or a listener that stops early would lose it.
+  With the app lock on, a tap reaches the page only once it is unlocked (v0.131.1): the page behind the cover would act on it.
 - Camera without a file input (`AppCamera`, `takePhoto`, v0.131.0): a web view opens a file input only
   on a tap inside the page, and a widget tap isn't one. Photos stay in the app's cache until the page
   says it saved them, because Android often closes the app behind the camera; `leftPhoto` hands over
