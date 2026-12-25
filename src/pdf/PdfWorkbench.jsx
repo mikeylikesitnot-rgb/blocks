@@ -681,7 +681,9 @@ export function PdfWorkbench({
   /** Is this page a scan (no text layer)? Checked once per source page. */
   const scanned = async (p) => {
     const k = `${p.src}:${p.index}`;
-    if (!scanCache.current.has(k)) scanCache.current.set(k, await isScanned(docs.current.get(p.src), p.index));
+    if (!scanCache.current.has(k)) {
+      try { scanCache.current.set(k, await isScanned(docs.current.get(p.src), p.index)); } catch { return false; } // a page that can't be read isn't a scan
+    }
     return scanCache.current.get(k);
   };
 
@@ -796,6 +798,7 @@ export function PdfWorkbench({
     // A page the removal engine can't clean safely is redrawn as an image with the areas painted over.
     renderPage: (p, rects) => pageWithout(docs.current.get(p.src), p.index, rects, { values: formValues[p.src] }),
     codec: jpegCodec,
+    shownDoc: (src) => docs.current.get(src), // pages are copied by their identity, not their place
     report,
   });
   /** After a save: name the pages that had to become images, and why. `saved`: the pages in the file, when it isn't all of them. */
@@ -804,8 +807,18 @@ export function PdfWorkbench({
     const said = [
       noteImages(numbers(report.fallback), 'so the removed content is really gone'),
       noteImages(numbers(report.damaged), 'because part of the page is damaged in this PDF and would have gone missing'),
+      noteBlank(numbers(report.unreadable)),
     ].filter(Boolean);
     if (said.length) setAnnounce(said.join(' '));
+  };
+  const noteBlank = (pagesOut) => {
+    const list = [...new Set(pagesOut)];
+    if (!list.length) return '';
+    const one = list.length === 1;
+    const named = pageList(list);
+    const msg = `${named[0].toUpperCase()}${named.slice(1)} ${one ? 'is' : 'are'} damaged in this PDF and can’t be read, so ${one ? 'it was saved as a blank page' : 'they were saved as blank pages'}.`;
+    toast.info(msg);
+    return msg;
   };
   const noteImages = (pagesOut, why) => {
     const fb = [...new Set(pagesOut)]; // split ranges can overlap
@@ -1305,12 +1318,14 @@ export function PdfWorkbench({
     if (readFirst) await readPages(unreadScans(targets));
     const base = baseName(name);
     if (kind === 'png') {
-      const built = await buildPdf(bytes.current, targets, output());
+      const report = {};
+      const built = await buildPdf(bytes.current, targets, output(report));
       const doc = await openPdf(built, workerSrc, assetsUrl);
       try {
         const files = [];
         for (let i = 0; i < targets.length; i += 1) files.push({ name: `${base} p${i + 1}.png`, bytes: await pageAsPng(doc, i, 0) });
         saveFile(`${base} pages.zip`, zipFiles(files), MIME.png);
+        noteFallback({ unreadable: report.unreadable }, targets);
       } finally { doc.destroy(); }
       return;
     }

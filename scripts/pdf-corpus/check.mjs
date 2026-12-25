@@ -100,7 +100,7 @@ export async function checkPdf(input, { password = '', maxPages = 3, onStage: te
     try {
       await formFieldCount(data); // the PDF page counts them while opening
       const report = {};
-      const saved = await reopen(await buildPdf(sources, pages, { report, renderPage: asPicture }));
+      const saved = await reopen(await buildPdf(sources, pages, { report, renderPage: asPicture, shownDoc: () => doc }));
       const asImage = new Set(report.damaged);
       if (saved.numPages !== doc.numPages) problem('save', 'pages lost', `${saved.numPages} of ${doc.numPages}`);
       for (let i = 0; i < Math.min(count, saved.numPages); i += 1) {
@@ -132,14 +132,14 @@ export async function checkPdf(input, { password = '', maxPages = 3, onStage: te
       let view;
       try { ({ lines, view } = await pageTextLines(doc, i)); } catch (err) { problem('edit', 'lines could not be read', err.message, i + 1); continue; }
       // One page at a time from here on; the unchanged copy is what each change is compared with.
-      const plain = await reopen(await buildPdf(sources, [pages[i]], { renderPage: asPicture }));
+      const plain = await reopen(await buildPdf(sources, [pages[i]], { renderPage: asPicture, shownDoc: () => doc }));
       const before = await textOf(plain, 0);
       const notes = (await (await plain.getPage(1)).getAnnotations()).filter((n) => n.rect).map(({ rect: [x0, y0, x1, y1] }) => ({ x0, y0, x1, y1 }));
       const drawn = slow[i] ? null : await picture(plain, 0);
       await closeLast();
       const attempt = async (stage, what, mark, zone, box, added) => {
         const marked = [{ ...pages[i], marks: [mark] }];
-        const opts = { codec: jpegCodec };
+        const opts = { codec: jpegCodec, shownDoc: () => doc };
         let bytes;
         let image = '';
         try {

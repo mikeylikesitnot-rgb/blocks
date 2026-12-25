@@ -1673,6 +1673,19 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-138",
+      "name": "PDF: the page you pick is the page you save",
+      "area": "PDF",
+      "status": "live",
+      "priority": "high",
+      "since": "2026-12-25",
+      "description": "In a PDF with a damaged page, Extract, Split and a partial Print saved the page after the one picked, because the save library leaves the damaged page out of its count. Pages are now found by their object number (shownDoc). A page only pdf.js can read is saved as an image; one nothing can read is kept as a blank page and named. Found in the review of BLK-137. Project Hub PH-489. v0.133.0.",
+      "branch": "pdf-wrong-page",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

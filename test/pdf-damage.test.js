@@ -38,7 +38,7 @@ const pictures = (page) => page.node.Resources()?.lookup(N('XObject'))?.keys().l
 describe('a page with a damaged part (BLK-137)', () => {
   it('is saved as an image and named; the other pages stay as they are', async () => {
     const { out, report } = await build(await damagedFile(), pagesFor('a', 3));
-    expect(report).toEqual({ fallback: [], damaged: [2] });
+    expect(report).toEqual({ fallback: [], damaged: [2], unreadable: [] });
     expect(shots).toEqual([[1, 0]]);
     expect(out.getPages().map(pictures)).toEqual([0, 1, 0]);
     // Page 3 only lists the damaged font, so its text stays text.

@@ -10,12 +10,16 @@ export function fillForm(doc?: any, values?: any, lock?: any): void;
  * (the source page, unturned, with the rects painted over) and becomes that image; without
  * `renderPage` such a page is an error. `codec` lets partly covered JPEGs be painted.
  * A page that draws with something pdf-lib can't read (damage.js) becomes such an image too: copied, that part would be gone.
- * `report` (an object) gets `fallback` and `damaged`: the 1-based output pages that became images, for each reason.
+ * `shownDoc(src)` gives the pdf.js document the pages were picked in: pdf-lib leaves out a page it can't read, so its
+ * page 41 can be the document's page 42. With it each page is found by its object number (locatePages); a page only pdf.js
+ * can read is saved as an image, and one neither can read as a blank page. Without it, pages go by position.
+ * `report` (an object) gets the 1-based output pages that became images, `fallback` and `damaged` for each reason, and
+ * `unreadable`: the blank ones.
  * `stamps` (PH-231) is { list, total, file, date, numbers: Map(page key -> 1-based number) }: page numbers, headers and
  * footers, watermarks and Bates numbers drawn into each page. A page counts as its number in the open document
  * (`numbers`), so a printed or extracted part keeps the document's numbering; without `numbers`, its place here.
  */
-export function buildPdf(sources?: any, pages?: any, { replace, forms, lockForms, fieldValues, textLayers, renderPage, codec, report, stamps }?: { replace?: any; forms?: any; lockForms?: any; fieldValues?: any; textLayers?: any; renderPage?: any; codec?: any; report?: any; stamps?: any; }): Promise<Uint8Array<ArrayBufferLike>>;
+export function buildPdf(sources?: any, pages?: any, { replace, forms, lockForms, fieldValues, textLayers, renderPage, codec, report, stamps, shownDoc }?: { replace?: any; forms?: any; lockForms?: any; fieldValues?: any; textLayers?: any; renderPage?: any; codec?: any; report?: any; stamps?: any; shownDoc?: any; }): Promise<Uint8Array<ArrayBufferLike>>;
 /**
  * Crop and resize (PH-232), after the page, its marks and fields are drawn in its own space. Crop: the media and crop
  * boxes become the kept part (what lies outside stays in the file, hidden, as with any PDF crop). Resize: the page

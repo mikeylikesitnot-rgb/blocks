@@ -406,7 +406,7 @@ export async function imageToPdfBytes(file) {
 
 /**
  * A page the removal engine couldn't clean (PH-226): the source page drawn unturned at `dpi`
- * with each rect painted white (delete) or black (redact), as { jpeg, view } for buildPdf's
+ * with each rect painted white (delete) or black (redact), as { jpeg, view, rotate } for buildPdf's
  * renderPage. Annotations are drawn in; form fields show their saved values.
  */
 export async function pageWithout(doc, index, rects, { dpi = 200, quality = 0.85, values } = {}) {
@@ -446,7 +446,7 @@ export async function pageWithout(doc, index, rects, { dpi = 200, quality = 0.85
   canvas.width = 0;
   page.cleanup?.();
   if (!blob) throw new Error('The browser could not redraw a page.');
-  return { jpeg: new Uint8Array(await blob.arrayBuffer()), view: page.view };
+  return { jpeg: new Uint8Array(await blob.arrayBuffer()), view: page.view, rotate: page.rotate || 0 };
 }
 
 /**

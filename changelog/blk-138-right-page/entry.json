@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "type": "fix",
+  "feature": "BLK-138",
+  "title": "PDF: the page you pick is the page you save",
+  "summary": "In a PDF with a damaged page inside, Extract and Split could save the page after the one you picked. They now save the right one, and a page that can't be read is kept as a blank page and named."
+}

@@ -105,14 +105,48 @@ export function fillForm(doc, values, lock) {
  * (the source page, unturned, with the rects painted over) and becomes that image; without
  * `renderPage` such a page is an error. `codec` lets partly covered JPEGs be painted.
  * A page that draws with something pdf-lib can't read (damage.js) becomes such an image too: copied, that part would be gone.
- * `report` (an object) gets `fallback` and `damaged`: the 1-based output pages that became images, for each reason.
+ * `shownDoc(src)` gives the pdf.js document the pages were picked in: pdf-lib leaves out a page it can't read, so its
+ * page 41 can be the document's page 42. With it each page is found by its object number (locatePages); a page only pdf.js
+ * can read is saved as an image, and one neither can read as a blank page. Without it, pages go by position.
+ * `report` (an object) gets the 1-based output pages that became images, `fallback` and `damaged` for each reason, and
+ * `unreadable`: the blank ones.
  * `stamps` (PH-231) is { list, total, file, date, numbers: Map(page key -> 1-based number) }: page numbers, headers and
  * footers, watermarks and Bates numbers drawn into each page. A page counts as its number in the open document
  * (`numbers`), so a printed or extracted part keeps the document's numbering; without `numbers`, its place here.
  */
-export async function buildPdf(sources, pages, { replace, forms, lockForms, fieldValues, textLayers, renderPage, codec, report, stamps } = {}) {
+export async function buildPdf(sources, pages, { replace, forms, lockForms, fieldValues, textLayers, renderPage, codec, report, stamps, shownDoc } = {}) {
   if (!pages.length) throw new Error('There are no pages to save.');
-  return assemble(await loadSources(sources, pages, { forms, lockForms }), pages, { replace, textLayers, renderPage, codec, report, fieldValues, lockForms, stamps });
+  return assemble(await loadSources(sources, pages, { forms, lockForms }), pages, { replace, textLayers, renderPage, codec, report, fieldValues, lockForms, stamps, shownDoc });
+}
+
+/**
+ * Where each page is in its pdf-lib document: Map(`${src}:${index}` -> { at, unreadable }). `at` is -1 when pdf-lib
+ * doesn't have the page; `unreadable`: pdf.js can't read it either. A page without an object number of its own (or one
+ * pdf.js can't read) goes by position only when both count the same pages.
+ */
+async function locatePages(docs, pages, shownDoc) {
+  const found = new Map();
+  const places = new Map(); // src -> Map(PDFRef -> place)
+  for (const { src, index } of pages) {
+    const key = `${src}:${index}`;
+    if (found.has(key)) continue;
+    const shown = shownDoc?.(src);
+    if (!shown) { found.set(key, { at: index }); continue; }
+    const own = docs.get(src).getPages();
+    if (!places.has(src)) places.set(src, new Map(own.map((page, i) => [page.ref, i])));
+    let ref = null;
+    let unreadable = false;
+    try {
+      const r = (await shown.getPage(index + 1)).ref;
+      if (r) ref = PDFRef.of(r.num, r.gen);
+    } catch (err) {
+      if (/destroyed/i.test(err?.message)) throw err; // the document was closed: that says nothing about the page
+      unreadable = true;
+    }
+    if (ref) found.set(key, { at: own[index]?.ref === ref ? index : places.get(src).get(ref) ?? -1 });
+    else found.set(key, own.length === shown.numPages ? { at: index } : { at: -1, unreadable });
+  }
+  return found;
 }
 
 /** A page whose content couldn't be cut safely: replace all it draws with the rendered image. */
@@ -129,19 +163,22 @@ async function flattenPage(ctx, page, img) {
 const findersFor = (docs) => new Map([...docs].map(([src, doc]) => [src, damageFinder(doc)]));
 
 /** Write `pages` from already-loaded pdf-lib documents (so Split parses each source once). */
-async function assemble(docs, pages, { finders = findersFor(docs), replace, textLayers, renderPage, codec, report, fieldValues, lockForms, stamps } = {}) {
+async function assemble(docs, pages, { finders = findersFor(docs), replace, textLayers, renderPage, codec, report, fieldValues, lockForms, stamps, shownDoc } = {}) {
   const out = await PDFDocument.create();
   const ctx = { out, fonts: {}, images: new Map() };
   const stampTotal = stamps?.total || pages.length;
   const itemsFor = stamps?.list?.length ? stampPlan(stamps.list, stampTotal, { file: stamps.file, date: stamps.date }) : null;
   const numberOf = (p, pos) => stamps?.numbers?.get(p.key) ?? pos + 1;
   // Copy each source's pages in one call, so a field with widgets on several pages is copied once.
-  const copies = new Map(); // `${src}:${index}` -> copied pages not used yet
+  const where = await locatePages(docs, pages.filter((p) => !replace?.get(p.key)), shownDoc);
+  const copies = new Map(); // `${src}:${place in its document}` -> copied pages not used yet
   const bySrc = new Map();
   for (const p of pages) {
     if (replace?.get(p.key)) continue;
+    const { at } = where.get(`${p.src}:${p.index}`);
+    if (at < 0) continue;
     if (!bySrc.has(p.src)) bySrc.set(p.src, []);
-    bySrc.get(p.src).push(p.index);
+    bySrc.get(p.src).push(at);
   }
   const layers = tagLayers(docs);
   for (const [src, all] of bySrc) {
@@ -166,6 +203,7 @@ async function assemble(docs, pages, { finders = findersFor(docs), replace, text
   keepLayers(out, docs, layers);
   const fallback = [];
   const damaged = [];
+  const unreadable = [];
   const placed = []; // my form fields (PH-230): [{ page, mark }], written once the pages' own fields are listed
   const reshape = []; // crop and resize (PH-232): [{ page, p }], applied once everything is drawn in the page's own space
   const stampAt = []; // stamps go on last, laid out on the page as written: [{ page, n }]
@@ -179,18 +217,27 @@ async function assemble(docs, pages, { finders = findersFor(docs), replace, text
       if (itemsFor) stampAt.push({ page, n: numberOf(p, pos) });
       continue;
     }
-    const copy = copies.get(`${p.src}:${p.index}`).shift();
-    const base = copy.getRotation().angle || 0;
-    if (p.rotate) copy.setRotation(degrees((((base + p.rotate) % 360) + 360) % 360));
-    const page = out.addPage(copy);
+    const { at, unreadable: lost } = where.get(`${p.src}:${p.index}`);
+    // A page pdf-lib doesn't have starts empty, the size of the one before it, until its image is drawn.
+    const before = out.getPageCount() ? out.getPage(out.getPageCount() - 1).getSize() : { width: 612, height: 792 };
+    const page = out.addPage(at < 0 ? [before.width, before.height] : copies.get(`${p.src}:${at}`).shift());
+    const turn = (base) => page.setRotation(degrees((((base + (p.rotate || 0)) % 360) + 360) % 360));
+    if (p.rotate) turn(page.getRotation().angle || 0);
     const rects = [...removalRects(p.marks), ...editRects(p.marks)];
     const painted = () => rects.flatMap((r) => (r.strips ? r.strips.map((s) => ({ ...s, scope: r.scope, fill: r.fill })) : [r]));
-    const damage = finders?.get(p.src)(docs.get(p.src).getPage(p.index));
-    if (damage) {
+    const damage = at < 0 ? 'the page' : finders?.get(p.src)(docs.get(p.src).getPage(at));
+    if (lost) unreadable.push(pos + 1);
+    else if (damage) {
       if (!renderPage) throw new Error(`Page ${pos + 1} can’t be saved safely here (${damage} can’t be read).`);
       if (rects.length) removed = true;
       for (const key of ['Thumb', 'PieceInfo', 'Metadata', 'SeparationInfo', 'B']) page.node.delete(PDFName.of(key));
-      await flattenPage(ctx, page, await renderPage(p, painted()));
+      const img = await renderPage(p, painted());
+      if (at < 0) {
+        const [x0, y0, x1, y1] = img.view;
+        page.setMediaBox(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+        turn(img.rotate || 0);
+      }
+      await flattenPage(ctx, page, img);
       damaged.push(pos + 1);
     } else if (rects.length) {
       removed = true;
@@ -221,7 +268,7 @@ async function assemble(docs, pages, { finders = findersFor(docs), replace, text
   if (placed.length) await writeFields(ctx, placed, { values: fieldValues, lock: lockForms });
   for (const { page, p } of reshape) reshapePage(ctx, page, p);
   for (const { page, n } of stampAt) await drawStamps(ctx, page, itemsFor, n);
-  if (report) Object.assign(report, { fallback, damaged });
+  if (report) Object.assign(report, { fallback, damaged, unreadable });
   if (removed || damaged.length) {
     // The replaced streams, images and fields are still in the file until nothing points at them.
     await out.flush();
@@ -670,7 +717,7 @@ export async function splitPdf(sources, pages, groups, name, options = {}) {
     const label = first === last ? `p${first}` : `p${first}-${last}`;
     const report = {};
     files.push({ name: `${base} ${label}.pdf`, bytes: await assemble(docs, picked, { ...options, finders, replace: null, report }) });
-    for (const why of ['fallback', 'damaged']) if (options.report && report[why]?.length) (options.report[why] ||= []).push(...report[why].map((n) => group[n - 1] + 1));
+    for (const why of ['fallback', 'damaged', 'unreadable']) if (options.report && report[why]?.length) (options.report[why] ||= []).push(...report[why].map((n) => group[n - 1] + 1));
   }
   return files;
 }

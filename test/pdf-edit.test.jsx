@@ -178,6 +178,29 @@ describe('PdfWorkbench edit text', () => {
     pageWithout.mockReset();
   });
 
+  it('a page nothing can read is saved blank and named, and Extract saves the page that was picked', async () => {
+    const { openPdf } = await import('../src/pdf/render.js');
+    const bytes = await threePages();
+    const own = (await PDFDocument.load(bytes)).getPages();
+    // The viewer counts four pages: page 1 is damaged, so the save library only has the other three.
+    openPdf.mockResolvedValueOnce({
+      numPages: 4, destroy: vi.fn(),
+      getPage: vi.fn(async (n) => { if (n === 1) throw new Error('Illegal character: 41'); return { ref: { num: own[n - 2].ref.objectNumber, gen: 0 } }; }),
+    });
+    render(<OverlayProvider><PdfWorkbench workerSrc="/w.js" /></OverlayProvider>);
+    await act(async () => { fireEvent.change(document.querySelector('input[type=file]'), { target: { files: [new File([bytes], 'Shifted.pdf', { type: 'application/pdf' })] } }); });
+    await screen.findByText(/^4 pages/);
+    const all = await download();
+    expect((await PDFDocument.load(all)).getPageCount()).toBe(4);
+    expect(await ops(all, 2)).toContain(hex('Buyers Guide'));
+    expect((await screen.findAllByText(/Page 1 is damaged in this PDF and can’t be read, so it was saved as a blank page/)).length).toBeGreaterThan(0);
+    saved.length = 0;
+    fireEvent.click(screen.getAllByRole('option')[2]);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Extract/ })[0]);
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(await ops(saved[0].bytes, 0)).toContain(hex('Buyers Guide'));
+  });
+
   it('clicks inside the editor keep it open, so Undo change works with a mouse', async () => {
     await open();
     await editLine('Jordan Reyez', 'Jordan Reyes');
