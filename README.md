@@ -1023,6 +1023,10 @@ Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-gu
 
 **v0.124.0 Switchboard client.** No breaking changes. `@mn/blocks/server/switchboard`: `createSwitchboard({ url, token, secret, store })` sends email, Slack, alerts, texts and push through Switchboard, and keeps what it can't deliver in your database until it can. `pushSender` takes `deliver` in place of `serviceAccount`. Why: docs/decisions/switchboard.md.
 
+**v0.135.0 Checks side by side (BLK-142).** No breaking changes. `ops/lanes.sh` runs a repo's checks at the same time from its
+`scripts/ci-local.sh`: `lanes_start`, one `lane <name> <command>` per check, then `lanes_wait || exit 1`. Each check's output is
+shown whole with its time, and one that dies without a result counts as failed.
+
 **v0.134.0 Pictures in a Markdown note (BLK-141).** No breaking changes. New `notePictures(host)` in `@mn/blocks/editor/markdown`: add it to
 `extensions` and `'picture'` to `toolbar`, and pictures can be pasted, dropped or picked into a note, and resized. The note keeps
 `![name|480](#pic-<id>)`; your app's `add(file)` stores the picture and `load(id)` gives its URL back. An editor without the

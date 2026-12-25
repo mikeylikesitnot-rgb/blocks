@@ -1725,6 +1725,19 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-142",
+      "name": "Checks side by side",
+      "area": "Ops",
+      "status": "live",
+      "priority": "medium",
+      "since": "2026-12-25",
+      "description": "ops/lanes.sh runs a repo's checks side by side for its scripts/ci-local.sh, shows each one's output whole with its time, and counts a check that dies as failed. Replaces the copies in AutoDealer and Project Hub. v0.135.0.",
+      "branch": "ops-lanes",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

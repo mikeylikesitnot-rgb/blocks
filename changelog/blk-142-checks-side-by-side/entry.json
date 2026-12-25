@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "type": "feature",
+  "feature": "BLK-142",
+  "title": "Checks side by side",
+  "summary": "Apps can run their lint, tests and build at the same time from one shared script. Each check's output is shown whole with its time, and a check that dies counts as failed."
+}

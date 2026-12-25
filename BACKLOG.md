@@ -43,6 +43,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-25: v0.135.0 Checks side by side (BLK-142): ops/lanes.sh, from the copies in AutoDealer's and Project Hub's ci-local.sh.
 - 2026-12-25: v0.134.0 Pictures in a Markdown note (BLK-141): notePictures for paste, drop, pick and resize; the app stores the picture, the note keeps a reference.
 - 2026-12-25: v0.133.1 The shell clears the phone's status bar and Android's buttons (BLK-140): top bar, slide-in menu, right drawer and page end. The menu button could not be tapped in an edge-to-edge Android app.
 - 2026-12-24: v0.130.2 `ops/vps-ssh.sh check` really signs in (BLK-093): it said "ready" while the server refused the login. It now looks at the key file the alias names and says whether the key was refused, is locked with a passphrase, or the server could not be reached.
