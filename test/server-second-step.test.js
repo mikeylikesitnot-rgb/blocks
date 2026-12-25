@@ -299,4 +299,50 @@ describe('second step', () => {
   it('needs a store', () => {
     expect(() => createAuth({ secret: SECRET, users: memoryUserStore(), secondStep: {} })).toThrow(/needs a store/);
   });
+
+  it('a trusted device and the mailbox are not enough to change the password', async () => {
+    const x = setup(); const { a, secret } = await x.enrolled();
+    const t = (await x.login(a)).body;
+    await x.post(a, '/second-step/verify', { ticket: t.ticket, code: code(secret), trust: true });
+    pass(60_000);
+    await x.post(a, '/code', { email: 'ana@example.com' });
+    const mailed = x.sent.at(-1).text.match(/\b\d{6}\b/)[0];
+    expect((await x.post(a, '/code/verify', { email: 'ana@example.com', code: mailed })).body.user.email).toBe('ana@example.com');
+    const res = await x.post(a, '/password', { password: 'brand new pw' });
+    expect([res.status, res.body.code]).toEqual([401, 'second_step']);
+    expect((await x.post(a, '/password', { password: 'brand new pw', code: code(secret) })).status).toBe(200);
+  });
+  it('one emailed code changes the password once, and does not start the session over', async () => {
+    const x = setup(undefined, { secondStep: null, maxHours: 1 }); const a = x.agent();
+    await x.post(a, '/code', { email: 'ben@example.com' });
+    const mailed = x.sent.at(-1).text.match(/\b\d{6}\b/)[0];
+    await x.post(a, '/code/verify', { email: 'ben@example.com', code: mailed });
+    pass(10 * 60_000);
+    expect((await x.post(a, '/password', { password: 'brand new pw' })).status).toBe(200);
+    expect((await x.post(a, '/password', { password: 'another new pw' })).status).toBe(401);
+    pass(51 * 60_000);
+    expect(await me(a)).toBe(401);
+  });
+  it('an event stream does not keep an unattended tab signed in', async () => {
+    const x = setup(undefined, { secondStep: null }); const a = x.agent(); await x.login(a);
+    const get = (accept) => a.get('/api/auth/me').set('Accept', accept);
+    expect((await get('text/event-stream')).headers['set-cookie']).toBeUndefined();
+    expect((await get('application/json')).headers['set-cookie']).toBeTruthy();
+  });
+  it('settings work when the app\'s publicUser has no id or email', async () => {
+    const x = setup(undefined, { publicUser: (u) => ({ name: u.name }) }); const { a, secret } = await x.enrolled();
+    const t = (await x.login(a)).body;
+    await x.post(a, '/second-step/verify', { ticket: t.ticket, code: code(secret), trust: true });
+    expect((await a.get('/api/auth/second-step')).body).toMatchObject({ on: true, devices: 1 });
+    await x.post(a, '/second-step/forget-devices');
+    expect((await x.login(a)).body.step).toBe('code');
+  });
+  it('after SESSION_SECRET changes, it says what to do instead of failing', async () => {
+    const x = setup(); await x.enrolled();
+    const y = setup(x.store, { secret: 'y'.repeat(40), logger: { warn() {} } });
+    const b = y.agent(); const t = (await y.login(b)).body;
+    // Another run of the app: the store's rows are by user id, the same in both.
+    const res = await y.post(b, '/second-step/verify', { ticket: t.ticket, code: '123456' });
+    expect([res.status, res.body.error]).toEqual([409, expect.stringMatching(/Ask an admin/)]);
+  });
 });

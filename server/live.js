@@ -11,6 +11,7 @@
  * - A comment every `pingMs` keeps proxies from closing a quiet stream.
  * - The stream ends after `maxMinutes` and the browser opens a new one. That new request goes through the
  *   sign-in check again, so someone signed out or removed stops getting updates.
+ * - An open stream doesn't count as someone being there: requireAuth doesn't renew the session for it.
  * - Behind compression(), leave these routes out of it, or events wait in its buffer.
  * Only node.
  */
@@ -32,7 +33,7 @@ export function openSse(res, { pingMs = 20_000, maxMinutes = 30, retryMs = 2000 
     return true;
   };
   const ping = setInterval(() => write(': ping\n\n'), pingMs);
-  const end = maxMinutes > 0 ? setTimeout(() => close(), maxMinutes * 60_000) : null;
+  const end = maxMinutes > 0 ? setTimeout(() => close(), Math.min(maxMinutes, 1440) * 60_000) : null;
   ping.unref?.();
   end?.unref?.();
   const done = () => {

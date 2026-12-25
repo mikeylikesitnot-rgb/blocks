@@ -121,6 +121,11 @@ export function createSecondStep({
   async function spendCode(user, typed, place) {
     const { secret: sealed } = await store.get(user.id);
     if (!sealed) return { ok: false, status: 409, error: 'No sign-in code is set up on this account.' };
+    try { open(sealed); } catch {
+      // SESSION_SECRET was changed. Nothing typed can work, so don't use up a try.
+      logger.warn?.('[blocks auth] a sign-in code can’t be read; was SESSION_SECRET changed? Reset it with resetSecondStep.');
+      return { ok: false, status: 409, error: 'Your sign-in code can’t be read any more. Ask an admin to reset it.' };
+    }
     const t = await takeTry(user, place);
     if (!t.ok) return paused(t);
     const app = /^\s*\d{3}\s?\d{3}\s*$/.test(String(typed ?? ''));
@@ -225,7 +230,8 @@ export function createSecondStep({
     const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
     const expired = (res) => res.status(401).json({ error: 'That took too long. Please sign in again.', code: 'ticket_expired' });
     const say = (res, out) => res.status(out.status).json({ error: out.error });
-    const me = (req) => users.findUser(req.user.email);
+    // From the session, not req.user: an app's publicUser may leave out the id or the email.
+    const me = (req) => users.findUser(req.session.sub);
 
     // Signing in.
     r.post('/verify', limiter, wrap(async (req, res) => {
@@ -235,14 +241,14 @@ export function createSecondStep({
       if (!out.ok) return say(res, out);
       // A recovery code means the phone is gone; that is no moment to skip the next check.
       if (req.body?.trust === true && trustDays > 0 && /^\s*\d{3}\s?\d{3}\s*$/.test(String(req.body.code))) await trust(req, res, t.user);
-      return res.json({ user: await startSession(res, t.user, t.via) });
+      return res.json({ user: await startSession(res, t.user, t.via, { two: true }) });
     }));
     r.post('/setup', limiter, wrap(async (req, res) => {
       const t = await readTicket(req.body?.ticket, 'setup');
       if (!t) return expired(res);
       const codes = await turnOn(t.user, t.secret, req.body?.code, null);
       if (!codes) return res.status(401).json({ error: 'That code didn’t work. Check the app shows this account and type the newest code.' });
-      return res.json({ user: await startSession(res, t.user, t.via), recoveryCodes: codes });
+      return res.json({ user: await startSession(res, t.user, t.via, { two: true }), recoveryCodes: codes });
     }));
 
     // Settings, signed in.
@@ -250,7 +256,7 @@ export function createSecondStep({
     r.post('/start', requireAuth, limiter, wrap(async (req, res) => res.json(await startSetup(await me(req), 'change', req.session.via))));
     r.post('/finish', requireAuth, limiter, wrap(async (req, res) => {
       const t = await readTicket(req.body?.ticket, 'change');
-      if (!t || t.user.email !== req.user.email) return res.status(401).json({ error: 'That took too long. Start again.', code: 'ticket_expired' });
+      if (!t || t.user.id !== (await me(req)).id) return res.status(401).json({ error: 'That took too long. Start again.', code: 'ticket_expired' });
       // The new app's code first: it costs nothing to check, and the current code works only once.
       if (matchTotp(t.secret, req.body?.code) === null) return res.status(401).json({ error: 'The code from the new app didn’t work. Type the newest one.' });
       const { secret: was } = await store.get(t.user.id);
@@ -267,7 +273,7 @@ export function createSecondStep({
       tell('recovery_new', user);
       return res.json({ recoveryCodes: codes });
     }));
-    r.post('/forget-devices', requireAuth, wrap(async (req, res) => { await store.forgetDevices(req.user.id); res.json({ ok: true }); }));
+    r.post('/forget-devices', requireAuth, wrap(async (req, res) => { await store.forgetDevices((await me(req)).id); res.json({ ok: true }); }));
     r.post('/off', requireAuth, limiter, wrap(async (req, res) => {
       const user = await me(req);
       if (required(user)) return res.status(403).json({ error: 'Your account has to have a sign-in code. You can move it to a new app.' });

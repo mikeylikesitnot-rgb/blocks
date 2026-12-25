@@ -45,6 +45,9 @@ describe('createBeat', () => {
     await b.stop();
     expect((await running).error).toMatch(/longer than 20 ms/);
   });
+  it('refuses a wait longer than Node can time', () => {
+    expect(() => createBeat({ run() {}, every: 30 * 86_400_000 })).toThrow(/24 days/);
+  });
   it('refuses a bad time or time zone when it is made', () => {
     expect(() => createBeat({ run() {}, at: '7:00' })).toThrow(/HH:MM/);
     expect(() => createBeat({ run() {}, at: '07:00', timeZone: 'Dallas' })).toThrow();

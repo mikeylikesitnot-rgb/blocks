@@ -14,7 +14,7 @@
  *
  * - The same error is one row with a count. "Same" ignores numbers, ids, line numbers and build hashes.
  * - notify runs once when an error is new, and once when a resolved one comes back; at most
- *   `notifyPerHour` an hour, so a bad deploy (or a stranger posting junk) can't flood a phone.
+ *   `notifyPerHour` an hour each for pages and the server, so a bad deploy (or a stranger posting junk) can't flood a phone.
  * - Before saving: addresses lose their ?query and #hash, and emails, tokens and long keys are blanked.
  * - POST / takes reports from anyone, signed in or not (the sign-in page can break too), rate limited.
  * - A report that can't be saved is logged and dropped: reporting never breaks the page or the request.
@@ -28,17 +28,19 @@ import { ident, pgRunner, sqliteRunner } from './sqlKit.js';
 export const ERROR_STATUSES = ['open', 'resolved', 'ignored'];
 const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
+const SAVE_WAIT_MS = 2000;
 
-/** Text safe to keep: no query strings, emails, tokens or keys. */
+/** Text safe to keep: no query strings, emails, tokens or keys. Every repeat is bounded: anyone may post here, so none may be slow. */
 export function scrubError(text, max = 8000) {
   return String(text ?? '')
     .slice(0, max * 2)
-    .replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, '$1')
-    .replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^\s?#"'()]*)[?#][^\s"')]*/gi, '$1')
-    .replace(/[^\s@"'<>(),;:]+@[^\s@"'<>(),;:]+\.[a-z]{2,}/gi, '[email]')
+    .replace(/(\b[a-z][a-z0-9+.-]{0,20}:\/\/)[^\s/@]{1,200}@/gi, '$1')
+    .replace(/(\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s?#"'()]{0,500})[?#][^\s"')]*/gi, '$1')
+    .replace(/\?[\w.%[\]-]{1,100}=[^\s"')]*/g, '')
+    .replace(/[^\s@"'<>(),;:]{1,64}@[^\s@"'<>(),;:]{1,200}\.[a-z]{2,24}/gi, '[email]')
     .replace(/\b(bearer|basic)\s+[^\s"',]+/gi, '$1 [hidden]')
-    .replace(/((?:token|passw(?:or)?d|secret|api[-_]?key|authorization|session|cookie)["']?\s*[=:]\s*["']?)(?!\[hidden\]|bearer |basic )[^\s"',;&)]+/gi, '$1[hidden]')
-    .replace(/\b(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{32,}\b/g, '[hidden]')
+    .replace(/((?:token|passw(?:or)?d|secret|api[-_]?key|authorization|session|cookie)["']?\s{0,5}[=:]\s{0,5}["']?)(?!\[hidden\]|bearer |basic )[^\s"',;&)]+/gi, '$1[hidden]')
+    .replace(/[A-Za-z0-9_-]{32,}/g, (s) => (/\d/.test(s) ? '[hidden]' : s))
     .slice(0, max);
 }
 
@@ -46,7 +48,7 @@ const oneLine = (s) => s.replace(/\s+/g, ' ').trim();
 // "/assets/index-Ab12Cd34.js:10:523" -> "/assets/index.js": a new build is the same error.
 const frameOf = (stack) => {
   const line = String(stack || '').split('\n').find((l) => /(^\s*at\s)|@/.test(l) && !/node_modules|node:internal/.test(l)) || '';
-  return line.replace(/:\d+(:\d+)?\)?\s*$/, '').replace(/[-.][A-Za-z0-9_-]{8,}(?=\.m?jsx?)/g, '').replace(/https?:\/\/[^/\s]+/g, '').trim();
+  return line.replace(/:\d+(:\d+)?\)?\s*$/, '').replace(/[-.][A-Za-z0-9_-]{8,40}(?=\.m?jsx?)/g, '').replace(/https?:\/\/[^/\s]+/g, '').trim();
 };
 const shapeOf = (message) => oneLine(message).toLowerCase()
   .replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '#').replace(/\b[0-9a-f]{12,}\b/g, '#').replace(/\d+/g, '#').slice(0, 300);
@@ -64,16 +66,20 @@ export function createErrorReports({
   now = () => Date.now(), logger = console,
 } = {}) {
   if (!store?.record) throw new Error('createErrorReports needs a store (pgErrorStore, sqliteErrorStore or memoryErrorStore)');
-  let told = [];
+  // Counted apart: anyone can post a page error, and that must not use up the server's alerts.
+  const told = { server: [], browser: [] };
+  const held = new Set(); // errors whose alert didn't fit; they alert the next time they happen
   let prunedAt = 0;
 
   async function tell(event, item) {
     if (!notify) return;
     const at = now();
-    told = told.filter((t) => at - t < HOUR);
-    if (told.length >= notifyPerHour) return;
-    told.push(at);
-    const last = told.length === notifyPerHour ? '\nNo more alerts for up to an hour; the rest are in the list.' : '';
+    const sent = told[item.kind];
+    while (sent.length && at - sent[0] >= HOUR) sent.shift();
+    if (sent.length >= notifyPerHour) { if (held.size < 1000) held.add(item.id); return; }
+    held.delete(item.id);
+    sent.push(at);
+    const last = sent.length === notifyPerHour ? '\nNo more alerts for up to an hour; the rest are in the list.' : '';
     try {
       await notify({
         event, item,
@@ -100,7 +106,8 @@ export function createErrorReports({
       };
       item.id = errorId(item);
       const { event, status } = await store.record(item);
-      if (event !== 'again' && status !== 'ignored') await tell(event, item);
+      // Not waited for: a slow alert service must not hold up the request that failed.
+      if (status === 'open' && (event !== 'again' || held.has(item.id))) tell(event === 'back' ? 'back' : 'new', item);
       if (at - prunedAt > HOUR) {
         prunedAt = at;
         await store.prune({ before: at - keepDays * DAY, maxRows });
@@ -111,6 +118,12 @@ export function createErrorReports({
       return null;
     }
   }
+
+  // The person's request waits for the report this long, no more: the database may be what broke.
+  const briefly = (work) => {
+    let timer;
+    return Promise.race([work, new Promise((done) => { timer = setTimeout(done, SAVE_WAIT_MS, null); })]).finally(() => clearTimeout(timer));
+  };
 
   /** Reports an error the server caught. `req` fills in the address and the person. */
   function capture(error, { where, req, url, userId } = {}) {
@@ -130,7 +143,7 @@ export function createErrorReports({
     // Four arguments: that is how Express knows it is an error handler.
     return async (err, req, res, next) => {
       const status = Number(err?.status || err?.statusCode) || 500;
-      const saved = status >= 500 ? await capture(err, { req }) : null;
+      const saved = status >= 500 ? await briefly(capture(err, { req })) : null;
       if (!respond || res.headersSent) return next(err);
       if (status >= 500) logger.error?.(err);
       const safe = status < 500 && err?.expose !== false && err?.message;
@@ -151,10 +164,10 @@ export function createErrorReports({
       const b = req.body;
       if (!b || typeof b.message !== 'string' || !b.message.trim()) return res.status(400).json({ error: 'Send { message }' });
       const str = (v) => (typeof v === 'string' ? v : null);
-      await save({
+      await briefly(save({
         kind: 'browser', message: b.message, stack: str(b.stack), url: str(b.url), where: str(b.where),
         fromBuild: str(b.build), agent: req.get('user-agent'), userId: req.user?.id,
-      });
+      }));
       return res.status(204).end();
     });
     if (admin) {
@@ -235,10 +248,10 @@ function sqlErrorStore(q, { table = 'error_reports' } = {}) {
       return out;
     },
     async setStatus(id, status) { return (await q(`UPDATE ${t} SET status = $2 WHERE id = $1 RETURNING id`, [id, status])).length === 1; },
-    // Over the limit, errors seen once go first, so junk can't push out one that keeps happening.
+    // Over the limit, page errors seen once go first, so junk can't push out one that keeps happening.
     async prune({ before, maxRows }) {
       await q(`DELETE FROM ${t} WHERE last_seen < $1`, [before]);
-      await q(`DELETE FROM ${t} WHERE id IN (SELECT id FROM ${t} ORDER BY CASE WHEN count > 1 THEN 0 ELSE 1 END, last_seen DESC LIMIT 1000000 OFFSET $1)`, [maxRows]);
+      await q(`DELETE FROM ${t} WHERE id IN (SELECT id FROM ${t} ORDER BY CASE WHEN count > 1 OR kind = 'server' THEN 0 ELSE 1 END, last_seen DESC LIMIT 1000000 OFFSET $1)`, [maxRows]);
     },
   };
 }
@@ -269,7 +282,7 @@ export function memoryErrorStore() {
     async setStatus(id, status) { const r = rows.get(id); if (r) r.status = status; return !!r; },
     async prune({ before, maxRows }) {
       for (const r of [...rows.values()]) if (r.lastSeen < before) rows.delete(r.id);
-      for (const r of sorted().sort((a, b) => Number(b.count > 1) - Number(a.count > 1)).slice(maxRows)) rows.delete(r.id);
+      for (const r of sorted().sort((a, b) => Number(b.count > 1 || b.kind === 'server') - Number(a.count > 1 || a.kind === 'server')).slice(maxRows)) rows.delete(r.id);
     },
   };
 }

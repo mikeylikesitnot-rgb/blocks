@@ -8,7 +8,10 @@ export function createAuth(options?: any): {
         claims: any;
         user: any;
     }>;
-    startSession: (res?: any, user?: any, via?: any) => Promise<any>;
+    startSession: (res?: any, user?: any, via?: any, { two, loginAt }?: {
+        two?: boolean;
+        loginAt?: number;
+    }) => Promise<any>;
     hashPassword: (password?: any) => Promise<string>;
     /** An admin's "Reset code": forgets the person's code and signs them out everywhere. false: no such user, or no second step. */
     resetSecondStep: (email?: any, options?: any) => Promise<boolean>;

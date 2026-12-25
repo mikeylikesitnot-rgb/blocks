@@ -81,3 +81,27 @@ describe('Board', () => {
     expect(cards('Doing')).toEqual(['D']);
   });
 });
+
+describe('Board, two moves at once', () => {
+  it('a second move keeps the first, and only the one that fails goes back', async () => {
+    const ends = []; const onError = vi.fn(); const seen = [];
+    render(<Shop onError={onError} onMove={(m) => { seen.push(m); return new Promise((ok, no) => { ends.push({ ok, no }); }); }} />);
+    await menu('A', 'Move to Done');
+    await menu('B', 'Move to Done');
+    expect(cards('Done')).toEqual(['A', 'B']);
+    expect(seen[1]).toMatchObject({ id: 2, index: 1, afterId: 1 });
+    await act(async () => { ends[0].no(new Error('offline')); });
+    expect(cards('Done')).toEqual(['B']);
+    expect(cards('To do')).toEqual(['A', 'C']);
+    await act(async () => { ends[1].ok(); });
+    expect(cards('Done')).toEqual(['B']);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+  it('column keys that are numbers come back as numbers', async () => {
+    const onMove = vi.fn(); const canMove = vi.fn(() => true);
+    render(<Board columns={[{ key: 1, title: 'One' }, { key: 2, title: 'Two' }]} items={[{ id: 7, title: 'A', column: 1 }]}
+      renderCard={(t) => t.title} onMove={onMove} canMove={canMove} />);
+    await menu('A', 'Move to Two');
+    expect(onMove).toHaveBeenLastCalledWith(expect.objectContaining({ id: 7, from: 1, to: 2 }));
+  });
+});

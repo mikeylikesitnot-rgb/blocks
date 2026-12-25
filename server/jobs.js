@@ -19,6 +19,7 @@
  */
 import { ident, pgRunner, sqliteRunner } from './sqlKit.js';
 
+const MAX_TIMER = 24 * 86_400_000;
 const AT = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 /** The calendar day, minutes since midnight and weekday (0 = Sunday) in a time zone. */
@@ -40,6 +41,7 @@ export function createBeat({
 } = {}) {
   if (typeof run !== 'function') throw new Error(`createBeat(${name}): run is required`);
   if (!(every > 0)) throw new Error(`createBeat(${name}): every is milliseconds, more than 0`);
+  if (every > MAX_TIMER || timeoutMs > MAX_TIMER) throw new Error(`createBeat(${name}): at most 24 days; Node runs a longer timer nonstop. Use at with days instead`);
   if (at != null && !AT.test(at)) throw new Error(`createBeat(${name}): at is "HH:MM", 24-hour`);
   if (at != null) localTime(0, timeZone); // a wrong time zone throws here, not at 7 in the morning
   const due = at == null ? null : Number(at.slice(0, 2)) * 60 + Number(at.slice(3));

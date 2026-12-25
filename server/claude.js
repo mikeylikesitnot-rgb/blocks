@@ -69,10 +69,10 @@ export function tokensOf(usage) {
   };
 }
 
-/** What one answer cost in dollars, or null when the model has no price. `params` is the request (fast mode and US-only cost more). */
+/** What one answer cost in dollars, or null when it isn't known (no price for the model, or no usage in the answer). `params` is the request (fast mode and US-only cost more). */
 export function claudeCost(model, usage, { params = {}, prices = CLAUDE_PRICES } = {}) {
   const p = priceFor(model, prices);
-  if (!p) return null;
+  if (!p || !usage) return null;
   const t = tokensOf(usage);
   const prompt = t.input + t.cacheRead + t.cacheWrite5m + t.cacheWrite1h;
   const { input, output } = p.long && prompt > p.long.over ? p.long : p;
@@ -120,6 +120,9 @@ export function claudeFailure(err) {
 export class RouteError extends Error {
   constructor(message, { refused = false } = {}) { super(message); this.name = 'RouteError'; this.refused = refused; }
 }
+
+// Turned away before any work: free. A timeout, or an answer the SDK couldn't read, may have been billed.
+const refusedUnbilled = (err) => Number(err?.status) >= 400;
 
 const wantsJson = (params) => Boolean(params?.output_config?.format?.schema);
 
@@ -178,12 +181,13 @@ export function createClaude({
       // Defined on the SDK's own object, so its getters (parsed_output) keep working.
       return Object.assign(res, { via: 'api', fallback, cost_usd: cost });
     } catch (err) {
-      await record(row(kind, params, null, t0, { via: 'api', fallback, ok: false, costUsd: 0, error: `${err?.status ?? ''} ${err?.name ?? 'Error'}`.trim() }));
+      await record(row(kind, params, null, t0, { via: 'api', fallback, ok: false, costUsd: refusedUnbilled(err) ? 0 : null, error: `${err?.status ?? ''} ${err?.name ?? 'Error'}`.trim() }));
       throw err;
     }
   }
 
   async function call(method, params, { kind = 'other', label, timeoutMs: ms, signal } = {}) {
+    if (params?.stream) throw new Error('claude.create can’t stream; use claude.stream');
     const c = await sdk();
     let fallback = false;
     if (method === 'create' && await routeReady(params, Boolean(c))) {
@@ -316,7 +320,7 @@ export function hubRoute({ url, token, path, header, name = 'hub', label = 'The 
       }
       return {
         type: 'message', role: 'assistant', model: params.model, content: [{ type: 'text', text: data.text }],
-        stop_reason: data.stop_reason ?? 'end_turn', usage: data.usage ?? { input_tokens: 0, output_tokens: 0 },
+        stop_reason: data.stop_reason ?? 'end_turn', usage: data.usage ?? null, // unknown, not zero
       };
     },
   };

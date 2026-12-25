@@ -104,9 +104,9 @@ export function createAuth(options) {
     ? createSecondStep({ secret, users, cookieName, secureCookie, mailer, brand, logger, ...secondStepOptions }) : null;
 
   // ── tokens and cookies ──
-  async function sign({ email, tv, loginAt, via }) {
+  async function sign({ email, tv, loginAt, via, two }) {
     const remaining = loginAt + MAX - nowSec();
-    return new SignJWT({ tv, loginAt, via })
+    return new SignJWT({ tv, loginAt, via, ...(two ? { two: true } : {}) })
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(email)
       .setIssuedAt()
@@ -127,8 +127,9 @@ export function createAuth(options) {
     res.clearCookie(cookieName, { path: '/' });
   }
 
-  async function startSession(res, user, via) {
-    const token = await sign({ email: user.email, tv: Number(user.tokenVersion ?? 0), loginAt: nowSec(), via });
+  // two: a code from the authenticator app was really given for this session (a trusted device skips it).
+  async function startSession(res, user, via, { two = false, loginAt = nowSec() } = {}) {
+    const token = await sign({ email: user.email, tv: Number(user.tokenVersion ?? 0), loginAt, via, two });
     setCookie(res, token);
     return publicUser(user);
   }
@@ -156,13 +157,17 @@ export function createAuth(options) {
   }
 
   // ── middleware ──
+  // Polling says so with a header. An event stream can't send one, and the browser reopens it by itself, so it
+  // never counts as someone being there.
+  const renews = (req) => !req.get(BACKGROUND_HEADER) && !/text\/event-stream/i.test(req.get('accept') || '');
+
   async function requireAuth(req, res, next) {
     try {
       const session = await readSession(req);
       if (!session) return res.status(401).json({ error: 'Not signed in' });
       req.user = publicUser(session.user);
       req.session = session.claims;
-      if (!req.get(BACKGROUND_HEADER)) setCookie(res, await sign({ email: session.user.email, ...pick(session.claims) }));
+      if (renews(req)) setCookie(res, await sign({ email: session.user.email, ...pick(session.claims) }));
       next();
     } catch (err) {
       next(err);
@@ -175,7 +180,7 @@ export function createAuth(options) {
       if (session) {
         req.user = publicUser(session.user);
         req.session = session.claims;
-        if (!req.get(BACKGROUND_HEADER)) setCookie(res, await sign({ email: session.user.email, ...pick(session.claims) }));
+        if (renews(req)) setCookie(res, await sign({ email: session.user.email, ...pick(session.claims) }));
       }
     } catch (err) {
       logger.warn?.('[blocks auth] session lookup failed:', err?.message || err);
@@ -295,13 +300,14 @@ export function createAuth(options) {
     if (!passwordOn || !users.setPassword) return res.status(404).json({ error: 'Passwords can’t be changed here' });
     const password = String(req.body?.password ?? '');
     if (password.length < minPasswordLength) return res.status(400).json({ error: `Use at least ${minPasswordLength} characters` });
-    const user = await users.findUser(req.user.email);
+    const user = await users.findUser(req.session.sub);
     const resetting = req.session.via === 'code' && nowSec() - req.session.loginAt < RESET_WINDOW_SEC;
     if (user.passwordHash && !resetting && !(await bcrypt.compare(String(req.body?.currentPassword ?? ''), user.passwordHash))) {
       return res.status(401).json({ error: 'Your current password is wrong' });
     }
-    // A new password lifts a pause on codes, so an open session with a stolen password must not be able to set one.
-    if (second && !resetting && await second.isOn(user)) {
+    // A new password lifts a pause on codes, so an open session with a stolen password must not be able to set one,
+    // nor someone on a trusted computer who can read the mailbox. Only a reset that already took a code is let off.
+    if (second && !(resetting && req.session.two) && await second.isOn(user)) {
       if (!req.body?.code) return res.status(401).json({ error: 'Enter a code from your authenticator app too', code: 'second_step' });
       const out = await second.spendCode(user, req.body.code, 'settings');
       if (!out.ok) return res.status(out.status).json({ error: out.error, code: 'second_step' });
@@ -310,7 +316,8 @@ export function createAuth(options) {
     await users.bumpTokenVersion(user.email, Number(user.tokenVersion ?? 0));
     await second?.afterPasswordChange(user);
     const fresh = await users.findUser(user.email);
-    const out = await startSession(res, fresh, req.session.via);
+    // The same sign-in goes on: its time limit doesn't start over, and the reset it allowed is used up.
+    const out = await startSession(res, fresh, req.session.via === 'code' ? 'password' : req.session.via, { two: req.session.two, loginAt: req.session.loginAt });
     mailer?.sendQuietly?.({ to: user.email, ...passwordChangedEmail({ brand }) });
     res.json({ user: out });
   }));
@@ -343,7 +350,7 @@ export function createAuth(options) {
   };
 }
 
-const pick = (c) => ({ tv: c.tv, loginAt: c.loginAt, via: c.via });
+const pick = (c) => ({ tv: c.tv, loginAt: c.loginAt, via: c.via, two: c.two });
 
 /** Verifies a Google Sign-In ID token against Google's published keys. */
 export function makeGoogleVerifier(clientId) {

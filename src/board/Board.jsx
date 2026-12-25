@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   closestCorners, DndContext, DragOverlay, KeyboardSensor, MouseSensor, pointerWithin, TouchSensor, useDroppable, useSensor, useSensors,
 } from '@dnd-kit/core';
@@ -120,8 +120,8 @@ export function Board({
   const phone = useMatchMedia('(max-width: 639px)');
   const [tab, setTab] = useState(columns[0]?.key);
   const [drag, setDrag] = useState(null); // { id, from, layout } while a card is in the air
-  const [held, setHeld] = useState(null); // the layout to show until the app has saved a move
-  const turn = useRef(0);
+  const pending = useRef([]); // moves the app is still saving, oldest first
+  const [, redraw] = useState(0);
 
   const byId = useMemo(() => new Map(items.map((i) => [String(getId(i)), i])), [items, getId]);
   const base = useMemo(() => {
@@ -129,11 +129,14 @@ export function Board({
     for (const i of items) out[getColumn(i)]?.push(String(getId(i)));
     return out;
   }, [columns, items, getColumn, getId]);
-  // Compared by content: apps often pass a new array on every render.
-  const shape = JSON.stringify(base);
-  useEffect(() => { setHeld(null); }, [shape]);
-  const layout = drag?.layout || held || base;
-  const titleOf = (key) => columns.find((c) => c.key === key)?.title ?? key;
+  // What the app has, with the moves still being saved on top. One that fails drops out and the rest stay.
+  const withPending = () => pending.current.reduce((l, m) => (
+    !l[m.to] || !columnOf(l, m.id) || (!reorder && l[m.to].includes(m.id)) ? l : planMove(l, m.id, m.to, m.index).layout), base);
+  const settled = withPending();
+  const layout = drag?.layout || settled;
+  // Ids and column keys are text in here; the app gets back what it gave.
+  const keyOf = (to) => columns.find((c) => String(c.key) === String(to))?.key ?? to;
+  const titleOf = (key) => columns.find((c) => String(c.key) === String(key))?.title ?? key;
   const nameOf = (id) => (byId.has(String(id)) ? getLabel(byId.get(String(id))) : '');
 
   const sensors = useSensors(
@@ -152,28 +155,35 @@ export function Board({
 
   async function commit(id, to, index) {
     const item = byId.get(id);
-    const from = item && getColumn(item);
-    if (!item || !base[to]) return;
-    const plan = planMove(base, id, to, reorder ? index : null);
-    if (from === to && (!reorder || base[from].indexOf(id) === plan.index)) return;
-    const mine = ++turn.current;
+    const now = withPending();
+    const from = columnOf(now, id);
+    if (!item || !from || !now[to]) return;
+    const plan = planMove(now, id, to, reorder ? index : null);
+    if (from === String(to) && (!reorder || now[from].indexOf(id) === plan.index)) return;
+    const move = { id, to, index: reorder ? plan.index : null };
     const idOf = (x) => (x == null ? null : getId(byId.get(x)));
     try {
       const saved = onMove?.({
-        id: getId(item), item, from, to, index: reorder ? plan.index : null,
+        id: getId(item), item, from: keyOf(from), to: keyOf(to), index: reorder ? plan.index : null,
         beforeId: reorder ? idOf(plan.beforeId) : null, afterId: reorder ? idOf(plan.afterId) : null,
       });
       if (typeof saved?.then !== 'function') return;
-      setHeld(plan.layout);
+      pending.current = [...pending.current, move];
+      redraw((n) => n + 1);
       await saved;
-    } catch (e) { onError?.(e); } finally { if (mine === turn.current) setHeld(null); }
+    } catch (e) { onError?.(e); } finally {
+      if (pending.current.includes(move)) {
+        pending.current = pending.current.filter((m) => m !== move);
+        redraw((n) => n + 1);
+      }
+    }
   }
 
-  const start = ({ active }) => setDrag({ id: String(active.id), from: columnOf(base, String(active.id)), layout: base });
+  const start = ({ active }) => setDrag({ id: String(active.id), from: columnOf(settled, String(active.id)), layout: settled });
   const target = (d, over) => {
     if (!over) return null;
     const to = isCol(over.id) ? String(over.id).slice(COL.length) : columnOf(d.layout, String(over.id));
-    return to && (to === d.from || canMove(byId.get(d.id), to)) ? to : null;
+    return to && (to === d.from || canMove(byId.get(d.id), keyOf(to))) ? to : null;
   };
   // Crossing into another column: move it there in the picture, so the gap opens where it would land.
   const overAt = ({ active, over }) => setDrag((d) => {
@@ -202,11 +212,11 @@ export function Board({
   function menuFor(item, key) {
     const id = String(getId(item));
     if (!canDrag(item)) return [];
-    const others = columns.filter((c) => c.key !== key && canMove(item, c.key))
+    const others = columns.filter((c) => String(c.key) !== String(key) && canMove(item, c.key))
       .map((c) => ({ label: `Move to ${c.title}`, onClick: () => commit(id, c.key, null) }));
     if (!reorder) return others;
-    const at = base[key]?.indexOf(id) ?? 0;
-    const last = (base[key]?.length ?? 1) - 1;
+    const at = settled[key]?.indexOf(id) ?? 0;
+    const last = (settled[key]?.length ?? 1) - 1;
     const within = [
       at > 0 && { label: 'Move up', onClick: () => commit(id, key, at - 1) },
       at < last && { label: 'Move down', onClick: () => commit(id, key, at + 1) },
@@ -235,16 +245,16 @@ export function Board({
         <div className="mk-board-cols" style={{ '--mk-board-n': shown.length }}>
           {shown.map((c) => (
             <Column key={c.key} column={c} ids={layout[c.key]} count={layout[c.key].length} empty={empty} bare={phone}
-              over={Boolean(drag) && drag.from !== c.key && columnOf(layout, drag.id) === c.key} footer={renderFooter?.(c)}>
+              over={Boolean(drag) && drag.from !== String(c.key) && columnOf(layout, drag.id) === String(c.key)} footer={renderFooter?.(c)}>
               {layout[c.key].map((id) => byId.has(id) && (
                 <SortableCard key={id} id={id} item={byId.get(id)} column={c} renderCard={renderCard} label={getLabel(byId.get(id))} onOpen={onOpen}
-                  reorder={reorder} disabled={!canDrag(byId.get(id))} menu={menuFor(byId.get(id), getColumn(byId.get(id)))} />
+                  reorder={reorder} disabled={!canDrag(byId.get(id))} menu={menuFor(byId.get(id), c.key)} />
               ))}
             </Column>
           ))}
         </div>
         <DragOverlay>
-          {lifted && <Card item={lifted} column={columns.find((c) => c.key === drag.from)} renderCard={renderCard} label={getLabel(lifted)} overlay />}
+          {lifted && <Card item={lifted} column={columns.find((c) => String(c.key) === drag.from)} renderCard={renderCard} label={getLabel(lifted)} overlay />}
         </DragOverlay>
       </DndContext>
     </div>

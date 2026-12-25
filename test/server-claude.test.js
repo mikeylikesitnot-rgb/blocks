@@ -190,3 +190,20 @@ describe('hubRoute', () => {
     expect((await r.send(jsonParams).catch((e) => e)).refused).toBe(true);
   });
 });
+
+describe('a cost that is not known', () => {
+  const run = async (create, p = params) => {
+    const log = memoryClaudeLog();
+    const claude = createClaude({ client: fake(create), log, logger: quiet });
+    const res = await claude.create(p).catch((e) => e);
+    return { res, total: (await claude.usage()).total };
+  };
+  it('is never logged as free', async () => {
+    expect((await run(async () => { throw new Error('timed out'); })).total.unpriced).toBe(1);
+    expect((await run(async () => ({ ...answer('hi'), usage: undefined }))).total.unpriced).toBe(1);
+    expect((await run(async () => { throw Object.assign(new Error('busy'), { status: 429 }); })).total.unpriced).toBe(0);
+  });
+  it('create refuses stream: true, which it could not log', async () => {
+    expect((await run(async () => answer('hi'), { ...params, stream: true })).res.message).toMatch(/claude\.stream/);
+  });
+});

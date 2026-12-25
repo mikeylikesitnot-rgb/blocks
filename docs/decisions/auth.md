@@ -8,7 +8,8 @@ script, an XSS or an extension can read localStorage, but it cannot read an http
 
 **Two timeouts.** Each token lives `idleMinutes` (default 1440, a day) and every real request
 re-issues it. A request carrying `X-Background-Request: 1` (polling) is
-authenticated but does not renew, or an unattended tab would never time out.
+authenticated but does not renew, or an unattended tab would never time out. Nor does an event stream
+(`Accept: text/event-stream`), which the browser reopens by itself.
 Re-issuing stops `maxHours` (default 720, 30 days) after sign-in, however active.
 The cookie's Max-Age matches the idle timeout, so closing the browser doesn't sign out.
 The defaults were 30 minutes and 8 hours until v0.89.0; the owner chose Postbox's
@@ -36,7 +37,8 @@ checked against Google's keys with `jose`, with no Google SDK.
 **Forgot password = sign in with a code.** For 15 minutes after a code
 sign-in, `POST /password` needs no current password; otherwise it does. The
 change bumps `token_version` (other devices are signed out), keeps this
-device signed in, and emails a "password changed" notice.
+device signed in, and emails a "password changed" notice. It ends the 15-minute window and doesn't
+restart `maxHours` (until v0.137.0 it did both, so the window could be kept open for good).
 
 **Rate limits are per category** (login 10, code request 8, code verify 15,
 per 15 minutes per IP), in memory. That is right for single-process apps; pass a
@@ -103,8 +105,10 @@ after the password. Off unless an app passes it.
   Anyone else can turn it on in Settings, and only they can turn it off, with a code.
 - **Each code works once.** Five wrong ones pause codes for 15 minutes, and 20 a day at most. A try is stored before it is compared, so
   requests fired together don't buy guesses. Sign-in and Settings count apart, so an open session can't lock its owner out.
-  The person is emailed when codes pause.
-- **Changing the password needs a code too**, unless they came in with an emailed code in the last 15 minutes (which already took one).
+  The person is emailed when codes pause. Someone who has the password or the mailbox can keep codes paused; a new password or an
+  admin reset ends that, and trusted devices still get in.
+- **Changing the password needs a code too**, unless this very sign-in, by emailed code in the last 15 minutes, already took one. A
+  trusted device skips the code at sign-in but not here.
 - **Trusted devices** skip the code for 30 days: a random cookie per account, only its hash stored. A new password, a new phone or
   a reset ends them. A recovery code never trusts a device.
 - **Ten recovery codes**, shown once, each good once. They and the secret are encrypted with `SESSION_SECRET`, so **changing

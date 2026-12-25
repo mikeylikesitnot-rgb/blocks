@@ -69,7 +69,7 @@ describe('createErrorReports', () => {
     });
     it('prunes old rows, and over the limit drops one-offs before repeats', async () => {
       const store = await make();
-      const rec = (id, at) => store.record({ id, app: 'T', kind: 'server', message: id, stack: null, url: null, place: null, build: null, agent: null, userId: null, at });
+      const rec = (id, at) => store.record({ id, app: 'T', kind: id.startsWith('srv') ? 'server' : 'browser', message: id, stack: null, url: null, place: null, build: null, agent: null, userId: null, at });
       await rec('old', 10); await rec('often', 100); await rec('often', 101); await rec('junk1', 200); await rec('junk2', 201);
       await store.prune({ before: 50, maxRows: 2 });
       expect((await store.list({ status: null })).map((r) => r.id).sort()).toEqual(['junk2', 'often']);
@@ -131,4 +131,39 @@ describe('createErrorReports', () => {
     expect(codes.filter((c) => c === 204)).toHaveLength(60);
     expect(codes[60]).toBe(429);
   });
+});
+
+describe('a stranger, or a slow helper, can not do harm', () => {
+  it('?query goes from bare paths too', () => {
+    expect(scrubError('GET /orders?phone=2145551234 failed')).toBe('GET /orders failed');
+    expect(scrubError('is it ok? yes')).toBe('is it ok? yes');
+  });
+  it('junk made to be slow is not', () => {
+    for (const bit of ['a', 'a.', 'a-', 'a1-', 'a://', 'token ', '@a', 'a@', '?a', '-a1b2c3d4']) {
+      const junk = bit.repeat(Math.ceil(16_000 / bit.length));
+      const t0 = performance.now();
+      errorId({ message: scrubError(junk, 500), stack: scrubError(`at ${junk}`) });
+      expect(performance.now() - t0, bit).toBeLessThan(150);
+    }
+  });
+  it('page errors can not use up the server\'s alerts, and one held back alerts when it happens again', async () => {
+    let now = 0; const notify = vi.fn();
+    const errors = createErrorReports({ store: memoryErrorStore(), notify, notifyPerHour: 2, now: () => now, logger: quiet });
+    const a = app(errors);
+    for (const m of ['one', 'two', 'three']) await request(a).post('/api/errors').send({ message: m });
+    expect(notify).toHaveBeenCalledTimes(2);
+    await errors.capture(new Error('payments are down'));
+    expect(notify).toHaveBeenCalledTimes(3);
+    now += 61 * 60_000;
+    await request(a).post('/api/errors').send({ message: 'three' });
+    await request(a).post('/api/errors').send({ message: 'three' });
+    expect(notify).toHaveBeenCalledTimes(4);
+  });
+  it('an alert or a database that never answers does not hold up the page', async () => {
+    const never = () => new Promise(() => {});
+    const slowAlert = createErrorReports({ store: memoryErrorStore(), notify: never, logger: quiet });
+    expect((await request(app(slowAlert)).get('/boom')).status).toBe(500);
+    const slowStore = createErrorReports({ store: { ...memoryErrorStore(), record: never }, logger: quiet });
+    expect((await request(app(slowStore)).get('/boom')).status).toBe(500);
+  }, 4000);
 });

@@ -111,7 +111,7 @@ export function tokensOf(usage?: any): {
     cacheWrite1h: number;
     webSearches: number;
 };
-/** What one answer cost in dollars, or null when the model has no price. `params` is the request (fast mode and US-only cost more). */
+/** What one answer cost in dollars, or null when it isn't known (no price for the model, or no usage in the answer). `params` is the request (fast mode and US-only cost more). */
 export function claudeCost(model?: any, usage?: any, { params, prices }?: {
     params?: any;
     prices?: {
