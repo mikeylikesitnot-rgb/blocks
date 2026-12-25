@@ -1686,6 +1686,19 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-139",
+      "name": "PDF: redacted and removed pages leave no copy behind a link",
+      "area": "PDF",
+      "status": "live",
+      "priority": "high",
+      "since": "2026-12-25",
+      "description": "When a page had a link to another page (a contents page), the saved PDF held a hidden copy of the linked page, also when that page was redacted, deleted or left out of an Extract. Pages are now copied without following links into other pages, and links between saved pages lead to the right one. Found in the review of BLK-138. v0.133.0.",
+      "branch": "pdf-wrong-page",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

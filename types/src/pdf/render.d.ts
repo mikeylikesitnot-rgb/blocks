@@ -107,7 +107,7 @@ export function pageAsPng(doc?: any, index?: any, rotate?: any, dpi?: number): P
 export function imageToPdfBytes(file?: any): Promise<Uint8Array<ArrayBufferLike>>;
 /**
  * A page the removal engine couldn't clean (PH-226): the source page drawn unturned at `dpi`
- * with each rect painted white (delete) or black (redact), as { jpeg, view, rotate } for buildPdf's
+ * with each rect painted white (delete) or black (redact), as { jpeg, view, rotate, userUnit } for buildPdf's
  * renderPage. Annotations are drawn in; form fields show their saved values.
  */
 export function pageWithout(doc?: any, index?: any, rects?: any, { dpi, quality, values }?: {
@@ -118,6 +118,7 @@ export function pageWithout(doc?: any, index?: any, rects?: any, { dpi, quality,
     jpeg: Uint8Array<any>;
     view: any;
     rotate: any;
+    userUnit: any;
 }>;
 export function shownAngle(page?: any, extra?: any): number;
 export namespace jpegCodec {

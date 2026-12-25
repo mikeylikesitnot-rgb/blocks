@@ -1027,8 +1027,11 @@ Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-gu
 that page out while pdf.js still counts it, so Extract, Split and a partial Print saved the page after the one picked. Pass
 `buildPdf` and `splitPdf` the pdf.js document, `shownDoc: (src) => doc`, and pages are found by object number instead of
 position; the workbench does. A page only pdf.js can read is saved as an image (`report.damaged`); one neither can read becomes
-a blank page, listed in `report.unreadable` and named by the workbench. `renderPage` may also return `rotate`, the page's own turn.
+a blank page, listed in `report.unreadable` and named by the workbench. `renderPage` may also return `rotate` and `userUnit`, the page's own turn and scale.
 Without `shownDoc`, pages go by position as before.
+**A link no longer brings the page it leads to (BLK-139).** Saving a page with a link to another one put a hidden copy of that
+page in the file: also one that was redacted, deleted or left out of an Extract. Update any app that uses `buildPdf`. Links between
+saved pages now lead to the saved page.
 
 **v0.132.0 No page goes blank silently (BLK-137).** No breaking changes. A page that draws with something pdf-lib can't read
 (a damaged font, picture, stamp or field, on its own or in a compressed object stream) lost it in every saved file, with no word about it. `buildPdf` and `splitPdf` now

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "type": "fix",
+  "feature": "BLK-139",
+  "title": "PDF: nothing left behind a link",
+  "summary": "A saved PDF could hold a hidden copy of a redacted, deleted or left-out page when another page linked to it. That copy is gone, and links between saved pages lead to the right page."
+}

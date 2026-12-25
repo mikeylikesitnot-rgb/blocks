@@ -15,6 +15,7 @@ import { cutEditedWords, cutWords, editRects, keptEdit, removalRects } from './r
 import { CALLOUT_PAD, LINE_HEIGHT, arrowHead, calloutAnchor, calloutLines } from './shapes.js';
 import { fieldsInLayers, keepLayers, tagLayers } from './layers.js';
 import { damageFinder } from './damage.js';
+import { copyPagesAlone, locatePages } from './pageCopy.js';
 import { DATE_FORMATS, cleanName, uniqueName } from './fields.js';
 import { stampPlan } from './stamps.js';
 import { fitTransform, keptRect } from './pagetools.js';
@@ -119,36 +120,6 @@ export async function buildPdf(sources, pages, { replace, forms, lockForms, fiel
   return assemble(await loadSources(sources, pages, { forms, lockForms }), pages, { replace, textLayers, renderPage, codec, report, fieldValues, lockForms, stamps, shownDoc });
 }
 
-/**
- * Where each page is in its pdf-lib document: Map(`${src}:${index}` -> { at, unreadable }). `at` is -1 when pdf-lib
- * doesn't have the page; `unreadable`: pdf.js can't read it either. A page without an object number of its own (or one
- * pdf.js can't read) goes by position only when both count the same pages.
- */
-async function locatePages(docs, pages, shownDoc) {
-  const found = new Map();
-  const places = new Map(); // src -> Map(PDFRef -> place)
-  for (const { src, index } of pages) {
-    const key = `${src}:${index}`;
-    if (found.has(key)) continue;
-    const shown = shownDoc?.(src);
-    if (!shown) { found.set(key, { at: index }); continue; }
-    const own = docs.get(src).getPages();
-    if (!places.has(src)) places.set(src, new Map(own.map((page, i) => [page.ref, i])));
-    let ref = null;
-    let unreadable = false;
-    try {
-      const r = (await shown.getPage(index + 1)).ref;
-      if (r) ref = PDFRef.of(r.num, r.gen);
-    } catch (err) {
-      if (/destroyed/i.test(err?.message)) throw err; // the document was closed: that says nothing about the page
-      unreadable = true;
-    }
-    if (ref) found.set(key, { at: own[index]?.ref === ref ? index : places.get(src).get(ref) ?? -1 });
-    else found.set(key, own.length === shown.numPages ? { at: index } : { at: -1, unreadable });
-  }
-  return found;
-}
-
 /** A page whose content couldn't be cut safely: replace all it draws with the rendered image. */
 async function flattenPage(ctx, page, img) {
   const c = ctx.out.context;
@@ -186,13 +157,14 @@ async function assemble(docs, pages, { finders = findersFor(docs), replace, text
     // hand both pages the same annotation objects, so the copy's form fields would be the original's widgets.
     const seen = new Map();
     const rounds = [];
+    const kept = new Map(); // where each saved page went, for the links between them
     for (const index of all) {
       const n = seen.get(index) || 0;
       seen.set(index, n + 1);
       (rounds[n] ||= []).push(index);
     }
     for (const indices of rounds) {
-      const copied = await out.copyPages(docs.get(src), indices);
+      const copied = await copyPagesAlone(out, docs.get(src), indices, kept);
       indices.forEach((index, i) => {
         const k = `${src}:${index}`;
         if (!copies.has(k)) copies.set(k, []);
@@ -236,6 +208,7 @@ async function assemble(docs, pages, { finders = findersFor(docs), replace, text
         const [x0, y0, x1, y1] = img.view;
         page.setMediaBox(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
         turn(img.rotate || 0);
+        if (img.userUnit > 1) page.node.set(PDFName.of('UserUnit'), out.context.obj(img.userUnit));
       }
       await flattenPage(ctx, page, img);
       damaged.push(pos + 1);
