@@ -19,6 +19,10 @@ modals, a login screen, sign-in sessions or emails again.
 - **Overlays:** Modal (bottom sheet on phones), plus `useConfirm`, `useAlert` and `useToast` to replace `window.confirm`/`alert`.
 - **Login:** `LoginPage` (password, Google, emailed code, and sign-up when the server allows it; with Google on it also shows Google One Tap, the "Sign in as …" card in the top right, unless `oneTap={false}`), `SessionProvider`, `useSession`, `AuthGate`.
 - **Rich text editor (`@mn/blocks/editor`, optional):** `RichTextEditor` (Tiptap), `RichText` viewer, lazy `RichTextField`. See below.
+- **Money, dates and CSV:** `fmtMoney`, `fmtNumber`, `fmtDate`, `fmtTime`, `fmtDateTime`, `parseMoney`, `NumberInput`, `toCsv`, `downloadCsv`, `parseCsv`.
+- **Live data:** `useEventStream` (server-sent events), `usePoll` (stops while the tab is hidden).
+- **Board (`@mn/blocks/board`, optional):** drag cards between columns by mouse, touch or keyboard. See below.
+- **Errors (`@mn/blocks/errors`):** `startErrorReports`, `ErrorBoundary`, `ErrorReports`. See below.
 - **Helpers:** `matchesQuery` (forgiving search), `useUrlState` (state kept in `?key=`), `useUrlList` (a list kept as `?key=a,b`), `useTheme` (light/dark/system), and inline SVG icons.
 
 **Server (`@mn/blocks/server`, Express)**
@@ -27,6 +31,9 @@ modals, a login screen, sign-in sessions or emails again.
 - **Email:** `createMailer()` (SMTP; prints to the console in dev) and branded templates: `loginCodeEmail`, `passwordChangedEmail`, `inviteEmail`, `notificationEmail`, `renderEmail`.
 - **Rich text (`@mn/blocks/server/richtext`):** `sanitizeRich` / `cleanRich` clean editor HTML before it is stored (needs `sanitize-html`; kept off the main `/server` entry so that one never needs it).
 - **Saved UI choices:** `uiPrefsRouter({ store })` serves GET/PUT `/:key` (mount after `express.json()`) for `useSavedPref` and `useSavedFilters`; pass the app's own `{get, set}` or `pgUiPrefStore(pool)` (`@mn/blocks/server/ui-prefs` alone needs only Express).
+- **Second sign-in step:** `createAuth({ secondStep })`: authenticator codes, recovery codes, trusted devices. See "Add sign-in to an app".
+- **Jobs, health, live updates:** `createBeat` (`/server/jobs`), `healthRouter` (`/server/health`), `openSse` (`/server/live`).
+- **Claude (`@mn/blocks/server/claude`):** one way to call it, with tokens and cost logged.
 - **Also:** `createLimiter` / `createFormLimiter` / `createCostLimiter`, `encrypt` / `decrypt` for stored secrets.
 
 **Auto update ([docs/decisions/auto-update.md](docs/decisions/auto-update.md))**
@@ -600,6 +607,17 @@ import { SessionProvider, AuthGate, useSession } from '@mn/blocks';
 const { user, signOut } = useSession();
 ```
 
+A code from an authenticator app after the password ([rules](docs/decisions/auth.md#the-second-step)):
+
+```js
+import { pgSecondStepStore, secondStepSchemaSql } from '@mn/blocks/server';
+await pool.query(secondStepSchemaSql());
+createAuth({ /* as above */ secondStep: { store: pgSecondStepStore(pool), required: (user) => user.role === 'admin' } });
+await auth.resetSecondStep('ana@x.com');            // lost phone: from an admin-only route or a script
+```
+
+`LoginPage` shows the extra steps by itself. Put `<SecondStepSettings appName="My App" />` on the account page.
+
 Send any email:
 
 ```js
@@ -609,6 +627,70 @@ mailer.sendQuietly({ to: 'me@x.com', ...notificationEmail({ brand, title: 'New l
 
 Try it all: `npm run example` (API + email previews at http://localhost:3009/emails), then `npm run dev` → Login tab.
 Why it works this way: [docs/decisions/auth.md](docs/decisions/auth.md).
+
+## Error reports
+
+```js
+// main.jsx, first
+import { startErrorReports, ErrorBoundary } from '@mn/blocks/errors';
+startErrorReports({ build: __BUILD__ });
+<ErrorBoundary where="Inventory"><Inventory /></ErrorBoundary>
+
+// server
+import { createErrorReports, pgErrorStore, errorSchemaSql } from '@mn/blocks/server/errors';
+await pool.query(errorSchemaSql());
+const errors = createErrorReports({ app: 'My App', build: commit, store: pgErrorStore(pool), notify: ({ title, text }) => sb.alert({ title, text }) });
+app.use('/api/errors', auth.optionalAuth, errors.router({ admin: [auth.requireAuth, auth.requireRole('admin')] }));
+app.use(errors.handler());                         // last, after every route
+```
+
+`<ErrorReports />` on an admin page lists them. Why: [docs/decisions/errors.md](docs/decisions/errors.md).
+
+## Jobs, health and live updates
+
+```js
+import { createBeat, pgClaims, claimSchemaSql } from '@mn/blocks/server/jobs';
+import { healthRouter } from '@mn/blocks/server/health';
+import { openSse } from '@mn/blocks/server/live';
+
+await pool.query(claimSchemaSql());
+const sweep = createBeat({ name: 'follow-ups', every: 5 * 60_000, run: sweepFollowUps }).start();
+const digest = createBeat({ name: 'digest', at: '07:00', timeZone: 'America/Chicago', claims: pgClaims(pool), run: sendDigest }).start();
+app.use('/api/health', healthRouter({ info: { commit }, checks: { database: () => pool.query('SELECT 1') }, jobs: [sweep, digest] }));
+app.get('/api/tasks/stream', auth.requireAuth, (req, res) => { const live = openSse(res); live.onClose(tasks.onChange((t) => live.send(t, { event: 'task' }))); });
+```
+
+In the page: `useEventStream('/api/tasks/stream', { events: ['task'], onMessage })`, or `usePoll(load, 30_000)`.
+
+## Claude calls
+
+```js
+import Anthropic from '@anthropic-ai/sdk';
+import { createClaude, pgClaudeLog, claudeLogSchemaSql, answerText, claudeFailure } from '@mn/blocks/server/claude';
+
+await pool.query(claudeLogSchemaSql());
+const claude = createClaude({ Anthropic, apiKey: () => process.env.ANTHROPIC_API_KEY, log: pgClaudeLog(pool) });
+const text = answerText(await claude.create({ model, max_tokens: 500, messages }, { kind: 'reply' }));
+await claude.usage({ days: 30 });                  // calls, tokens and dollars by kind and by model
+```
+
+Why: [docs/decisions/claude.md](docs/decisions/claude.md).
+
+## Board
+
+```bash
+npm install @dnd-kit/core @dnd-kit/sortable @dnd-kit/utilities
+```
+
+```jsx
+import { Board } from '@mn/blocks/board';
+
+<Board columns={[{ key: 'todo', title: 'To do' }, { key: 'done', title: 'Done' }]} items={tasks} reorder
+  getColumn={(t) => t.status} getLabel={(t) => t.title} renderCard={(t) => <strong>{t.title}</strong>}
+  onMove={({ id, to, beforeId, afterId }) => api.moveTask(id, { status: to, beforeId, afterId })} onOpen={openTask} />
+```
+
+Why: [docs/decisions/board.md](docs/decisions/board.md).
 
 ## Nightly VPS backup
 
@@ -1032,6 +1114,8 @@ that Node knows the flag); keep vitest on the `forks` pool.
 Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-guide.md).
 
 **v0.124.0 Switchboard client.** No breaking changes. `@mn/blocks/server/switchboard`: `createSwitchboard({ url, token, secret, store })` sends email, Slack, alerts, texts and push through Switchboard, and keeps what it can't deliver in your database until it can. `pushSender` takes `deliver` in place of `serviceAccount`. Why: docs/decisions/switchboard.md.
+
+**v0.137.0:** error reports (`@mn/blocks/errors`, `/server/errors`), a second sign-in step (`createAuth({ secondStep })`), `createBeat`, `healthRouter`, `openSse` with `useEventStream` and `usePoll`, one Claude helper with costs logged (`/server/claude`), money, date and CSV helpers with `NumberInput`, and a drag-and-drop `Board` (`@mn/blocks/board`, needs dnd-kit). Nothing to change in an app: all of it is off or unused until you add it.
 
 **v0.136.1 The VPS's details are out of this repo (BLK-144).** `ops/vps-ssh.sh` no longer holds the server's address, user and key
 fingerprint: this repo is public. It reads one line, `alias|host|user|key file|SHA256:fingerprint`, from `$VPS_HOSTS_FILE`, the app's

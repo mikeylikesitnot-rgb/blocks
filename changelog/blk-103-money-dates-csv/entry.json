@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "type": "feature",
+  "feature": "BLK-103",
+  "title": "Money, dates and CSV files made the same way everywhere",
+  "summary": "Shared formatting for prices, mileage and dates, CSV export and import, and a number box that adds commas."
+}

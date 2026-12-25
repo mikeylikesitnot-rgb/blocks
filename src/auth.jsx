@@ -1,9 +1,11 @@
 import { APP_SIGNIN_EVENT, canAppGoogleSignIn, startAppGoogleSignIn } from './android/signin.js';
 import { isNativeApp } from './android/native.js';
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { Button } from './Button.jsx';
 import { Input, Field } from './Inputs.jsx';
 import { Banner } from './States.jsx';
+import { authPost as post, SessionCtx } from './session.js';
+import { CodeStep, RecoveryCodes, SetupStep } from './SecondStep.jsx';
 
 /*
  * Front end for @mn/blocks/server's createAuth router.
@@ -16,20 +18,6 @@ import { Banner } from './States.jsx';
  *
  *   const { user, signOut } = useSession();
  */
-
-async function post(url, body) {
-  const res = await fetch(url, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body ?? {}),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-  return data;
-}
-
-const SessionCtx = createContext(null);
 
 export function SessionProvider({ apiBase = '/api/auth', children }) {
   const [user, setUser] = useState(null);
@@ -123,6 +111,8 @@ function GoogleButton({ clientId, onCredential, oneTap = true, nonce }) {
   return <div ref={el} className="mk-auth-google" />;
 }
 
+const TITLES = { second: 'Enter your code', setup: 'Add a sign-in code', recovery: 'Save your recovery codes' };
+
 /**
  * Sign-in screen: password, Google, and emailed code, showing whichever the
  * server has turned on (GET {apiBase}/config). When the server has `signup`
@@ -130,6 +120,8 @@ function GoogleButton({ clientId, onCredential, oneTap = true, nonce }) {
  * then the emailed code signs them in and creates the account.
  *   <LoginPage appName="NextGen" logo="/logo.svg" subtitle="Staff sign-in" />
  * Inside a SessionProvider it signs the app in by itself; otherwise pass onSignedIn(user).
+ * With the server's `secondStep` on, a password or code sign-in goes on to a code from an authenticator app
+ * (or to setting one up, with recovery codes shown once) before anyone is signed in.
  * With Google on it also shows Google One Tap (the "Sign in as …" card, top right) for anyone already
  * signed in to Google; pass oneTap={false} to show only the button.
  * Inside the Android app (BLK-100) Google refuses its own button, so when the server has google.app
@@ -140,7 +132,8 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
   const session = useContext(SessionCtx);
   const apiBase = apiProp || session?.apiBase || '/api/auth';
   const [config, setConfig] = useState(null);
-  const [step, setStep] = useState('start'); // start | signup | code
+  const [step, setStep] = useState('start'); // start | signup | code | second | setup | recovery
+  const [second, setSecond] = useState(null); // what the server still wants, or { user, recoveryCodes } once set up
   const [signingUp, setSigningUp] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -167,6 +160,21 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
   const doneRef = useRef(done);
   doneRef.current = done;
 
+  // The first step was right: signed in, or on to the second one.
+  const next = (answer) => {
+    if (!answer.step) return done(answer.user);
+    setSecond(answer);
+    return setStep(answer.step === 'setup' ? 'setup' : 'second');
+  };
+  const startOver = (message = null) => { setSecond(null); setPassword(''); setCode(''); setStep('start'); setError(message); };
+  const secondStep = (what, path, body, then) => run(what, async () => {
+    try { then(await post(`${apiBase}/second-step/${path}`, { ticket: second.ticket, ...body })); } catch (err) {
+      if (err.code !== 'ticket_expired') throw err;
+      setSecond(null); setPassword(''); setCode(''); setStep('start');
+      throw err;
+    }
+  })();
+
   // The Android app's Google sign-in comes back here from the Chrome tab (initAppSignIn).
   useEffect(() => {
     const on = (e) => {
@@ -188,8 +196,7 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
   };
 
   const signInPassword = run('password', async () => {
-    const { user } = await post(`${apiBase}/login`, { email, password });
-    done(user);
+    next(await post(`${apiBase}/login`, { email, password }));
   });
 
   const sendCode = run('send', async () => {
@@ -216,8 +223,7 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
   const verifyCode = run('verify', async () => {
     // The name only matters when this sign-in creates the account.
     const body = signingUp ? { email, code, name: name.trim() } : { email, code };
-    const { user } = await post(`${apiBase}/code/verify`, body);
-    done(user);
+    next(await post(`${apiBase}/code/verify`, body));
   });
 
   const goTo = (next) => { setStep(next); setError(null); };
@@ -248,15 +254,23 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
         <div className="mk-auth-head">
           {logo && <img src={logo} alt="" className="mk-auth-logo" />}
           <h1 className="mk-auth-title">
-            {step === 'code' ? 'Check your email' : step === 'signup' ? `Create your account${appName ? ` on ${appName}` : ''}` : `Sign in${appName ? ` to ${appName}` : ''}`}
+            {TITLES[step] ? TITLES[step] : step === 'code' ? 'Check your email' : step === 'signup' ? `Create your account${appName ? ` on ${appName}` : ''}` : `Sign in${appName ? ` to ${appName}` : ''}`}
           </h1>
           {step === 'start' && subtitle && <p className="mk-auth-sub">{subtitle}</p>}
           {step === 'code' && notice && <p className="mk-auth-sub">{notice}</p>}
         </div>
 
-        {error && <Banner id={errorId} className="mk-auth-error">{error}</Banner>}
+        {error && step !== 'second' && step !== 'setup' && <Banner id={errorId} className="mk-auth-error">{error}</Banner>}
 
-        {!config ? null : step === 'start' ? (
+        {!config ? null : step === 'second' ? (
+          <CodeStep appName={appName} trustDays={second.trustDays} busy={busy === 'second'} error={error} onBack={() => startOver()}
+            onSubmit={(typed) => secondStep('second', 'verify', typed, (out) => done(out.user))} />
+        ) : step === 'setup' ? (
+          <SetupStep setup={second} busy={busy === 'setup'} error={error} onCancel={() => startOver()} cancelLabel="Start over"
+            onSubmit={({ code: typed }) => secondStep('setup', 'setup', { code: typed }, (out) => { setSecond(out); setStep('recovery'); })} />
+        ) : step === 'recovery' ? (
+          <RecoveryCodes codes={second.recoveryCodes} appName={appName} onDone={() => done(second.user)} />
+        ) : step === 'start' ? (
           <>
             {showGoogle && (
               <>

@@ -1,6 +1,6 @@
 {
   "name": "@mn/blocks",
-  "version": "0.136.1",
+  "version": "0.137.0",
   "description": "Blocks: Michael's shared building blocks. React UI (tokens, components, login page, attachments, optional rich text editor), Express server pieces (auth, email, rate limits), mail bridge (any IMAP mailbox into Gmail), siteapi (any website to a JSON API), ops scripts (nightly VPS backup) and a one-line-per-export CATALOG.md.",
   "type": "module",
   "license": "UNLICENSED",
@@ -157,6 +157,34 @@
     "./server/app-signin": {
       "types": "./types/server/appSignIn.d.ts",
       "default": "./server/appSignIn.js"
+    },
+    "./errors": {
+      "types": "./types/src/errors/index.d.ts",
+      "default": "./src/errors/index.js"
+    },
+    "./board": {
+      "types": "./types/src/board/index.d.ts",
+      "default": "./src/board/index.js"
+    },
+    "./server/errors": {
+      "types": "./types/server/errors.d.ts",
+      "default": "./server/errors.js"
+    },
+    "./server/jobs": {
+      "types": "./types/server/jobs.d.ts",
+      "default": "./server/jobs.js"
+    },
+    "./server/health": {
+      "types": "./types/server/health.d.ts",
+      "default": "./server/health.js"
+    },
+    "./server/live": {
+      "types": "./types/server/live.d.ts",
+      "default": "./server/live.js"
+    },
+    "./server/claude": {
+      "types": "./types/server/claude.d.ts",
+      "default": "./server/claude.js"
     }
   },
   "files": [
@@ -180,12 +208,15 @@
     "catalog": "node scripts/catalog.mjs",
     "catalog:check": "node scripts/catalog.mjs --check",
     "verify": "npm run catalog:check && npm run types:check && npm test && npm run test:browser && npm run build:demo",
-    "test:browser": "MK_BROWSER_TESTS=1 vitest run test/plain-css.test.js",
+    "test:browser": "MK_BROWSER_TESTS=1 vitest run test/plain-css.test.js test/board-browser.test.js",
     "pdf:corpus": "node scripts/pdf-corpus.mjs",
     "types": "node scripts/types.mjs",
     "types:check": "node scripts/types.mjs --check"
   },
   "peerDependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@tiptap/extension-list": "^3.34.0",
     "@tiptap/markdown": "^3.34.0",
     "@tiptap/pm": "^3.20.1",
@@ -208,6 +239,9 @@
     "zxing-wasm": "^3.1.0"
   },
   "devDependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@tesseract.js-data/eng": "^1.0.0",
     "@testing-library/react": "^16.3.0",
     "@tiptap/extension-list": "^3.34.0",
@@ -243,6 +277,15 @@
     "zxing-wasm": "^3.1.9"
   },
   "peerDependenciesMeta": {
+    "@dnd-kit/core": {
+      "optional": true
+    },
+    "@dnd-kit/sortable": {
+      "optional": true
+    },
+    "@dnd-kit/utilities": {
+      "optional": true
+    },
     "@tiptap/extension-list": {
       "optional": true
     },

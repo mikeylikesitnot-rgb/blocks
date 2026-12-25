@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "type": "feature",
+  "feature": "BLK-145",
+  "title": "Apps can tell you when they break",
+  "summary": "Errors in someone's browser or on the server are saved once each with a count, and you get one alert when something new breaks."
+}

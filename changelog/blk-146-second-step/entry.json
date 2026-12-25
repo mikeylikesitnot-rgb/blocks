@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "type": "feature",
+  "feature": "BLK-146",
+  "title": "Sign in with a code from your phone",
+  "summary": "After the password, an app can ask for a code from an authenticator app, with recovery codes and trusted devices."
+}

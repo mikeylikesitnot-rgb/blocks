@@ -3,15 +3,15 @@
 From the 2026-12-18 app review (in build order):
 
 1. **BLK-103 CSV and number formatting:** As the owner, I want CSV export, date/money formatting and a number input in Blocks, so AutoDealer and TuroApp stop keeping copies.
-   - [ ] `toCsv(rows, cols)` + `downloadCsv(name, rows, cols)`, promoted from AutoDealer `src/components/csv.js` (formula-injection guard, text-kept cells)
-   - [ ] `fmtDate`, `fmtDay`, `fmtTime`, `fmtMoney` (2dp option) next to `money`/`shortMoney`, replacing TuroApp's 20 local `fmt*` helpers (see its `lib/reservation.js`)
-   - [ ] `NumberInput` (grouped money/mileage, from AutoDealer `NumberInput.jsx` + `numberFormat.js`)
-   - [ ] Optional: CSV parse (from TuroApp `server/lib/csv-parser.js`) if it stays generic
+   - [x] `toCsv(rows, cols)` + `downloadCsv(name, rows, cols)`, promoted from AutoDealer `src/components/csv.js` (formula-injection guard, text-kept cells)
+   - [x] `fmtDate`, `fmtDay`, `fmtTime`, `fmtMoney` (2dp option) next to `money`/`shortMoney`, replacing TuroApp's 20 local `fmt*` helpers (see its `lib/reservation.js`)
+   - [x] `NumberInput` (grouped money/mileage, from AutoDealer `NumberInput.jsx` + `numberFormat.js`)
+   - [x] Optional: CSV parse (from TuroApp `server/lib/csv-parser.js`) if it stays generic
 2. **BLK-104 Server jobs, health and live updates:** As the owner, I want one way to run timed jobs, report health and push live updates, so Project Hub (~10 hand-made job timers), AutoDealer (9 `setInterval` sweeps) and TuroApp stop each writing their own.
-   - [ ] `createBeat({ every, run, status })`: no overlap, errors logged, a status object, "once a day" claim (from Project Hub `digest-mailer.ts`, `schedules/scheduler.ts`)
-   - [ ] `healthRouter({ checks })` (from Project Hub `server/health-routes.ts`, TuroApp and AutoDealer `/api/health` + version stamp)
-   - [ ] `openSse(res)` with ping + client `useEventStream(url)` (from Project Hub `server/sse.ts`)
-   - [ ] `usePoll(fn, ms, { pauseHidden })` (Project Hub has `setInterval` in 23 web files)
+   - [x] `createBeat({ every, run, status })`: no overlap, errors logged, a status object, "once a day" claim (from Project Hub `digest-mailer.ts`, `schedules/scheduler.ts`)
+   - [x] `healthRouter({ checks })` (from Project Hub `server/health-routes.ts`, TuroApp and AutoDealer `/api/health` + version stamp)
+   - [x] `openSse(res)` with ping + client `useEventStream(url)` (from Project Hub `server/sse.ts`)
+   - [x] `usePoll(fn, ms, { pauseHidden })` (Project Hub has `setInterval` in 23 web files)
 3. **BLK-105 UI pieces from Postbox and Project Hub:** As the owner, I want the generic pieces Postbox and Project Hub built for themselves in Blocks, so any app can use them.
    - [x] `ContextMenu`: done in BLK-109
    - [x] `PaneResizer` + `usePaneWidth`: done in BLK-124 as `SplitPane` (Postbox's split views can move onto it)
@@ -43,6 +43,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-25: BLK-145 error reports, BLK-104 jobs/health/live updates, BLK-146 second sign-in step, BLK-147 Claude helper, BLK-103 money/dates/CSV/NumberInput, BLK-148 board (v0.137.0). Apps still have to move onto them.
 - 2026-12-25: v0.136.1 The VPS's details are out of this public repo (BLK-144): ops/vps-ssh.sh reads them from the app's own ops/vps-hosts or ~/.config/blocks/vps-hosts. Tests moved from nodemailer 7 to 10.6
 - 2026-12-25: v0.135.0 Checks side by side (BLK-142): ops/lanes.sh, from the copies in AutoDealer's and Project Hub's ci-local.sh.
 - 2026-12-25: v0.134.0 Pictures in a Markdown note (BLK-141): notePictures for paste, drop, pick and resize; the app stores the picture, the note keeps a reference.

@@ -1,10 +1,57 @@
-import { forwardRef, useId, useRef, cloneElement, isValidElement } from 'react';
+import { forwardRef, useId, useRef, useState, cloneElement, isValidElement } from 'react';
 import { cx } from './cx.js';
+import { groupDigits, stripGrouping } from './format.js';
 import { SearchIcon, XIcon, ChevronDownIcon } from './icons.jsx';
 
 /** Text input. Same height as Select and md Button. */
 export const Input = forwardRef(function Input({ className = '', invalid, ...rest }, ref) {
   return <input ref={ref} className={cx('mk-input', className)} aria-invalid={invalid || undefined} {...rest} />;
+});
+
+/**
+ * A money or mileage field that shows its thousands separators: "455,637.00". `value` and what onChange gives are the
+ * plain digits ("455637.00"), as { target: { name, value } } like any input. prefix and suffix sit inside the box.
+ *   <NumberInput name="price" prefix="$" value={price} onChange={(e) => setPrice(e.target.value)} />
+ *   <NumberInput suffix="mi" decimals={0} … />
+ * It is a text field because a browser's number field throws away anything with a comma. The commas go while the field
+ * has focus: putting them in under a moving cursor makes editing the middle of a figure jump. decimals={0} takes whole
+ * numbers only; min={0} takes no minus.
+ */
+export const NumberInput = forwardRef(function NumberInput(
+  { value, onChange, name, prefix, suffix, decimals, min, onFocus, onBlur, className = '', invalid, ...rest }, ref,
+) {
+  const [editing, setEditing] = useState(false);
+  const clean = (v) => {
+    let s = stripGrouping(v);
+    if (min != null && min >= 0) s = s.replace('-', '');
+    if (decimals === 0) s = s.split('.')[0];
+    else if (decimals > 0 && s.includes('.')) s = s.slice(0, s.indexOf('.') + 1 + decimals);
+    return s;
+  };
+  const input = (
+    <input
+      {...rest}
+      ref={ref}
+      type="text"
+      inputMode={decimals === 0 ? 'numeric' : 'decimal'}
+      autoComplete={rest.autoComplete ?? 'off'}
+      name={name}
+      className={cx('mk-input', className)}
+      aria-invalid={invalid || rest['aria-invalid'] || undefined}
+      value={editing ? stripGrouping(value) : groupDigits(value)}
+      onFocus={(e) => { setEditing(true); onFocus?.(e); }}
+      onBlur={(e) => { setEditing(false); onBlur?.(e); }}
+      onChange={(e) => onChange?.({ target: { name, value: clean(e.target.value), type: 'text' } })}
+    />
+  );
+  if (prefix == null && suffix == null) return input;
+  return (
+    <span className="mk-affix">
+      {prefix != null && <span className="mk-affix-text" aria-hidden="true">{prefix}</span>}
+      {input}
+      {suffix != null && <span className="mk-affix-text mk-affix-end" aria-hidden="true">{suffix}</span>}
+    </span>
+  );
 });
 
 export const Textarea = forwardRef(function Textarea({ className = '', invalid, ...rest }, ref) {
@@ -63,7 +110,7 @@ const NATIVE_CONTROLS = ['input', 'select', 'textarea'];
 
 /**
  * Label above, hint or error below. Wires id/aria onto a single child control
- * (a native input/select/textarea or the kit's Input, Textarea, Select,
+ * (a native input/select/textarea or the kit's Input, NumberInput, Textarea, Select,
  * SearchInput, Combobox, ChipInput). Any other child, such as a wrapper div, is left alone: give the
  * real input an id and pass the same id as htmlFor.
  *   <Field label="Email" hint="We never share it" error={err}><Input type="email" /></Field>
@@ -72,7 +119,7 @@ const NATIVE_CONTROLS = ['input', 'select', 'textarea'];
 export function Field({ label, hint, error, htmlFor, children, className = '' }) {
   const auto = useId();
   const control = isValidElement(children)
-    && (NATIVE_CONTROLS.includes(children.type) || [Input, Textarea, Select, SearchInput].includes(children.type) || children.type?.mkField === true);
+    && (NATIVE_CONTROLS.includes(children.type) || [Input, NumberInput, Textarea, Select, SearchInput].includes(children.type) || children.type?.mkField === true);
   const id = htmlFor || (control ? children.props.id || auto : undefined);
   const msgId = `${id || auto}-msg`;
   const child = control

@@ -89,3 +89,26 @@ WM-078). Google refuses its sign-in inside a web view, and Chrome doesn't share 
   an app with two sites could hand one site's page a ticket for the other, made with a binding cookie of the attacker's. A second app signs
   in with the picker only (`pickerOnly`).
 - Inside the app, LoginPage hides Google's own button when the server has no `google.app`: it can't work there.
+
+## The second step
+
+`secondStep: { store, required }` (BLK-146, v0.137.0, from AutoDealer) asks for a 6-digit code from an authenticator app
+after the password. Off unless an app passes it.
+
+- **An emailed code owes it too.** Otherwise whoever reads the mailbox walks around it. **Google sign-in doesn't:** it relies
+  on the check on the Google account.
+- **No session until both are right.** The first step answers with a ticket: ten minutes, signed with its own key so it can't pass
+  for a session cookie, and void after a password change or logout.
+- **`required(user)`** says who must have one. They set it up at their next sign-in; sessions already open last until they expire.
+  Anyone else can turn it on in Settings, and only they can turn it off, with a code.
+- **Each code works once.** Five wrong ones pause codes for 15 minutes, and 20 a day at most. A try is stored before it is compared, so
+  requests fired together don't buy guesses. Sign-in and Settings count apart, so an open session can't lock its owner out.
+  The person is emailed when codes pause.
+- **Changing the password needs a code too**, unless they came in with an emailed code in the last 15 minutes (which already took one).
+- **Trusted devices** skip the code for 30 days: a random cookie per account, only its hash stored. A new password, a new phone or
+  a reset ends them. A recovery code never trusts a device.
+- **Ten recovery codes**, shown once, each good once. They and the secret are encrypted with `SESSION_SECRET`, so **changing
+  `SESSION_SECRET` makes every sign-in code unreadable**: reset them, or they can't sign in.
+- **Lost phone and codes:** an admin calls `auth.resetSecondStep(email)`. It signs the person out everywhere and emails them.
+  Protect the route that calls it like any admin action. With one admin, keep a script on the server that can call it.
+- `auth.startSession` still signs in without asking. An app that calls it from its own route decides that itself.

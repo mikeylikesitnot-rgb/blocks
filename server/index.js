@@ -2,6 +2,7 @@
 // Rich-text cleaning is its own entry, @mn/blocks/server/richtext, so this one never needs sanitize-html.
 export { createAuth, hashPassword, makeGoogleVerifier } from './auth.js';
 export { memoryUserStore, pgStores, authSchemaSql } from './stores.js';
+export { secondStepSchemaSql, pgSecondStepStore, sqliteSecondStepStore, memorySecondStepStore } from './secondStepStores.js';
 export { createCodes, memoryCodeStore } from './codes.js';
 export { createMailer } from './mailer.js';
 export { renderEmail, loginCodeEmail, passwordChangedEmail, inviteEmail, notificationEmail } from './email.js';

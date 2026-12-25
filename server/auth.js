@@ -6,6 +6,7 @@ import { createLimiter } from './rateLimit.js';
 import { ipKeyGenerator } from 'express-rate-limit';
 import { loginCodeEmail, passwordChangedEmail } from './email.js';
 import { appSignIn } from './appSignIn.js';
+import { createSecondStep } from './secondStep.js';
 
 /*
  * Sign-in for an Express app, ported from AutoDealer (docs/decisions/auth.md
@@ -30,6 +31,8 @@ import { appSignIn } from './appSignIn.js';
  *     device; a deleted user loses access on their next request.
  *   - Google proves who someone is, not that they may get in: the email must
  *     already be a user unless `signup` is on.
+ *   - With `secondStep`, a password or emailed-code sign-in also takes a code from an authenticator app
+ *     (server/secondStep.js). Google sign-in doesn't: it relies on Google's own check.
  *   - Role is read from the store per request, so a demotion is immediate.
  */
 
@@ -75,6 +78,8 @@ export function createAuth(options) {
     brand = {},
     codeStore = memoryCodeStore(),
     signup = false,
+    // { store, required, issuer, trustDays, onEvent }: a code from an authenticator app after the password (server/secondStep.js).
+    secondStep: secondStepOptions = null,
     minPasswordLength = 8,
     rateLimits = true,
     // (req) => string | null: who a sign-in attempt counts against. Behind a proxy chain that hides the
@@ -94,6 +99,9 @@ export function createAuth(options) {
   const MAX = maxHours * 60 * 60;
   const codes = createCodes(codeStore, secret);
   const googleVerify = google?.clientId ? (google.verify || makeGoogleVerifier(google.clientId)) : null;
+
+  const second = secondStepOptions
+    ? createSecondStep({ secret, users, cookieName, secureCookie, mailer, brand, logger, ...secondStepOptions }) : null;
 
   // ── tokens and cookies ──
   async function sign({ email, tv, loginAt, via }) {
@@ -123,6 +131,12 @@ export function createAuth(options) {
     const token = await sign({ email: user.email, tv: Number(user.tokenVersion ?? 0), loginAt: nowSec(), via });
     setCookie(res, token);
     return publicUser(user);
+  }
+
+  // The first step was right. Answers with a session, or with what is still owed (no cookie yet).
+  async function finishSignIn(req, res, user, via) {
+    const owed = second ? await second.owed(readCookie, req, user, via) : null;
+    return res.json(owed || { user: await startSession(res, user, via) });
   }
 
   /** The live session's { claims, user }, or null. */
@@ -215,7 +229,7 @@ export function createAuth(options) {
 
   // Which sign-in methods the login page should show.
   router.get('/config', (_req, res) => {
-    res.json({ password: Boolean(passwordOn), code: Boolean(mailer), google: google?.clientId || null, googleApp: Boolean(appGoogle), signup });
+    res.json({ password: Boolean(passwordOn), code: Boolean(mailer), google: google?.clientId || null, googleApp: Boolean(appGoogle), signup, ...(second ? { secondStep: true } : {}) });
   });
 
   router.post('/login', loginLimiter, wrap(async (req, res) => {
@@ -225,7 +239,7 @@ export function createAuth(options) {
     const user = email && password ? await users.findUser(email) : null;
     const ok = await bcrypt.compare(password, user?.passwordHash || DUMMY_HASH);
     if (!user || !user.passwordHash || !ok) return res.status(401).json({ error: 'Wrong email or password' });
-    res.json({ user: await startSession(res, user, 'password') });
+    return finishSignIn(req, res, user, 'password');
   }));
 
   router.post('/google', loginLimiter, wrap(async (req, res) => {
@@ -272,7 +286,7 @@ export function createAuth(options) {
     const name = String(req.body?.name ?? '').trim().slice(0, 100);
     const user = await findOrCreate(email, name ? { name } : {});
     if (!user) return res.status(401).json({ error: 'That code is wrong or has expired' });
-    res.json({ user: await startSession(res, user, 'code') });
+    return finishSignIn(req, res, user, 'code');
   }));
 
   // Set or change the password. The old one is required, except within 15
@@ -286,8 +300,15 @@ export function createAuth(options) {
     if (user.passwordHash && !resetting && !(await bcrypt.compare(String(req.body?.currentPassword ?? ''), user.passwordHash))) {
       return res.status(401).json({ error: 'Your current password is wrong' });
     }
+    // A new password lifts a pause on codes, so an open session with a stolen password must not be able to set one.
+    if (second && !resetting && await second.isOn(user)) {
+      if (!req.body?.code) return res.status(401).json({ error: 'Enter a code from your authenticator app too', code: 'second_step' });
+      const out = await second.spendCode(user, req.body.code, 'settings');
+      if (!out.ok) return res.status(out.status).json({ error: out.error, code: 'second_step' });
+    }
     await users.setPassword(user.email, await hashPassword(password));
     await users.bumpTokenVersion(user.email, Number(user.tokenVersion ?? 0));
+    await second?.afterPasswordChange(user);
     const fresh = await users.findUser(user.email);
     const out = await startSession(res, fresh, req.session.via);
     mailer?.sendQuietly?.({ to: user.email, ...passwordChangedEmail({ brand }) });
@@ -309,9 +330,17 @@ export function createAuth(options) {
     res.json({ ok: true });
   }));
 
+  if (second) router.use('/second-step', second.router({ requireAuth, limiter: limit({ limit: 30, message: 'Too many tries from this device. Please try again later.' }), startSession }));
+
   router.get('/me', requireAuth, (req, res) => res.json({ user: req.user }));
 
-  return { router, requireAuth, optionalAuth, requireRole, readSession, startSession, hashPassword };
+  return {
+    router, requireAuth, optionalAuth, requireRole, readSession, startSession, hashPassword,
+    /** An admin's "Reset code": forgets the person's code and signs them out everywhere. false: no such user, or no second step. */
+    resetSecondStep: async (email, options) => (second ? second.reset(email, options) : false),
+    /** { on, required, hasPassword, recoveryLeft, … } for a staff list; null without a second step. */
+    secondStepStatus: async (email) => { const u = second && await users.findUser(email); return u ? second.status(u) : null; },
+  };
 }
 
 const pick = (c) => ({ tv: c.tv, loginAt: c.loginAt, via: c.via });

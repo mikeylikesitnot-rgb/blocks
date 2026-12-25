@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "type": "feature",
+  "feature": "BLK-147",
+  "title": "See what each Claude feature costs",
+  "summary": "One way to call Claude, with the tokens and dollars of every call logged by feature and model."
+}

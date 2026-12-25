@@ -2,6 +2,7 @@
 export { createMailer } from "./mailer.js";
 export { createAuth, hashPassword, makeGoogleVerifier } from "./auth.js";
 export { memoryUserStore, pgStores, authSchemaSql } from "./stores.js";
+export { secondStepSchemaSql, pgSecondStepStore, sqliteSecondStepStore, memorySecondStepStore } from "./secondStepStores.js";
 export { createCodes, memoryCodeStore } from "./codes.js";
 export { renderEmail, loginCodeEmail, passwordChangedEmail, inviteEmail, notificationEmail } from "./email.js";
 export { createLimiter, createFormLimiter, createCostLimiter } from "./rateLimit.js";

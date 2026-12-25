@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "type": "feature",
+  "feature": "BLK-104",
+  "title": "One way to run timed jobs, check health and push live updates",
+  "summary": "Jobs never overlap and a daily one runs once a day even after a restart. Lists can update by themselves."
+}

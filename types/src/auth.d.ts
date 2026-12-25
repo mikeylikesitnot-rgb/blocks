@@ -18,6 +18,8 @@ export function AuthGate({ children, login, loading: loadingView }?: {
  * then the emailed code signs them in and creates the account.
  *   <LoginPage appName="NextGen" logo="/logo.svg" subtitle="Staff sign-in" />
  * Inside a SessionProvider it signs the app in by itself; otherwise pass onSignedIn(user).
+ * With the server's `secondStep` on, a password or code sign-in goes on to a code from an authenticator app
+ * (or to setting one up, with recovery codes shown once) before anyone is signed in.
  * With Google on it also shows Google One Tap (the "Sign in as …" card, top right) for anyone already
  * signed in to Google; pass oneTap={false} to show only the button.
  * Inside the Android app (BLK-100) Google refuses its own button, so when the server has google.app

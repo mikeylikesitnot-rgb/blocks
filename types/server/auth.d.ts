@@ -10,6 +10,17 @@ export function createAuth(options?: any): {
     }>;
     startSession: (res?: any, user?: any, via?: any) => Promise<any>;
     hashPassword: (password?: any) => Promise<string>;
+    /** An admin's "Reset code": forgets the person's code and signs them out everywhere. false: no such user, or no second step. */
+    resetSecondStep: (email?: any, options?: any) => Promise<boolean>;
+    /** { on, required, hasPassword, recoveryLeft, … } for a staff list; null without a second step. */
+    secondStepStatus: (email?: any) => Promise<{
+        on: boolean;
+        required: boolean;
+        hasPassword: boolean;
+        recoveryLeft: any;
+        recoveryTotal: number;
+        devices: any;
+    }>;
 };
 /** Verifies a Google Sign-In ID token against Google's published keys. */
 export function makeGoogleVerifier(clientId?: any): (credential?: any) => Promise<any>;

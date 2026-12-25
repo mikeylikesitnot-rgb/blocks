@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "type": "feature",
+  "feature": "BLK-148",
+  "title": "A board with cards you can drag",
+  "summary": "Move cards between columns by mouse, touch or keyboard, or from a menu. A move that fails to save goes back."
+}
