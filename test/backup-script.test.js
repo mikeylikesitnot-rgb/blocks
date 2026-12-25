@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 // backup` calls fail), counts {live, restored} for the restore test.
 const SCRIPT = resolve('ops/backup.sh');
 
-function setup({ dump = 'ok', resticFail = 0, counts = { live: 10, restored: 10 }, ageFail = false, config = {} } = {}) {
+function setup({ dump = 'ok', resticFail = 0, counts = { live: 10, restored: 10 }, ageFail = false, signal = '', config = {} } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'blocks-backup-'));
   const bin = join(root, 'bin');
   const app = join(root, 'app');
@@ -43,6 +43,7 @@ exit 0`);
 case "$1" in
   backup)
     n=$(cat "${root}/tries" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "${root}/tries"
+    ${signal ? `kill -${signal} $PPID; exit 0` : ':'}
     [ "$n" -le ${resticFail} ] && exit 1 ;;
   restore)
     while [ $# -gt 0 ]; do case "$1" in --include) inc=$2 ;; --target) tgt=$2 ;; esac; shift; done
@@ -68,7 +69,7 @@ exit 0`);
   };
   const conf = join(root, 'env');
   writeFileSync(conf, Object.entries(cfg).map(([k, v]) => `${k}="${v}"`).join('\n') + '\n');
-  const run = (env = {}) => spawnSync('sh', [SCRIPT, conf], {
+  const run = (env = {}, sh = 'sh') => spawnSync(sh, [SCRIPT, conf], {
     encoding: 'utf8',
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: root, RESTORE_TEST: '', ...env },
   });
@@ -202,6 +203,16 @@ describe.skipIf(process.platform === 'win32')('ops/backup.sh', () => {
       const t = setup({ ...opts, config: { LOCAL_ENCRYPT_TO: 'age1test' } });
       const r = t.run();
       expect(r.status).not.toBe(0);
+      expect(t.calls()).toMatch('/uuid/fail');
+      expect(readdirSync(t.cfg.LOCAL_DIR).filter((f) => f !== '.lock')).toEqual([]);
+    }
+  });
+
+  // dash is the VPS's sh; unlike bash it skips the EXIT trap when a signal kills it.
+  it.skipIf(!existsSync('/bin/dash'))('LOCAL_ENCRYPT_TO: killed halfway, it still reports and leaves nothing readable', () => {
+    for (const signal of ['TERM', 'HUP', 'INT']) {
+      const t = setup({ signal, config: { LOCAL_ENCRYPT_TO: 'age1test' } });
+      expect(t.run({}, '/bin/dash').status, signal).toBe(1);
       expect(t.calls()).toMatch('/uuid/fail');
       expect(readdirSync(t.cfg.LOCAL_DIR).filter((f) => f !== '.lock')).toEqual([]);
     }

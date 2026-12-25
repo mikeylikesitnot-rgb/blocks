@@ -998,7 +998,7 @@ Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-gu
 
 **v0.124.0 Switchboard client.** No breaking changes. `@mn/blocks/server/switchboard`: `createSwitchboard({ url, token, secret, store })` sends email, Slack, alerts, texts and push through Switchboard, and keeps what it can't deliver in your database until it can. `pushSender` takes `deliver` in place of `serviceAccount`. Why: docs/decisions/switchboard.md.
 
-**v0.130.1 The VPS check signs in (BLK-093).** No breaking changes. `ops/vps-ssh.sh check` (and the end of `setup`) now signs in
+**v0.130.2 The VPS check signs in (BLK-093).** No breaking changes. `ops/vps-ssh.sh check` (and the end of `setup`) now signs in
 to the server once, so "ready" means a deploy can log in. It exits 1 and says which when the key is refused, is locked with a
 passphrase, or the server can't be reached. It checks the key file your `~/.ssh/config` names, not always `id_ed25519`.
 
