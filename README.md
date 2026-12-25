@@ -1023,6 +1023,8 @@ Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-gu
 
 **v0.124.0 Switchboard client.** No breaking changes. `@mn/blocks/server/switchboard`: `createSwitchboard({ url, token, secret, store })` sends email, Slack, alerts, texts and push through Switchboard, and keeps what it can't deliver in your database until it can. `pushSender` takes `deliver` in place of `serviceAccount`. Why: docs/decisions/switchboard.md.
 
+**v0.131.1 Shortcut taps wait for the app lock (BLK-136).** No breaking changes. An app made with v0.131.0 copies `AppActions.java` again.
+
 **v0.131.0 Android shortcuts, camera and lock (BLK-136).** No breaking changes. `@mn/blocks/android` adds `onAppAction`, `takePhoto`,
 `leftPhoto`, `canTakePhoto`, `AppLockSwitch`, `appLockStatus`; the main entry adds `AppSignInPage`, and `google.app` takes
 `pageUri` for a server that can't reach Google. `ops/android-app.mjs` takes `--out` and `--own-version` for a second app in one
