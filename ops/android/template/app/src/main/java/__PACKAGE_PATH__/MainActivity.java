@@ -14,16 +14,23 @@ import java.util.Collections;
 /**
  * __APP_NAME__ for Android, made by @mn/blocks (ops/android-app.mjs). Capacitor shows the live
  * site; this adds what a web view leaves out: downloads (Downloads), the camera in the file
- * picker (FilePicker), alerts with buttons (AppAlerts, AlertService) and what other apps share
- * with this one (AppShare). Google sign-in comes back as __APP_ID__://login (the App plugin's
+ * picker (FilePicker) and by itself (AppCamera), alerts with buttons (AppAlerts, AlertService), what
+ * other apps share with this one (AppShare), shortcut and widget taps (AppActions) and a lock
+ * (AppLock). Google sign-in comes back as __APP_ID__://login (the App plugin's
  * appUrlOpen; @mn/blocks/android's initAppSignIn). App-specific native code goes in this folder; the kit never rewrites it.
  */
 public class MainActivity extends BridgeActivity {
+
+    /** Capacitor calls onNewIntent while the activity is being made; onCreate hands that intent on itself. */
+    private boolean created;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(AppAlerts.class);
         registerPlugin(AppShare.class);
+        registerPlugin(AppActions.class);
+        registerPlugin(AppCamera.class);
+        registerPlugin(AppLock.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         WebView webView = getBridge().getWebView();
@@ -37,10 +44,12 @@ public class MainActivity extends BridgeActivity {
         }
         // A file input offers the camera next to Files and Photos.
         webView.setWebChromeClient(new FilePicker(this, getBridge()));
+        created = true;
         // A restored activity (Android closed it meanwhile) was not opened by a tap.
         if (savedInstanceState == null) {
             alertTapped(getIntent());
             shared(getIntent());
+            action(getIntent());
         }
     }
 
@@ -49,6 +58,7 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         alertTapped(intent);
         shared(intent);
+        if (created) action(intent);
     }
 
     @Override
@@ -65,6 +75,13 @@ public class MainActivity extends BridgeActivity {
         if (intent == null || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
         if (getBridge() == null || getBridge().getPlugin("AppShare") == null) return;
         ((AppShare) getBridge().getPlugin("AppShare").getInstance()).received(intent);
+    }
+
+    /** An icon shortcut or a widget (onAppAction in @mn/blocks/android listens). */
+    private void action(Intent intent) {
+        if (intent == null || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        if (getBridge() == null || getBridge().getPlugin("AppActions") == null) return;
+        ((AppActions) getBridge().getPlugin("AppActions").getInstance()).received(intent);
     }
 
     /** A tapped alert opens what it is about (onAlertOpened in @mn/blocks/android listens). */

@@ -20,7 +20,8 @@ const bytesOf = (data) => {
   return bytes;
 };
 
-async function readFile(plugin, { key, name, type, size }) {
+/** One file from the app's cache, piece by piece (AppShare and AppCamera). */
+export async function readFile(plugin, { key, name, type, size }) {
   const parts = [];
   let offset = 0;
   const total = Number(size) || 0;

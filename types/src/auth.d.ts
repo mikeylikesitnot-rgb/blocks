@@ -32,3 +32,16 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
     footer?: any;
     oneTap?: boolean;
 }): import("react").JSX.Element;
+/**
+ * The page the Android app opens in Chrome when the server has google.app.pageUri (a server that
+ * can't reach Google): Google's own button, then back to the app. Mount it at that address, outside
+ * AuthGate; it signs nobody in here. onAnswer(body) may take over the server's answer: return true
+ * and render something else. go: opens the link back (tests).
+ */
+export function AppSignInPage({ appName, logo, apiBase, onAnswer, go }?: {
+    appName?: string;
+    logo?: any;
+    apiBase?: string;
+    onAnswer?: any;
+    go?: (to: any) => void;
+}): import("react").JSX.Element;

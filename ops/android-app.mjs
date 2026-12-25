@@ -7,6 +7,8 @@
  *   node node_modules/@mn/blocks/ops/android-app.mjs setup --id com.example.app --name "Example" --url https://app.example.com
  *   node node_modules/@mn/blocks/ops/android-app.mjs build [--if-available] [--url http://localhost:5173]
  *   node node_modules/@mn/blocks/ops/android-app.mjs install
+ *   A second app in one repo: give it a folder with its own package.json (the Capacitor packages listed, installed at the
+ *   repo's root) and run setup and build with --dir <folder> --out dist/app/<name> --own-version.
  *
  * setup (once, in the app's folder): writes capacitor.config.json and android-offline/, runs
  *   `npx cap add android`, lays the kit's files over Capacitor's project and adds the
@@ -18,6 +20,9 @@
  *   --url points a test build at another server (the config and the Android project are put back
  *   after it; http:// gets the cleartext permission only in that APK); it is written as
  *   dist/app/<name>-test.apk with no version.json, so a deploy never offers it.
+ *   --out puts the APK and version.json in another folder (from where you run it).
+ *   --own-version counts only commits that touched the app's own folder, so a deploy that didn't
+ *   change the app offers no update. Never switch an installed app to it: its number would go down.
  * install: `adb install -r` the built APK on the phone plugged in over USB.
  *
  * <name> is the last part of the app id (com.dfwtechies.postbox -> postbox).
@@ -146,6 +151,14 @@ export function releaseInfo({ bytes, versionCode, versionName, commit, builtAt =
   };
 }
 
+/**
+ * The version code of an app that shares its repo: commits that touched its folder (`read` runs git
+ * there). --full-history keeps the count from ever going down when a branch is merged. At least 1.
+ */
+export function ownVersionCode(read) {
+  return String(Math.max(1, Number(read('git', ['rev-list', '--count', '--full-history', 'HEAD', '--', '.'])) || 0));
+}
+
 /** The scripts setup adds to package.json (existing ones are kept). */
 export function packageScripts(scripts = {}) {
   const kit = 'node node_modules/@mn/blocks/ops/android-app.mjs';
@@ -255,7 +268,7 @@ export function readConfig(root) {
   return config;
 }
 
-function buildAndroid({ dir = process.cwd(), ifAvailable = false, url = null, log = console.log } = {}) {
+function buildAndroid({ dir = process.cwd(), ifAvailable = false, url = null, out = null, ownVersion = false, log = console.log } = {}) {
   const root = resolve(dir);
   const config = readConfig(root);
   const slug = slugOf(config.appId);
@@ -297,7 +310,7 @@ function buildAndroid({ dir = process.cwd(), ifAvailable = false, url = null, lo
   if (existsSync(services)) copyFileSync(services, servicesInApp);
   else if (existsSync(servicesInApp)) rmSync(servicesInApp);
 
-  const versionCode = read('git', ['rev-list', '--count', 'HEAD']);
+  const versionCode = ownVersion ? ownVersionCode(read) : read('git', ['rev-list', '--count', 'HEAD']);
   const versionName = `1.0.${versionCode} (${read('git', ['rev-parse', '--short', 'HEAD'])})`;
   const assemble = () => run(WIN ? 'gradlew.bat' : './gradlew', [
     'assembleRelease', '--quiet', `-PappVersionCode=${versionCode}`, `-PappVersionName=${versionName}`,
@@ -312,7 +325,7 @@ function buildAndroid({ dir = process.cwd(), ifAvailable = false, url = null, lo
     assemble();
   }
 
-  const outDir = join(root, 'dist', 'app');
+  const outDir = out ? resolve(out) : join(root, 'dist', 'app');
   const apk = join(outDir, outputName(slug, !!url));
   mkdirSync(outDir, { recursive: true });
   copyFileSync(join(root, 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk'), apk);
@@ -324,9 +337,9 @@ function buildAndroid({ dir = process.cwd(), ifAvailable = false, url = null, lo
   return true;
 }
 
-function installAndroid({ dir = process.cwd() } = {}) {
+function installAndroid({ dir = process.cwd(), out = null } = {}) {
   const root = resolve(dir);
-  const apk = join(root, 'dist', 'app', `${slugOf(readConfig(root).appId)}.apk`);
+  const apk = join(out ? resolve(out) : join(root, 'dist', 'app'), `${slugOf(readConfig(root).appId)}.apk`);
   if (!existsSync(apk)) throw new Error(`No ${relative(root, apk)}: run npm run build:android first.`);
   exec('adb', ['install', '-r', apk], { stdio: 'inherit' });
 }
@@ -339,7 +352,7 @@ function args(argv) {
     const a = argv[i];
     if (!a.startsWith('--')) { out._.push(a); continue; }
     const key = a.slice(2);
-    if (['if-available', 'no-cap', 'no-share'].includes(key)) out[key] = true;
+    if (['if-available', 'no-cap', 'no-share', 'own-version'].includes(key)) out[key] = true;
     else out[key] = argv[++i];
   }
   return out;
@@ -347,16 +360,16 @@ function args(argv) {
 
 const USAGE = `Usage:
   android-app.mjs setup --id com.example.app --name "Example" --url https://app.example.com [--no-share] [--dir .]
-  android-app.mjs build [--if-available] [--url http://localhost:5173] [--dir .]
-  android-app.mjs install [--dir .]`;
+  android-app.mjs build [--if-available] [--url http://localhost:5173] [--dir .] [--out dist/app] [--own-version]
+  android-app.mjs install [--dir .] [--out dist/app]`;
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const a = args(process.argv.slice(2));
   try {
     const cmd = a._[0];
     if (cmd === 'setup') setupAndroid({ dir: a.dir, id: a.id, name: a.name, url: a.url, cap: !a['no-cap'], share: !a['no-share'] });
-    else if (cmd === 'build') buildAndroid({ dir: a.dir, ifAvailable: !!a['if-available'], url: a.url || null });
-    else if (cmd === 'install') installAndroid({ dir: a.dir });
+    else if (cmd === 'build') buildAndroid({ dir: a.dir, ifAvailable: !!a['if-available'], url: a.url || null, out: a.out || null, ownVersion: !!a['own-version'] });
+    else if (cmd === 'install') installAndroid({ dir: a.dir, out: a.out || null });
     else { console.log(USAGE); process.exit(cmd ? 1 : 0); }
   } catch (e) {
     console.error(e.message);

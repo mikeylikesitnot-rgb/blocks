@@ -191,5 +191,7 @@ export function useSavedPref<T>(key: string, o?: { load?: (key: string) => Promi
 export interface SessionUser { id: string | number; email: string | null; name: string | null; role: string; via?: "local" }
 export function SessionProvider(p: { apiBase?: string; children?: ReactNode }): ReactNode;
 export function useSession(): { user: SessionUser | null; loading: boolean; refresh: () => Promise<void>; signOut: () => Promise<void>; setUser: (u: SessionUser | null) => void; apiBase: string };
+/** The page Chrome opens for the Android app's sign-in when the server has google.app.pageUri. onAnswer returning true takes the server's answer over. */
+export function AppSignInPage(p: { appName?: string; logo?: string; apiBase?: string; onAnswer?: (body: Record<string, unknown>) => boolean | void; go?: (to: string) => void }): ReactNode;
 export function LoginPage(p: { appName?: string; logo?: string; subtitle?: ReactNode; apiBase?: string; onSignedIn?: (u: SessionUser) => void; footer?: ReactNode; /** Google One Tap prompt (default on). */ oneTap?: boolean }): ReactNode;
 export function AuthGate(p: { login?: { appName?: string; logo?: string; subtitle?: ReactNode; apiBase?: string; footer?: ReactNode }; loading?: ReactNode; children?: ReactNode }): ReactNode;

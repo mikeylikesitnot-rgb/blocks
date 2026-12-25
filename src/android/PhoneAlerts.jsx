@@ -2,20 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Panel } from '../Layout.jsx';
 import { Banner } from '../States.jsx';
 import { Button } from '../Button.jsx';
+import { SwitchRow } from './SwitchRow.jsx';
 import { alertsStatus, disableAlerts, enableAlerts, openAlertSettings } from './alerts.js';
-
-/** One labelled on/off switch (a native checkbox with role="switch"). */
-function SwitchRow({ label, hint, checked, disabled, onChange }) {
-  return (
-    <label className="mk-switch-row">
-      <span className="mk-switch-text">
-        <span className="mk-switch-label">{label}</span>
-        {hint && <span className="mk-switch-hint">{hint}</span>}
-      </span>
-      <input type="checkbox" role="switch" className="mk-switch" checked={!!checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
-    </label>
-  );
-}
 
 /**
  * Settings row for alerts on this phone: the on/off switch (Android asks its permission once),

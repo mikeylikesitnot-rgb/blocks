@@ -14,6 +14,7 @@ import { appSignIn } from './appSignIn.js';
  *   const auth = createAuth({ secret: process.env.SESSION_SECRET, users: store, mailer, brand,
  *                             google: { clientId: process.env.GOOGLE_CLIENT_ID } });
  *   // In the Android app (BLK-100), Google sign-in runs in a Chrome tab and returns to the app:
+ *   //   a server with no way out to Google: google: { clientId, verify, app: { scheme, pageUri: 'https://site/app-sign-in' } } + AppSignInPage there
  *   //   google: { clientId, clientSecret, app: { scheme: 'com.example.app', redirectUri: 'https://site/api/auth/google/app/callback' } }
  *   app.use('/api/auth', auth.router);
  *   app.get('/api/things', auth.requireAuth, handler);          // req.user = { id, email, name, role }
@@ -199,9 +200,13 @@ export function createAuth(options) {
   }) : null;
   if (appGoogle) {
     router.post('/google/app/start', loginLimiter, appGoogle.start);
-    // Its own budget, and over it Chrome still goes back to the app (JSON there would strand the person).
-    const callbackLimiter = limit({ limit: 20, handler: (_req, res) => res.redirect(303, `${google.app.scheme}://login?error=failed`) });
-    router.get('/google/app/callback', callbackLimiter, wrap(appGoogle.callback));
+    if (google.app.pageUri) {
+      router.post('/google/app/page', limit({ limit: 20, message: 'Too many sign-in attempts. Please try again later.' }), wrap(appGoogle.page));
+    } else {
+      // Its own budget, and over it Chrome still goes back to the app (JSON there would strand the person).
+      const callbackLimiter = limit({ limit: 20, handler: (_req, res) => res.redirect(303, `${google.app.scheme}://login?error=failed`) });
+      router.get('/google/app/callback', callbackLimiter, wrap(appGoogle.callback));
+    }
     router.post('/google/app/redeem', verifyLimiter, wrap(appGoogle.redeem));
   }
 

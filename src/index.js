@@ -47,7 +47,7 @@ export { useTheme } from './theme.js';
 export { pageTitle, usePageTitle, TITLE_STATUS, TITLE_DOT, PageTitleProvider, useFavicon, titleParts } from './title.js';
 export { cx } from './cx.js';
 export * from './icons.jsx';
-export { SessionProvider, useSession, AuthGate, LoginPage } from './auth.jsx';
+export { SessionProvider, useSession, AuthGate, LoginPage, AppSignInPage } from './auth.jsx';
 export { FileDrop, AttachmentGrid, Lightbox, usePasteFiles, filesFromPaste, checkFiles, fileAccepted, formatBytes, isImage, nameClipboardFile } from './Attachments.jsx';
 export { Changelog, ChangelogPopup, CompareImages, normalizeChangelog, changelogDay, CHANGE_TYPES } from './Changelog.jsx';
 export { changelogLabels } from './changelogLabels.js';

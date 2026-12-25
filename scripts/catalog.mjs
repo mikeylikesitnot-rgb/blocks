@@ -179,6 +179,7 @@ const AREAS = [
     { name: 'SessionProvider', does: 'Holds the signed-in user from the server kit\'s /api/auth router.', props: 'apiBase (/api/auth)' },
     { name: 'useSession', does: 'Current session.', props: 'returns {user, loading, refresh, signOut, setUser, apiBase}' },
     { name: 'AuthGate', does: 'Renders children when signed in, the LoginPage when not.', props: 'login (LoginPage props), loading' },
+    { name: 'AppSignInPage', does: 'The page Chrome opens for the Android app\'s Google sign-in when the server can\'t reach Google (google.app.pageUri): Google\'s own button, then back to the app. Signs nobody in there; mount it outside AuthGate.', props: 'appName, logo, apiBase, onAnswer(body) -> true to take over the server\'s answer' },
     { name: 'LoginPage', does: 'Password, Google, emailed code and sign-up, as the server allows.', props: 'appName, logo, subtitle, apiBase, onSignedIn, footer, oneTap (Google One Tap card, default true); inside the Android app with google.app on the server, Google runs in a Chrome tab' },
   ] },
   { title: 'Editor', sub: '/editor', items: [
@@ -354,6 +355,11 @@ const AREAS = [
   { title: 'Android sign-in and share-in (pairs with createAuth google.app)', sub: '/android', items: [
     { name: 'onShared', also: ['SHARE_LIMITS'], does: 'cb({text, subject, files: File[], left}) for each photo, file or text shared into the app from another app, including the share that started it; at most 10 files, 25 MB (left counts the rest); only content:// from other apps; read in 512 KB pieces; deleted once a listener had them; the kit uploads nothing (setup --no-share leaves the app out of the share sheet). A no-op in a browser.', props: '(cb, {capacitor}) -> stop()' },
     { name: 'startAppGoogleSignIn', also: ['finishAppSignIn', 'initAppSignIn', 'parseAppReturn', 'canAppGoogleSignIn', 'APP_SIGNIN_EVENT', 'APP_SIGNIN_ERRORS'], does: 'The pieces LoginPage and initAndroidApp use: open Google in a Chrome tab, redeem the ticket from <app id>://login and announce {user} | {error} (fixed words, never the link\'s text) as a window event; closing the tab says cancelled; the launch link is used once; unhandled success reloads.', props: '({apiBase, capacitor})' },
+  ] },
+  { title: 'Android shortcuts, camera and lock', sub: '/android', items: [
+    { name: 'onAppAction', does: 'cb(name) for a tap on an icon shortcut or home screen widget (AppActions.java), the one that started the app included. Act only on names you know, and never save or send because of one.', props: '(cb, {capacitor}) -> stop()' },
+    { name: 'takePhoto', also: ['leftPhoto', 'canTakePhoto'], does: 'Opens the phone\'s camera app with no tap in the page needed (for a shortcut or widget). cb(file, {key}) should save the photo before it resolves; the app keeps its copy until then, and a photo handed over again has the same key. leftPhoto once at startup hands over a photo taken while Android had closed the app. canTakePhoto() is false in a browser.', props: '(cb, {capacitor}) -> File | null (camera closed)' },
+    { name: 'AppLockSwitch', also: ['appLockStatus'], does: 'Settings switch: ask for the phone\'s fingerprint, face or PIN when the app opens and after 5 minutes away; the app is hidden in the recent apps view and can\'t be screenshotted while on. Per phone. Nothing in a browser.', props: 'label, onChange(on)' },
   ] },
   { title: 'Android alerts (the page side; pairs with @mn/blocks/server/push)', sub: '/android', items: [
     { name: 'PhoneAlerts', does: 'Settings row for alerts on this phone: on/off switch (Android asks its permission once; a refusal says so with Open settings), "Alert me for" switches per notification type saved on the server, Change sounds (Android\'s settings, a sound per type); says when the build has no Firebase. In a browser shows browserNote.', props: 'client (pushClient), user (who is signed in), channels [{id, name, description}], actionPath, title, browserNote' },

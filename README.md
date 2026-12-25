@@ -733,6 +733,28 @@ initAndroidApp({ authBase: '/api/auth' });                                   // 
 onShared(({ text, subject, files, left }) => openCompose({ text, subject, files }));   // photos, files, text from other apps
 ```
 
+A server that can't reach Google (no way out to the network) uses a page instead of a secret and a redirect URI
+(BLK-136): `app: { scheme: 'com.example.staff', pageUri: 'https://staff.example.com/app-sign-in' }`, with
+`<AppSignInPage appName="Staff" />` at that address. The page's site must be an authorised JavaScript origin of the
+client, which the web button already needs.
+
+### Shortcuts, widgets, camera and lock
+
+```jsx
+import { onAppAction, takePhoto, leftPhoto, AppLockSwitch } from '@mn/blocks/android';
+onAppAction((name) => { if (name === 'photo') void takePhoto(savePhoto); });   // a shortcut or widget tap
+void leftPhoto(savePhoto);                                                     // once at startup
+<AppLockSwitch />                                                              // in Settings: fingerprint, face or PIN
+```
+
+The app adds its own `res/xml/shortcuts.xml` or widget; each button sends the intent `<app id>.DO` with the extra `do`
+(`AppActions.intent(context, "photo")`). See [docs/decisions/android.md](docs/decisions/android.md).
+
+### Two apps in one repo
+
+Give the second app a folder with its own `package.json`, and pass `--dir <folder> --out dist/app/<name> --own-version`
+to `build` (and `--dir`, `--out` to `install`).
+
 ## Debug captures
 
 When a bug depends on something outside the app (a page an extension read, an
@@ -997,6 +1019,12 @@ that Node knows the flag); keep vitest on the `forks` pool.
 Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-guide.md).
 
 **v0.124.0 Switchboard client.** No breaking changes. `@mn/blocks/server/switchboard`: `createSwitchboard({ url, token, secret, store })` sends email, Slack, alerts, texts and push through Switchboard, and keeps what it can't deliver in your database until it can. `pushSender` takes `deliver` in place of `serviceAccount`. Why: docs/decisions/switchboard.md.
+
+**v0.131.0 Android shortcuts, camera and lock (BLK-136).** No breaking changes. `@mn/blocks/android` adds `onAppAction`, `takePhoto`,
+`leftPhoto`, `canTakePhoto`, `AppLockSwitch`, `appLockStatus`; the main entry adds `AppSignInPage`, and `google.app` takes
+`pageUri` for a server that can't reach Google. `ops/android-app.mjs` takes `--out` and `--own-version` for a second app in one
+repo. An app set up earlier copies `AppActions.java`, `AppCamera.java` and `AppLock.java` from `ops/android/template`, registers them
+in its `MainActivity.java` (see the template's) and adds `androidx.biometric:biometric:1.1.0`; without them these do nothing.
 
 **v0.129.0 Scans that were blank, and hidden layers (BLK-134, BLK-135).** No breaking changes, but **an app that shows PDFs
 needs two lines** or many scans stay blank: pdf.js 6 decodes fax (CCITT), JBIG2 and JPEG 2000 pictures with files it loads

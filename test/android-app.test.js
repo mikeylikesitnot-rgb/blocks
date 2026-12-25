@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,7 +8,7 @@ import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   capacitorConfig, checkSetupOptions, packageScripts, releaseInfo, renderTemplate, setupAndroid, slugOf,
-  templateFiles, withServerUrl, syncForTestServer, OFFLINE_DIR, outputName, toolEnv, CAPACITOR_PACKAGES, withoutShare,
+  templateFiles, withServerUrl, syncForTestServer, OFFLINE_DIR, outputName, toolEnv, CAPACITOR_PACKAGES, withoutShare, ownVersionCode,
 } from '../ops/android-app.mjs';
 import { appReleaseRouter, appVersionInfo, readAppRelease } from '../server/appRelease.js';
 
@@ -185,6 +186,30 @@ describe('android-app setup', () => {
     const main = templateFiles({ id: OPTS.id }).find(([, to]) => to.endsWith('MainActivity.java'));
     const src = readFileSync(main[0], 'utf8');
     expect(src).toMatch(/public void onPause\(\)[\s\S]*CookieManager\.getInstance\(\)\.flush\(\)/);
+  });
+
+  it('opens the camera, takes shortcuts and locks, without giving other apps a way in (BLK-136)', () => {
+    const t = (name) => renderTemplate(readFileSync(templateFiles(OPTS).find(([, to]) => to.endsWith(name))[0], 'utf8'), OPTS);
+    for (const p of ['AppActions', 'AppCamera', 'AppLock']) {
+      expect(t(`${p}.java`)).toContain(`@CapacitorPlugin(name = "${p}")`);
+      expect(t('MainActivity.java')).toContain(`registerPlugin(${p}.class)`);
+    }
+    expect(t('AppActions.java')).toContain('[a-z][a-z0-9-]{0,31}');
+    expect(t('AppLock.java')).toContain('FLAG_SECURE');
+    expect(t('build.gradle')).toContain('androidx.biometric:biometric');
+  });
+
+  it('counts only an app\'s own commits with --own-version', () => {
+    const dir = tmp();
+    const git = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8' }).trim();
+    const commit = (file) => { mkdirSync(join(dir, file, '..'), { recursive: true }); writeFileSync(join(dir, file), String(Math.random())); git('add', '-A'); git('commit', '-qm', file); };
+    git('init', '-q');
+    mkdirSync(join(dir, 'papers-app'));
+    const read = (cmd, a) => execFileSync(cmd, a, { cwd: join(dir, 'papers-app'), encoding: 'utf8' }).trim();
+    commit('server.js');
+    expect(ownVersionCode(read)).toBe('1');
+    commit('papers-app/a'); commit('papers-app/b'); commit('server.js');
+    expect(ownVersionCode(read)).toBe('2');
   });
 
   it('names test builds apart from releases', () => {

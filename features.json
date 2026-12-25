@@ -1647,6 +1647,19 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-136",
+      "name": "Android kit: shortcuts, camera, app lock and a second app",
+      "area": "Ops",
+      "status": "live",
+      "priority": "high",
+      "since": "2026-12-24",
+      "description": "For Project Hub's Papers app: icon shortcuts and widgets reach the page (onAppAction), the camera opens without a tap in the page (takePhoto, leftPhoto), a fingerprint, face or PIN lock (AppLockSwitch), Google sign-in for a server that can't reach Google (google.app.pageUri + AppSignInPage), and a second app in one repo (--out, --own-version). v0.131.0.",
+      "branch": "papers-android",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

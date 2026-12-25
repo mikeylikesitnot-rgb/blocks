@@ -120,6 +120,75 @@ describe('Google sign-in in the Android app (BLK-100)', () => {
     expect(last.headers.location).toBe(`${SCHEME}://login?error=failed`);
   });
 
+  describe('page mode: a server that cannot reach Google (BLK-136)', () => {
+    const PAGE = 'https://site.example.com/app-sign-in';
+    const claims = (over) => JSON.stringify({ email: 'ben@example.com', email_verified: true, ...over });
+    const pageSetup = (opts) => {
+      const network = vi.fn();
+      const ctx = setup({ google: { fetch: network }, ...opts });
+      const auth = createAuth({ secret: SECRET, users: memoryUserStore([{ email: 'ben@example.com', role: 'user' }]), rateLimits: false,
+        google: { clientId: 'cid', verify: async (t) => JSON.parse(t), app: { scheme: SCHEME, pageUri: PAGE, fetch: network } }, ...opts });
+      const app = express();
+      app.use('/api/auth', auth.router);
+      app.get('/api/me', auth.requireAuth, (req, res) => res.json({ user: req.user }));
+      return { ...ctx, app, network };
+    };
+    const begin = async (app) => {
+      const start = await request(app).post('/api/auth/google/app/start').send({});
+      const url = new URL(start.body.url);
+      const hash = new URLSearchParams(url.hash.slice(1));
+      return { url, state: hash.get('state'), nonce: hash.get('nonce'), bind: cookie(start, 'session_app') };
+    };
+    const finish = async (app, state, credential) => {
+      const r = await request(app).post('/api/auth/google/app/page').send({ state, credential });
+      return { r, back: r.body.to ? new URL(r.body.to).searchParams : null };
+    };
+    const redeem = (app, ticket, bind) => {
+      const r = request(app).post('/api/auth/google/app/redeem');
+      return (bind ? r.set('Cookie', bind) : r).send({ ticket });
+    };
+
+    it('sends the state after the #, gives Chrome no session, and never calls Google', async () => {
+      const { app, network } = pageSetup();
+      const { url, state, nonce, bind } = await begin(app);
+      expect(url.origin + url.pathname).toBe(PAGE);
+      expect(url.search).toBe('');
+      const { r, back } = await finish(app, state, claims({ nonce }));
+      expect(r.headers['set-cookie']).toBeUndefined();
+      expect(r.body.to.startsWith(`${SCHEME}://login?ticket=`)).toBe(true);
+      const ticket = back.get('ticket');
+      const other = await begin(app);
+      expect((await redeem(app, ticket)).status).toBe(401);
+      expect((await redeem(app, ticket, other.bind)).status).toBe(401);
+      const ok = await redeem(app, ticket, bind);
+      expect(ok.body.user.email).toBe('ben@example.com');
+      expect((await request(app).get('/api/me').set('Cookie', cookie(ok, 'session'))).body.user.email).toBe('ben@example.com');
+      expect((await redeem(app, ticket, bind)).status).toBe(401);
+      expect(network).not.toHaveBeenCalled();
+      expect((await request(app).get('/api/auth/google/app/callback')).status).toBe(404);
+    });
+
+    it('refuses another sign-in\'s token, a stranger, an unverified email, a bad token and a forged or old state', async () => {
+      const { app } = pageSetup();
+      const { state, nonce } = await begin(app);
+      expect((await finish(app, state, claims({ nonce: 'other' }))).back.get('error')).toBe('failed');
+      expect((await finish(app, state, claims({}))).back.get('error')).toBe('failed');
+      expect((await finish(app, state, claims({ nonce, email: 'stranger@example.com' }))).back.get('error')).toBe('access');
+      expect((await finish(app, state, claims({ nonce, email_verified: false }))).back.get('error')).toBe('failed');
+      expect((await finish(app, state, 'not a token')).back.get('error')).toBe('failed');
+      expect((await finish(app, 'forged', claims({ nonce }))).back.get('error')).toBe('expired');
+      const now = Date.now();
+      vi.spyOn(Date, 'now').mockReturnValue(now + 60 * 60 * 1000);
+      expect((await finish(app, state, claims({ nonce }))).back.get('error')).toBe('expired');
+    });
+
+    it('needs no client secret, but an https page', () => {
+      expect(checkAppSignIn({ scheme: SCHEME, pageUri: PAGE }, '')).toEqual([]);
+      expect(checkAppSignIn({ scheme: SCHEME, pageUri: 'http://site.example.com/x' }, '')).toHaveLength(1);
+      expect(checkAppSignIn({ scheme: 'app', pageUri: PAGE }, '')).toHaveLength(1);
+    });
+  });
+
   it('is off unless set up, and refuses half a setup', async () => {
     const auth = createAuth({ secret: SECRET, users: memoryUserStore(), google: { clientId: 'cid', verify: async () => ({}) } });
     const app = express();

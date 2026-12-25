@@ -88,7 +88,7 @@ function loadGoogle() {
   return gsiPromise;
 }
 
-function GoogleButton({ clientId, onCredential, oneTap = true }) {
+function GoogleButton({ clientId, onCredential, oneTap = true, nonce }) {
   const el = useRef(null);
   const cb = useRef(onCredential);
   cb.current = onCredential;
@@ -99,6 +99,7 @@ function GoogleButton({ clientId, onCredential, oneTap = true }) {
       if (!live || !el.current) return;
       google.accounts.id.initialize({
         client_id: clientId,
+        ...(nonce ? { nonce } : {}),
         callback: (r) => cb.current(r.credential),
         // One Tap never signs in by itself: it shows "Sign in as <you>" and waits for the click.
         auto_select: false,
@@ -117,7 +118,7 @@ function GoogleButton({ clientId, onCredential, oneTap = true }) {
       live = false;
       if (oneTap) window.google?.accounts?.id?.cancel?.();
     };
-  }, [clientId, oneTap]);
+  }, [clientId, nonce, oneTap]);
   if (failed) return null;
   return <div ref={el} className="mk-auth-google" />;
 }
@@ -324,6 +325,54 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
           </form>
         )}
         {footer && <div className="mk-auth-footer">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The page the Android app opens in Chrome when the server has google.app.pageUri (a server that
+ * can't reach Google): Google's own button, then back to the app. Mount it at that address, outside
+ * AuthGate; it signs nobody in here. onAnswer(body) may take over the server's answer: return true
+ * and render something else. go: opens the link back (tests).
+ */
+export function AppSignInPage({ appName = 'the app', logo, apiBase = '/api/auth', onAnswer, go = (to) => { window.location.href = to; } }) {
+  // Read once: the state is taken out of the address so a reload or a shared link doesn't carry it.
+  const [asked] = useState(() => { const q = new URLSearchParams(window.location.hash.slice(1)); return { state: q.get('state'), nonce: q.get('nonce') }; });
+  const [clientId, setClientId] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [back, setBack] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    if (!asked.state || !asked.nonce) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    fetch(`${apiBase}/config`).then((r) => r.json()).then((c) => { if (c.google) setClientId(c.google); else throw new Error(); })
+      .catch(() => setError('Couldn’t load Google sign-in. Go back to the app and try again.'));
+  }, [apiBase, asked]);
+  const send = async (credential) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const body = await post(`${apiBase}/google/app/page`, { credential, state: asked.state });
+      if (onAnswer?.(body)) return;
+      // Only an app link (com.example.app://login), whatever the answer says.
+      if (!/^[a-z][a-z0-9+_-]*(\.[a-z0-9+_-]+)+:\/\/login\?/.test(String(body.to))) throw new Error('Google sign-in didn’t finish. Please try again.');
+      setBack(body.to);
+      go(body.to);
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+  const lost = !asked.state || !asked.nonce;
+  return (
+    <div className="mk-auth">
+      <div className="mk-auth-card">
+        <div className="mk-auth-head">
+          {logo && <img src={logo} alt="" className="mk-auth-logo" />}
+          <h1 className="mk-auth-title">{back ? 'Almost there' : `Sign in to ${appName}`}</h1>
+          <p className="mk-auth-sub">{lost ? `Open ${appName} on your phone and choose Continue with Google.` : back ? `If ${appName} didn’t open, tap the button.` : 'You go back to the app after this.'}</p>
+        </div>
+        {error && <Banner className="mk-auth-error">{error}</Banner>}
+        {back ? <Button block href={back}>{`Open ${appName}`}</Button>
+          : !lost && clientId && <div aria-busy={busy}><GoogleButton clientId={clientId} nonce={asked.nonce} oneTap={false} onCredential={send} /></div>}
       </div>
     </div>
   );

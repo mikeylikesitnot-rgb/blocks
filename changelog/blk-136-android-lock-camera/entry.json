@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "type": "feature",
+  "feature": "BLK-136",
+  "title": "Android apps can lock, take photos and have widgets",
+  "summary": "An Android app made with Blocks can ask for your fingerprint, open the camera from its icon or a widget, and share a project with a second app."
+}
