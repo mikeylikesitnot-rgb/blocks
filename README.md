@@ -1023,6 +1023,11 @@ Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-gu
 
 **v0.124.0 Switchboard client.** No breaking changes. `@mn/blocks/server/switchboard`: `createSwitchboard({ url, token, secret, store })` sends email, Slack, alerts, texts and push through Switchboard, and keeps what it can't deliver in your database until it can. `pushSender` takes `deliver` in place of `serviceAccount`. Why: docs/decisions/switchboard.md.
 
+**v0.134.0 Pictures in a Markdown note (BLK-141).** No breaking changes. New `notePictures(host)` in `@mn/blocks/editor/markdown`: add it to
+`extensions` and `'picture'` to `toolbar`, and pictures can be pasted, dropped or picked into a note, and resized. The note keeps
+`![name|480](#pic-<id>)`; your app's `add(file)` stores the picture and `load(id)` gives its URL back. An editor without the
+extension drops these references when it saves, so every page that edits such notes needs it.
+
 **v0.133.1 The shell clears the phone's status bar (BLK-140).** No breaking changes. In an edge-to-edge app (the Android kit, with
 `viewport-fit=cover`) the top bar, slide-in menu, right drawer and page end now leave room for the status bar and Android's buttons,
 which had been taking the taps. An app that pins something under the 56px bar should use `calc(56px + env(safe-area-inset-top, 0px))`.

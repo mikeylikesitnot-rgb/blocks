@@ -22,3 +22,4 @@ export const PencilIcon = make(<path d="M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2a2 2
 export const Heading1Icon = make(<path d="M4 12h8M4 18V6M12 18V6M17 12l3-2v8" />);
 export const Heading2Icon = make(<path d="M4 12h8M4 18V6M12 18V6M21 18h-4c0-4 4-3 4-6 0-1.5-2-2.5-4-1" />);
 export const TaskListIcon = make(<><rect x="3" y="5" width="6" height="6" rx="1" /><path d="m3 17 2 2 4-4M13 6h8M13 12h8M13 18h8" /></>);
+export const PictureIcon = make(<><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" /></>);

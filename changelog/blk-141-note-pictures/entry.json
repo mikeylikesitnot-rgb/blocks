@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "type": "feature",
+  "feature": "BLK-141",
+  "title": "Pictures in a note",
+  "summary": "The Markdown editor takes pictures: paste, drop or pick one, then drag its corner or use its menu to resize it. The app keeps the picture; the note only refers to it."
+}

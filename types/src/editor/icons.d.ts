@@ -59,3 +59,7 @@ export function TaskListIcon({ className, ...p }?: {
     [x: string]: any;
     className?: string;
 }): import("react").JSX.Element;
+export function PictureIcon({ className, ...p }?: {
+    [x: string]: any;
+    className?: string;
+}): import("react").JSX.Element;

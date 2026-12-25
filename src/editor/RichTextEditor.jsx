@@ -8,7 +8,7 @@ import { XIcon } from '../icons.jsx';
 import { sameHtml, toRichHtml } from './value.js';
 import {
   UndoIcon, RedoIcon, BoldIcon, ItalicIcon, UnderlineIcon, StrikeIcon, LinkIcon,
-  BulletListIcon, OrderedListIcon, QuoteIcon, CodeBlockIcon, PencilIcon, Heading1Icon, Heading2Icon, TaskListIcon,
+  BulletListIcon, OrderedListIcon, QuoteIcon, CodeBlockIcon, PencilIcon, Heading1Icon, Heading2Icon, TaskListIcon, PictureIcon,
 } from './icons.jsx';
 import './editor.css';
 
@@ -62,6 +62,8 @@ const ITEMS = {
   heading2: ['Heading 2', '', Heading2Icon, 'heading', (c) => c.toggleHeading({ level: 2 }), 'heading2'],
   // Needs TaskList/TaskItem in `extensions` (MarkdownEditor adds them); dropped from the toolbar otherwise.
   taskList: ['Checklist', '', TaskListIcon, 'taskList', (c) => c.toggleTaskList(), 'taskList'],
+  // Needs notePictures in `extensions`.
+  picture: ['Add a picture', '', PictureIcon, 'picture', (c) => c.pickPictures()],
 };
 const ACTIVE = Object.values(ITEMS).map((i) => i[5]).filter(Boolean);
 // Active checks that aren't a plain node/mark name.

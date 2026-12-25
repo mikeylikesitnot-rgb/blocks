@@ -128,3 +128,28 @@ ul[data-type="taskList"] > li > label { flex: 0 0 auto; display: inline-flex; al
 ul[data-type="taskList"] > li > label input { width: 1em; height: 1em; margin: 0; accent-color: var(--mk-primary); cursor: pointer; }
 ul[data-type="taskList"] > li > div { flex: 1 1 auto; min-width: 0; }
 ul[data-type="taskList"] > li[data-checked="true"] > div { color: var(--mk-muted); text-decoration: line-through; }
+
+/* Pictures in a note (notePictures). The box is as wide as the picture, never wider than its column. */
+.mk-rte-pic { line-height: 0; }
+.mk-rte-pic-box { position: relative; display: inline-block; min-width: 80px; border-radius: var(--mk-radius-sm); }
+.mk-rte-pic-box img { display: block; width: 100%; max-width: 100%; height: auto; border-radius: inherit; }
+.mk-rte-pic-on .mk-rte-pic-box { outline: 2px solid var(--mk-primary); outline-offset: 2px; }
+.mk-rte-pic-gap {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--mk-space-2);
+  min-height: 96px; padding: var(--mk-space-3); line-height: 1.5;
+  background: var(--mk-surface-2); color: var(--mk-muted); border-radius: inherit; font-size: var(--mk-text-sm);
+}
+.mk-rte-pic-menu { position: absolute; top: var(--mk-space-1); right: var(--mk-space-1); line-height: 1.5; }
+.mk-rte-pic-grip {
+  position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; cursor: nwse-resize; touch-action: none;
+}
+.mk-rte-pic-grip::after {
+  content: ''; position: absolute; right: 4px; bottom: 4px; width: 10px; height: 10px;
+  background: var(--mk-surface); border: 2px solid var(--mk-primary); border-radius: 50%;
+}
+/* With a mouse they wait until I point at the picture. A finger can't point, so there they always show. */
+@media (hover: hover) {
+  .mk-rte-pic-menu, .mk-rte-pic-grip { opacity: 0; }
+  .mk-rte-pic-box:hover :is(.mk-rte-pic-menu, .mk-rte-pic-grip), .mk-rte-pic-box:focus-within .mk-rte-pic-menu, .mk-rte-pic-on :is(.mk-rte-pic-menu, .mk-rte-pic-grip) { opacity: 1; }
+}
+@media (hover: none) { .mk-rte-pic-grip { width: 44px; height: 44px; } }

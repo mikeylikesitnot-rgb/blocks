@@ -1712,6 +1712,19 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-141",
+      "name": "Pictures in a Markdown note",
+      "area": "Editor",
+      "status": "live",
+      "priority": "high",
+      "since": "2026-12-25",
+      "description": "notePictures adds pictures to the Markdown editor: paste, drop or a toolbar button, a corner to drag and a size menu. The note keeps a short reference and the app stores the picture, so a note can't load anything from elsewhere. Built for Project Hub PH-493 and PH-494. v0.134.0.",
+      "branch": "note-pictures",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }
