@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "type": "feature",
+  "feature": "BLK-143",
+  "title": "Android's account picker",
+  "summary": "Signing in with Google in an Android app can use the phone's own account sheet, with no web page. Chrome stays as the backup."
+}

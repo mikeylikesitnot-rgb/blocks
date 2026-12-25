@@ -62,7 +62,7 @@ describe('android-app setup', () => {
     const t = (name) => readFileSync(templateFiles(OPTS).find(([, to]) => to.endsWith(name))[0], 'utf8');
     expect(t('Downloads.java')).toContain('url.startsWith(origin + "/")');
     expect(t('Downloads.java')).toContain('"AppDownloads"');
-    expect(t('MainActivity.java')).toContain('Collections.singleton(origin)');
+    expect(t('MainActivity.java')).toContain('Downloads.BRIDGE_NAME, origins, downloads');
     expect(t('AndroidManifest.xml')).not.toContain('android.permission.CAMERA');
     expect(t('file_paths.xml')).not.toContain('external-path');
   });
@@ -199,6 +199,18 @@ describe('android-app setup', () => {
     expect(t('AppActions.java').match(/AppLock\.whenOpen\(/g)).toHaveLength(2);
     expect(t('AppLock.java')).toContain('FLAG_SECURE');
     expect(t('build.gradle')).toContain('androidx.biometric:biometric');
+  });
+
+  it('picks a Google account for the site that asks, never one a page names (BLK-143)', () => {
+    const t = (name) => renderTemplate(readFileSync(templateFiles(OPTS).find(([, to]) => to.endsWith(name))[0], 'utf8'), OPTS);
+    const java = t('AppGoogle.java');
+    expect(java).toContain('clients.get(sourceOrigin.toString())');
+    expect(java).toMatch(/!isMainFrame \|\| client == null/);
+    expect(java).toContain('clients.keySet()');
+    expect(java).not.toMatch(/opt(String|JSONObject)\("client/);
+    expect(t('MainActivity.java')).toContain('AppGoogle.attach(');
+    expect(t('build.gradle')).toContain('com.google.android.libraries.identity.googleid:googleid');
+    expect(t('proguard-rules.pro')).toContain('androidx.credentials.playservices');
   });
 
   it('counts only an app\'s own commits with --own-version', () => {

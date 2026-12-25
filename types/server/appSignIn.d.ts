@@ -2,10 +2,10 @@
 /** The settings' problems (empty when fine). */
 export function checkAppSignIn(app?: any, clientSecret?: any): string[];
 /**
- * The steps, for createAuth. verifyIdToken(idToken) -> claims (createAuth's Google verifier);
+ * The steps, for createAuth. verifyIdToken(idToken) -> claims (createAuth's Google verifier); verifyNative the same for app.native.clientId;
  * admit(claims) -> user | null (the same rule as /google); signIn(res, user) starts the session.
  */
-export function appSignIn({ secret, clientId, clientSecret, app, cookieName, secureCookie, verifyIdToken, admit, findUser, signIn, fetch: fetchFn, logger }?: {
+export function appSignIn({ secret, clientId, clientSecret, app, cookieName, secureCookie, verifyIdToken, verifyNative, admit, findUser, signIn, fetch: fetchFn, logger }?: {
     secret?: any;
     clientId?: any;
     clientSecret?: any;
@@ -13,13 +13,15 @@ export function appSignIn({ secret, clientId, clientSecret, app, cookieName, sec
     cookieName?: any;
     secureCookie?: any;
     verifyIdToken?: any;
+    verifyNative?: any;
     admit?: any;
     findUser?: any;
     signIn?: any;
     fetch?: typeof fetch;
     logger?: Console;
 }): {
-    start: (_req?: any, res?: any) => any;
+    native?: (req?: any, res?: any) => Promise<any>;
+    start: (req?: any, res?: any) => any;
     callback: (req?: any, res?: any) => Promise<any>;
     page: (req?: any, res?: any) => Promise<any>;
     redeem: (req?: any, res?: any) => Promise<any>;

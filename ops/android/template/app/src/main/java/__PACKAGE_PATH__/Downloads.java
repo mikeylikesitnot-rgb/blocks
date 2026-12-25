@@ -18,6 +18,7 @@ import android.widget.Toast;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.util.Set;
 import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.WebMessageCompat;
 import androidx.webkit.WebViewCompat;
@@ -39,13 +40,13 @@ final class Downloads implements DownloadListener, WebViewCompat.WebMessageListe
     static final String BRIDGE_NAME = "AppDownloads";
 
     private final Activity activity;
-    /** The site's own origin, e.g. https://app.example.com: the only server files come from. */
-    private final String origin;
+    /** The app's own sites, e.g. https://app.example.com: the only servers files come from. */
+    private final Set<String> origins;
     private final WebView webView;
 
-    Downloads(Activity activity, WebView webView, String origin) {
+    Downloads(Activity activity, WebView webView, Set<String> origins) {
         this.activity = activity;
-        this.origin = origin;
+        this.origins = origins;
         this.webView = webView;
     }
 
@@ -56,8 +57,10 @@ final class Downloads implements DownloadListener, WebViewCompat.WebMessageListe
             readBlob(url, name, mimeType);
             return;
         }
-        // The session cookie goes with the request, so only the site's own files.
-        if (!url.startsWith(origin + "/")) {
+        // The session cookie goes with the request, so only the app's own sites' files.
+        boolean ours = false;
+        for (String origin : origins) ours |= url.startsWith(origin + "/");
+        if (!ours) {
             toast("This file can't be downloaded in the app.");
             return;
         }

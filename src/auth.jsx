@@ -133,9 +133,10 @@ function GoogleButton({ clientId, onCredential, oneTap = true, nonce }) {
  * With Google on it also shows Google One Tap (the "Sign in as …" card, top right) for anyone already
  * signed in to Google; pass oneTap={false} to show only the button.
  * Inside the Android app (BLK-100) Google refuses its own button, so when the server has google.app
- * on, "Continue with Google" opens a Chrome tab instead and the app comes back signed in.
+ * on, "Continue with Google" opens Android's account picker (BLK-143), or a Chrome tab, and the app comes back signed in.
+ * appSignIn = { auto, scheme }: options of startAppGoogleSignIn. With auto it starts by itself, once.
  */
-export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedIn, footer, oneTap = true }) {
+export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedIn, footer, oneTap = true, appSignIn }) {
   const session = useContext(SessionCtx);
   const apiBase = apiProp || session?.apiBase || '/api/auth';
   const [config, setConfig] = useState(null);
@@ -172,6 +173,7 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
       e.preventDefault();
       setBusy(null);
       if (e.detail?.user) doneRef.current(e.detail.user);
+      else if (e.detail?.cancelled) setStep('start');
       else { setError(e.detail?.error || 'Google sign-in didn’t finish. Please try again.'); setStep('start'); }
     };
     window.addEventListener(APP_SIGNIN_EVENT, on);
@@ -230,7 +232,14 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
   // In the app: the Chrome tab when the server offers it; Google's own button never works there.
   const appGoogle = canAppGoogleSignIn(config);
   const showGoogle = !!config?.google && (appGoogle || !isNativeApp());
-  const openAppGoogle = run('google', () => startAppGoogleSignIn({ apiBase }));
+  const openAppGoogle = run('google', () => startAppGoogleSignIn({ apiBase, ...appSignIn }));
+  const started = useRef(false);
+  const goAuto = !!appSignIn?.auto && appGoogle;
+  useEffect(() => {
+    if (!goAuto || started.current) return;
+    started.current = true;
+    openAppGoogle();
+  });
 
   return (
     <div className="mk-auth">

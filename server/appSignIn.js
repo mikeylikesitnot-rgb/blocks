@@ -17,6 +17,11 @@ import { decrypt, encrypt } from './crypto.js';
  * #; AppSignInPage shows Google's own button there, which gives the ID token to the page, and
  *   2b. POST page (in Chrome) checks state, token and nonce the same way and answers { to }: the
  *      <scheme>://login link for the page to open.
+ * An app with Android's own account picker (BLK-143) needs no Chrome: `app.native` ({ clientId, verify }) lets
+ *   1. POST start { native: true } answer { state, nonce } next to the binding cookie, and
+ *   2. POST native { state, credential } sign in the web view that started, once, after the same checks.
+ *      app.native.clientId is the Google client the app asks a token for; createAuth checks tokens for it only.
+ * One server for two apps: `app.schemes` lists the other apps' ids. start { scheme } picks one, and Chrome goes back there.
  * createAuth mounts these when `google.app` is set; see docs/decisions/auth.md.
  */
 
@@ -48,6 +53,8 @@ const isSite = (address) => {
 export function checkAppSignIn(app, clientSecret) {
   const out = [];
   if (!SCHEME.test(String(app?.scheme ?? ''))) out.push('google.app.scheme must be the app id, e.g. com.example.app');
+  if (app?.schemes && ![].concat(app.schemes).every((s) => SCHEME.test(String(s)))) out.push('google.app.schemes must be app ids, e.g. com.example.app');
+  if (app?.native && !app.native.clientId) out.push('google.app.native.clientId is needed for sign-in with Android’s account picker');
   if (app?.pageUri) {
     if (!isSite(app.pageUri)) out.push('google.app.pageUri must be the https address of the page that shows AppSignInPage');
     return out;
@@ -71,14 +78,16 @@ function open(text, secret, salt) {
 }
 
 /**
- * The steps, for createAuth. verifyIdToken(idToken) -> claims (createAuth's Google verifier);
+ * The steps, for createAuth. verifyIdToken(idToken) -> claims (createAuth's Google verifier); verifyNative the same for app.native.clientId;
  * admit(claims) -> user | null (the same rule as /google); signIn(res, user) starts the session.
  */
-export function appSignIn({ secret, clientId, clientSecret, app, cookieName, secureCookie, verifyIdToken, admit, findUser, signIn, fetch: fetchFn = globalThis.fetch, logger = console }) {
+export function appSignIn({ secret, clientId, clientSecret, app, cookieName, secureCookie, verifyIdToken, verifyNative = verifyIdToken, admit, findUser, signIn, fetch: fetchFn = globalThis.fetch, logger = console }) {
   const problems = checkAppSignIn(app, clientSecret);
   if (problems.length) throw new Error(`createAuth: ${problems.join('; ')}`);
   const bindCookie = `${cookieName}_app`;
-  const back = (q) => `${app.scheme}://login?${new URLSearchParams(q)}`;
+  const schemes = [app.scheme, ...[].concat(app.schemes ?? [])];
+  // Only an app id from the settings: a state from before schemes existed has none.
+  const back = (q, scheme) => `${schemes.includes(scheme) ? scheme : app.scheme}://login?${new URLSearchParams(q)}`;
   // Tickets already redeemed, until they expire: a ticket works once (per server process; the
   // binding cookie is needed as well, see docs/decisions/auth.md).
   const used = new Map();
@@ -90,12 +99,16 @@ export function appSignIn({ secret, clientId, clientSecret, app, cookieName, sec
     return true;
   };
 
-  function start(_req, res) {
+  function start(req, res) {
     const bind = b64url(randomBytes(32));
     const verifier = b64url(randomBytes(48));
     const nonce = b64url(randomBytes(16));
     res.cookie(bindCookie, bind, { httpOnly: true, sameSite: 'lax', secure: secureCookie, maxAge: APP_STATE_TTL_SEC * 1000, path: '/' });
-    const state = seal({ v: verifier, n: nonce, b: sha(bind), e: nowSec() + APP_STATE_TTL_SEC }, secret, STATE_SALT);
+    // A native state works only at `native`, any other only through Chrome.
+    const native = Boolean(app.native && req.body?.native === true);
+    const scheme = schemes.includes(req.body?.scheme) ? req.body.scheme : app.scheme;
+    const state = seal({ v: verifier, n: nonce, b: sha(bind), e: nowSec() + APP_STATE_TTL_SEC, s: scheme, ...(native ? { a: 1 } : {}) }, secret, STATE_SALT);
+    if (native) return res.json({ state, nonce });
     if (app.pageUri) return res.json({ url: `${app.pageUri}#${new URLSearchParams({ state, nonce })}` });
     const url = `${GOOGLE_AUTH}?${new URLSearchParams({
       client_id: clientId, redirect_uri: app.redirectUri, response_type: 'code', scope: 'openid email profile',
@@ -108,9 +121,9 @@ export function appSignIn({ secret, clientId, clientSecret, app, cookieName, sec
   // Runs in Chrome. Every answer goes back to the app; the app shows its own fixed words for an
   // error, never text from the link (any page can open <scheme>://login).
   async function callback(req, res) {
-    const fail = (error) => res.redirect(303, back({ error }));
     const s = open(req.query.state, secret, STATE_SALT);
-    if (!s || !(s.e > nowSec()) || !s.v || !s.n || !s.b) return fail('expired');
+    const fail = (error) => res.redirect(303, back({ error }, s?.s));
+    if (!s || s.a || !(s.e > nowSec()) || !s.v || !s.n || !s.b) return fail('expired');
     if (req.query.error) return fail('cancelled');
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     if (!code) return fail('failed');
@@ -127,7 +140,7 @@ export function appSignIn({ secret, clientId, clientSecret, app, cookieName, sec
       logger.warn?.('[blocks auth] app Google sign-in failed:', e?.message || e);
       return fail('failed');
     }
-    res.redirect(303, back(await outcome(claims, s)));
+    res.redirect(303, back(await outcome(claims, s), s.s));
   }
 
   /** { ticket } for someone who may come in, else { error }. */
@@ -142,13 +155,34 @@ export function appSignIn({ secret, clientId, clientSecret, app, cookieName, sec
   // session, only the link back to the app.
   async function page(req, res) {
     const s = open(req.body?.state, secret, STATE_SALT);
-    if (!s || !(s.e > nowSec()) || !s.n || !s.b) return res.json({ to: back({ error: 'expired' }) });
+    if (!s || s.a || !(s.e > nowSec()) || !s.n || !s.b) return res.json({ to: back({ error: 'expired' }, s?.s) });
     let claims;
     try { claims = await verifyIdToken(String(req.body?.credential ?? '')); } catch (e) {
       logger.warn?.('[blocks auth] app Google sign-in failed:', e?.message || e);
-      return res.json({ to: back({ error: 'failed' }) });
+      return res.json({ to: back({ error: 'failed' }, s.s) });
     }
-    res.json({ to: back(await outcome(claims, s)) });
+    res.json({ to: back(await outcome(claims, s), s.s) });
+  }
+
+  // Android's account picker (BLK-143) runs in the web view that started, so there is no link and no
+  // ticket: the state, its binding cookie and the nonce in Google's token must all belong together.
+  async function native(req, res) {
+    const s = open(req.body?.state, secret, STATE_SALT);
+    const bind = readBind(req);
+    if (!s || !s.a || !(s.e > nowSec()) || !s.n || !s.b || !bind || !same(s.b, sha(bind))) {
+      return res.status(401).json({ error: 'Google sign-in expired. Please try again.' });
+    }
+    let claims = null;
+    try { claims = await verifyNative(String(req.body?.credential ?? '')); } catch (e) {
+      logger.warn?.('[blocks auth] app Google sign-in failed:', e?.message || e);
+    }
+    if (!same(claims?.nonce, s.n) || !claims?.email || claims.email_verified === false || !spend(`n:${s.n}`, s.e)) {
+      return res.status(401).json({ error: 'Google sign-in failed. Please try again.' });
+    }
+    res.clearCookie(bindCookie, { path: '/' });
+    const user = await admit(claims);
+    if (!user) return res.status(403).json({ error: 'This Google account doesn’t have access' });
+    res.json({ user: await signIn(res, user) });
   }
 
   async function redeem(req, res) {
@@ -172,5 +206,5 @@ export function appSignIn({ secret, clientId, clientSecret, app, cookieName, sec
     return null;
   }
 
-  return { start, callback, page, redeem };
+  return { start, callback, page, redeem, ...(app.native ? { native } : {}) };
 }

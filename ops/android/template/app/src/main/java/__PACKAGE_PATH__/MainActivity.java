@@ -9,7 +9,8 @@ import androidx.activity.EdgeToEdge;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import com.getcapacitor.BridgeActivity;
-import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * __APP_NAME__ for Android, made by @mn/blocks (ops/android-app.mjs). Capacitor shows the live
@@ -35,13 +36,20 @@ public class MainActivity extends BridgeActivity {
         EdgeToEdge.enable(this);
         WebView webView = getBridge().getWebView();
         Uri server = Uri.parse(getBridge().getConfig().getServerUrl());
-        String origin = server.getScheme() + "://" + server.getAuthority();
-        Downloads downloads = new Downloads(this, webView, origin);
+        // The app's own site, and any other the config keeps inside the app (server.allowNavigation).
+        Set<String> origins = new HashSet<>();
+        origins.add(server.getScheme() + "://" + server.getAuthority());
+        String[] others = getBridge().getConfig().getAllowNavigation();
+        if (others != null) {
+            for (String host : others) if (host.matches("[a-z0-9.-]+")) origins.add("https://" + host);
+        }
+        Downloads downloads = new Downloads(this, webView, origins);
         webView.setDownloadListener(downloads);
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            // Only the site's own origin may hand over files, never a frame inside it.
-            WebViewCompat.addWebMessageListener(webView, Downloads.BRIDGE_NAME, Collections.singleton(origin), downloads);
+            // Only the app's own sites may hand over files, never a frame inside it.
+            WebViewCompat.addWebMessageListener(webView, Downloads.BRIDGE_NAME, origins, downloads);
         }
+        AppGoogle.attach(this, webView, getBridge().getConfig().getPluginConfiguration("AppGoogle").getObject("clients"));
         // A file input offers the camera next to Files and Photos.
         webView.setWebChromeClient(new FilePicker(this, getBridge()));
         created = true;

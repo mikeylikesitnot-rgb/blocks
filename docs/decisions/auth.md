@@ -78,4 +78,12 @@ WM-078). Google refuses its sign-in inside a web view, and Chrome doesn't share 
   checks hold: signature, the nonce from the sealed state, verified email, `admit`, and the ticket with
   its binding cookie. No PKCE, because there is no code. State and nonce travel after the `#`, so they
   reach no log; the page takes them out of the address. That route gives Chrome no session.
+- **Android's account picker** (`google.app.native`, BLK-143, v0.136.0, for Papers). The app asks Google for the ID token itself, so
+  nothing leaves the web view that started: `/google/app/start` with `native: true` gives a nonce and a sealed state next to the
+  binding cookie, and `/google/app/native` signs in only when state, cookie and the token's nonce belong together, once. A picker
+  state is refused by the Chrome routes and the other way round. Which Google client a site gets a token for is in the app's
+  `capacitor.config.json`, looked up by the origin the browser reports, never by what the page says: an app that opens two sites
+  would otherwise let one of them collect sign-ins for the other. `native.clientId` may differ from the website's client, because
+  Google lets one Android app (id + signing key) belong to one Google Cloud project only.
+- **Two apps, one server** (`google.app.schemes`): the sealed state remembers which listed app asked, and Chrome goes back there.
 - Inside the app, LoginPage hides Google's own button when the server has no `google.app`: it can't work there.

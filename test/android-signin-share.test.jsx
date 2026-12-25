@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import { LoginPage } from '../src/index.js';
 import {
-  APP_SIGNIN_ERRORS, APP_SIGNIN_EVENT, finishAppSignIn, initAndroidApp, initAppSignIn, onShared, parseAppReturn, startAppGoogleSignIn,
+  canPickGoogleAccount, forgetGoogleAccount, APP_SIGNIN_ERRORS, APP_SIGNIN_EVENT, finishAppSignIn, initAndroidApp, initAppSignIn, onShared, parseAppReturn, startAppGoogleSignIn,
 } from '../src/android/index.js';
 import { CANCEL_GRACE_MS } from '../src/android/signin.js';
 import { SHARE_CHUNK } from '../src/android/share.js';
@@ -114,6 +114,55 @@ describe('Google sign-in return (BLK-100)', () => {
     const none = fakeCap();
     initAndroidApp({ capacitor: none.cap, signIn: false, doc: document, win: window });
     expect(none.listeners.appUrlOpen).toBeUndefined();
+  });
+});
+
+describe('Android\'s account picker (BLK-143)', () => {
+  /** window.AppGoogle, faked: answers each message with what `say` returns. */
+  const withPicker = (win, say) => {
+    const sent = [];
+    win.AppGoogle = { postMessage: (m) => { const q = JSON.parse(m); sent.push(q); setTimeout(() => win.AppGoogle.onmessage({ data: JSON.stringify({ id: q.id, ...say(q) }) })); } };
+    return sent;
+  };
+  const page = () => { const win = new EventTarget(); win.location = { reload: vi.fn() }; const seen = []; win.addEventListener(APP_SIGNIN_EVENT, (e) => { e.preventDefault(); seen.push(e.detail); }); return { win, seen }; };
+  const api = () => vi.fn(async (url, init) => {
+    const body = JSON.parse(init.body);
+    if (url.endsWith('/start')) return json(200, body.native ? { state: 's1', nonce: 'n1' } : { url: 'https://accounts.google.com/x' });
+    return body.credential === 'stranger' ? json(403, { error: 'no access' }) : json(200, { user: { email: 'ben@example.com' } });
+  });
+
+  it('signs in without Chrome, and passes on auto and the app\'s id', async () => {
+    const { cap, Plugins } = fakeCap(), { win, seen } = page(), fetch = api();
+    const sent = withPicker(win, () => ({ credential: 'tok' }));
+    await startAppGoogleSignIn({ auto: true, scheme: 'com.example.app', capacitor: cap, fetch, win });
+    expect(sent).toMatchObject([{ nonce: 'n1', auto: true }]);
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ scheme: 'com.example.app', native: true });
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ state: 's1', credential: 'tok' });
+    expect(seen).toEqual([{ user: { email: 'ben@example.com' } }]);
+    expect(Plugins.Browser.open).not.toHaveBeenCalled();
+  });
+
+  it('closing it is no error; not available goes through Chrome; a stranger hears why', async () => {
+    const { cap, Plugins } = fakeCap(), { win, seen } = page(), fetch = api();
+    withPicker(win, () => ({ error: 'cancelled' }));
+    await startAppGoogleSignIn({ capacitor: cap, fetch, win });
+    expect(seen).toEqual([{ cancelled: true }]);
+    expect(Plugins.Browser.open).not.toHaveBeenCalled();
+    withPicker(win, () => ({ credential: 'stranger' }));
+    await expect(startAppGoogleSignIn({ capacitor: cap, fetch, win })).rejects.toThrow('no access');
+    withPicker(win, () => ({ error: 'unavailable' }));
+    await startAppGoogleSignIn({ capacitor: cap, fetch, win });
+    expect(Plugins.Browser.open).toHaveBeenCalledWith({ url: 'https://accounts.google.com/x' });
+  });
+
+  it('forgets the account after signing out, and never fails without a picker', async () => {
+    const { win } = page();
+    expect(canPickGoogleAccount(win)).toBe(false);
+    await forgetGoogleAccount(win);
+    const sent = withPicker(win, () => ({ cleared: 'yes' }));
+    expect(canPickGoogleAccount(win)).toBe(true);
+    await forgetGoogleAccount(win);
+    expect(sent).toMatchObject([{ clear: true }]);
   });
 });
 

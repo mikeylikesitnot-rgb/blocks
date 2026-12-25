@@ -195,7 +195,9 @@ export function createAuth(options) {
   const admitGoogle = (profile) => findOrCreate(normEmail(profile.email), { name: profile.name });
   const appGoogle = googleVerify && google?.app ? appSignIn({
     secret, clientId: google.clientId, clientSecret: google.clientSecret, app: google.app, cookieName, secureCookie,
-    verifyIdToken: googleVerify, admit: admitGoogle, findUser: (email) => users.findUser(email),
+    verifyIdToken: googleVerify,
+    ...(google.app.native ? { verifyNative: google.app.native.verify || (google.app.native.clientId === google.clientId ? googleVerify : makeGoogleVerifier(google.app.native.clientId)) } : {}),
+    admit: admitGoogle, findUser: (email) => users.findUser(email),
     signIn: (res, user) => startSession(res, user, 'google'), fetch: google.app.fetch, logger,
   }) : null;
   if (appGoogle) {
@@ -207,6 +209,7 @@ export function createAuth(options) {
       const callbackLimiter = limit({ limit: 20, handler: (_req, res) => res.redirect(303, `${google.app.scheme}://login?error=failed`) });
       router.get('/google/app/callback', callbackLimiter, wrap(appGoogle.callback));
     }
+    if (appGoogle.native) router.post('/google/app/native', limit({ limit: 20, message: 'Too many sign-in attempts. Please try again later.' }), wrap(appGoogle.native));
     router.post('/google/app/redeem', verifyLimiter, wrap(appGoogle.redeem));
   }
 

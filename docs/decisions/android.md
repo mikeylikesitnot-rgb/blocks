@@ -90,6 +90,13 @@ shape, so `<AppUpdateBar fetchVersion>` works against either.
 own fixed words for a failed return, never text from the link, since any page can open it.
 Connecting mailboxes or other Google accounts stays on the website.
 
+**Android's account picker (BLK-143, v0.136.0):** with a Google client in the config, "Continue with Google" opens the phone's own
+account sheet instead of Chrome. Off until set, and Chrome stays the way in when the phone or Google can't do it. Google reports an
+app it doesn't know as "cancelled" with `[16]`, so that one goes to Chrome too. Setup: README, "The account picker".
+
+**More than one site in an app** (`server.allowNavigation`, exact host names): those sites get the app's bridge and downloads too, so
+list only your own.
+
 **Share into the app (BLK-100, new; Postbox WM-080 never shipped it):** the app is a share target
 for any file and for text. `AppShare.java` copies a share into the app's cache (10 files, 25 MB in
 all, text cut at 100,000 characters; the rest is counted as `left`) and the page gets one

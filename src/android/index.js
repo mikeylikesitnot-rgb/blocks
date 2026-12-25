@@ -6,7 +6,7 @@ export { CHECK_EVERY, UPDATE_LATER_KEY, dueForCheck, pickUpdate, readDismissed, 
 export { AppUpdateBar, useAppUpdate } from './AppUpdateBar.jsx';
 export { pushClient, alertsStatus, setAlertChannels, enableAlerts, disableAlerts, refreshAlerts, onAlertOpened, openAlertSettings } from './alerts.js';
 export { PhoneAlerts } from './PhoneAlerts.jsx';
-export { APP_SIGNIN_EVENT, APP_SIGNIN_ERRORS, parseAppReturn, startAppGoogleSignIn, finishAppSignIn, initAppSignIn, canAppGoogleSignIn } from './signin.js';
+export { APP_SIGNIN_EVENT, APP_SIGNIN_ERRORS, parseAppReturn, startAppGoogleSignIn, finishAppSignIn, initAppSignIn, canAppGoogleSignIn, canPickGoogleAccount, forgetGoogleAccount } from './signin.js';
 export { onShared, SHARE_LIMITS } from './share.js';
 export { onAppAction } from './actions.js';
 export { canTakePhoto, takePhoto, leftPhoto } from './camera.js';

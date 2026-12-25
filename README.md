@@ -740,6 +740,16 @@ fetches Google's public keys, which this server can't, so every sign-in would fa
 another program leaves for it), the issuer, the audience (your client id) and the expiry. The page's site must be an authorised JavaScript origin of the
 client, which the web button already needs.
 
+#### The account picker
+
+Android's own account sheet instead of Chrome (BLK-143). In the Google Cloud project of the web client the app signs in with, add an **Android**
+OAuth client with the app id and the signing key's SHA-1 (`keytool -list -v -keystore ~/.<name>-android/<name>.jks`). An app id and key can be in one project only. Then:
+
+- `capacitor.config.json`: `"plugins": { "AppGoogle": { "clients": { "https://staff.example.com": "<WEB client id>" } } }`
+- server: `google.app.native: { clientId: '<the same WEB client id>' }` (its own `verify` where the server can't reach Google).
+
+Without either one, or on a phone without Google Play, sign-in goes through Chrome as before.
+
 ### Shortcuts, widgets, camera and lock
 
 ```jsx
@@ -1022,6 +1032,10 @@ that Node knows the flag); keep vitest on the `forks` pool.
 Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-guide.md).
 
 **v0.124.0 Switchboard client.** No breaking changes. `@mn/blocks/server/switchboard`: `createSwitchboard({ url, token, secret, store })` sends email, Slack, alerts, texts and push through Switchboard, and keeps what it can't deliver in your database until it can. `pushSender` takes `deliver` in place of `serviceAccount`. Why: docs/decisions/switchboard.md.
+
+**v0.136.0 Android's account picker (BLK-143).** No breaking changes. `google.app.native`, `google.app.schemes`, `LoginPage appSignIn`,
+`canPickGoogleAccount` and `forgetGoogleAccount`. An app set up earlier copies `AppGoogle.java`, `Downloads.java`, `MainActivity.java`
+(if you haven't changed it) and `proguard-rules.pro` from `ops/android/template`, and adds the three `AppGoogle` lines of its `build.gradle`; without them sign-in stays in Chrome.
 
 **v0.135.0 Checks side by side (BLK-142).** No breaking changes. `ops/lanes.sh` runs a repo's checks at the same time from its
 `scripts/ci-local.sh`: `lanes_start`, one `lane <name> <command>` per check, `lanes_wait || exit 1`, and `lanes_finish` as the last line (a script that

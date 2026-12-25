@@ -120,6 +120,89 @@ describe('Google sign-in in the Android app (BLK-100)', () => {
     expect(last.headers.location).toBe(`${SCHEME}://login?error=failed`);
   });
 
+  describe('Android\'s account picker (BLK-143)', () => {
+    const claims = (over) => JSON.stringify({ email: 'ben@example.com', email_verified: true, ...over });
+    const nativeSetup = (app = {}) => {
+      const web = vi.fn(async () => { throw new Error('the web client does not take this token'); });
+      return { web, app: (() => {
+        const auth = createAuth({ secret: SECRET, users: memoryUserStore([{ email: 'ben@example.com', role: 'user' }]), rateLimits: false,
+          google: { clientId: 'cid', clientSecret: 'cs', verify: web, app: { scheme: SCHEME, redirectUri: REDIRECT, native: { clientId: 'phone', verify: async (t) => JSON.parse(t) }, ...app } } });
+        const a = express();
+        a.use('/api/auth', auth.router);
+        a.get('/api/me', auth.requireAuth, (req, res) => res.json({ user: req.user }));
+        return a;
+      })() };
+    };
+    const begin = async (app) => {
+      const r = await request(app).post('/api/auth/google/app/start').send({ native: true });
+      return { ...r.body, bind: cookie(r, 'session_app') };
+    };
+    const finish = (app, { state, bind }, credential) => {
+      const r = request(app).post('/api/auth/google/app/native');
+      return (bind ? r.set('Cookie', bind) : r).send({ state, credential });
+    };
+
+    it('signs in the web view that asked, once, with a token for the phone\'s client', async () => {
+      const { app, web } = nativeSetup();
+      const a = await begin(app);
+      expect(a.url).toBeUndefined();
+      const b = await begin(app);
+      expect((await finish(app, { state: a.state }, claims({ nonce: a.nonce }))).status).toBe(401);
+      expect((await finish(app, { state: a.state, bind: b.bind }, claims({ nonce: a.nonce }))).status).toBe(401);
+      const ok = await finish(app, a, claims({ nonce: a.nonce }));
+      expect(ok.body.user.email).toBe('ben@example.com');
+      expect((await request(app).get('/api/me').set('Cookie', cookie(ok, 'session'))).status).toBe(200);
+      const again = await finish(app, a, claims({ nonce: a.nonce }));
+      expect(again.status).toBe(401);
+      expect(cookie(again, 'session')).toBeUndefined();
+      expect(web).not.toHaveBeenCalled();
+    });
+
+    it('refuses another nonce, a stranger, an unverified email, a bad token and an old or forged state', async () => {
+      const { app } = nativeSetup();
+      const go = async (over) => { const a = await begin(app); return (await finish(app, a, claims({ nonce: a.nonce, ...over }))).status; };
+      expect(await go({ nonce: 'other' })).toBe(401);
+      expect(await go({ nonce: undefined })).toBe(401);
+      expect(await go({ email_verified: false })).toBe(401);
+      expect(await go({ email: 'stranger@example.com' })).toBe(403);
+      const a = await begin(app);
+      expect((await finish(app, a, 'not a token')).status).toBe(401);
+      expect((await finish(app, { ...a, state: 'forged' }, claims({ nonce: a.nonce }))).status).toBe(401);
+      const now = Date.now();
+      vi.spyOn(Date, 'now').mockReturnValue(now + 601 * 1000);
+      expect((await finish(app, a, claims({ nonce: a.nonce }))).status).toBe(401);
+    });
+
+    it('keeps a picker state and a Chrome state apart', async () => {
+      const { app } = nativeSetup();
+      const a = await begin(app);
+      const cb = await request(app).get('/api/auth/google/app/callback').query({ code: 'c', state: a.state });
+      expect(cb.headers.location).toBe(`${SCHEME}://login?error=expired`);
+      const start = await request(app).post('/api/auth/google/app/start').send({});
+      const url = new URL(start.body.url);
+      const r = await finish(app, { state: url.searchParams.get('state'), bind: cookie(start, 'session_app') }, claims({ nonce: url.searchParams.get('nonce') }));
+      expect(r.status).toBe(401);
+    });
+
+    it('without it on the server, an app that asks gets Chrome\'s address', async () => {
+      const { app } = setup();
+      expect((await request(app).post('/api/auth/google/app/start').send({ native: true })).body.url).toMatch(/^https:\/\/accounts\.google\.com/);
+      expect((await request(app).post('/api/auth/google/app/native').send({})).status).toBe(404);
+      expect(checkAppSignIn({ scheme: SCHEME, redirectUri: REDIRECT, native: {} }, 'cs')).toHaveLength(1);
+      expect(checkAppSignIn({ scheme: SCHEME, redirectUri: REDIRECT, schemes: ['https'] }, 'cs')).toHaveLength(1);
+    });
+
+    it('sends Chrome back to the app that asked, among the ids in the settings only', async () => {
+      const { app } = nativeSetup({ schemes: ['com.example.second'] });
+      const from = async (scheme) => {
+        const state = new URL((await request(app).post('/api/auth/google/app/start').send({ scheme })).body.url).searchParams.get('state');
+        return (await request(app).get('/api/auth/google/app/callback').query({ state, error: 'access_denied' })).headers.location;
+      };
+      expect(await from('com.example.second')).toBe('com.example.second://login?error=cancelled');
+      expect(await from('com.evil.app')).toBe(`${SCHEME}://login?error=cancelled`);
+    });
+  });
+
   describe('page mode: a server that cannot reach Google (BLK-136)', () => {
     const PAGE = 'https://site.example.com/app-sign-in';
     const claims = (over) => JSON.stringify({ email: 'ben@example.com', email_verified: true, ...over });

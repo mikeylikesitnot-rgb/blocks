@@ -51,14 +51,57 @@ async function post(url, body, fetchFn) {
   return data;
 }
 
+const picker = (win) => { const p = win?.AppGoogle; return typeof p?.postMessage === 'function' ? p : null; };
+let asked = 0;
+const asks = new Map();
+function askPicker(message, win) {
+  const p = picker(win);
+  if (!p) return Promise.resolve({ error: 'unavailable' });
+  // One handler for all: Android's listener object has a single onmessage.
+  p.onmessage = (e) => {
+    let r;
+    try { r = JSON.parse(e.data); } catch { return; }
+    asks.get(r.id)?.(r);
+    asks.delete(r.id);
+  };
+  return new Promise((ok) => {
+    const id = String(++asked);
+    asks.set(id, ok);
+    p.postMessage(JSON.stringify({ ...message, id }));
+  });
+}
+
+/** The phone's own account picker is there for this page (BLK-143): capacitor.config.json names its Google client. */
+export const canPickGoogleAccount = (win = globalThis.window) => !!picker(win);
+/** After signing out: the next `auto` sign-in shows the accounts again. Never fails. */
+export async function forgetGoogleAccount(win = globalThis.window) { if (picker(win)) await askPicker({ clear: true }, win); }
+
 /**
- * Opens Google's sign-in in a Chrome tab. Throws when the app or server can't. Closing the tab
+ * Opens Google's sign-in: Android's account picker when the app and the server have it (BLK-143), else a
+ * Chrome tab. The picker's answer is announced like Chrome's, and closing it announces { cancelled: true }
+ * with no error. `auto` takes the account used before without a tap, if there is only one. `scheme` is this
+ * app's id when its server signs in more than one app (google.app.schemes).
+ * Throws when the app or server can't. Closing the tab
  * without finishing announces APP_SIGNIN_ERRORS.cancelled.
  */
-export async function startAppGoogleSignIn({ apiBase = '/api/auth', capacitor, fetch: fetchFn = globalThis.fetch, win = globalThis.window } = {}) {
+export async function startAppGoogleSignIn({ apiBase = '/api/auth', auto = false, scheme, capacitor, fetch: fetchFn = globalThis.fetch, win = globalThis.window } = {}) {
   const browser = plugins(capacitor).Browser;
   if (!isNativeApp(capacitor) || !browser) throw new Error('Google sign-in in the app needs a newer copy of the app.');
-  const { url } = await post(`${apiBase}/google/app/start`, {}, fetchFn);
+  const which = scheme ? { scheme } : {};
+  if (picker(win)) {
+    // A server without the picker answers with Chrome's address instead.
+    const begun = await post(`${apiBase}/google/app/start`, { ...which, native: true }, fetchFn);
+    if (begun.nonce && begun.state) {
+      const r = await askPicker({ nonce: begun.nonce, auto }, win);
+      if (r.error === 'cancelled' || r.error === 'busy') { announce({ cancelled: true }, win); return; }
+      if (r.credential) {
+        const { user } = await post(`${apiBase}/google/app/native`, { state: begun.state, credential: r.credential }, fetchFn);
+        if (announce({ user }, win)) win.location?.reload?.();
+        return;
+      }
+    }
+  }
+  const { url } = await post(`${apiBase}/google/app/start`, which, fetchFn);
   waiting = true;
   let handle = null;
   if (browser.addListener) {

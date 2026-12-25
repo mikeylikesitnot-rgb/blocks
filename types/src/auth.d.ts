@@ -21,9 +21,10 @@ export function AuthGate({ children, login, loading: loadingView }?: {
  * With Google on it also shows Google One Tap (the "Sign in as …" card, top right) for anyone already
  * signed in to Google; pass oneTap={false} to show only the button.
  * Inside the Android app (BLK-100) Google refuses its own button, so when the server has google.app
- * on, "Continue with Google" opens a Chrome tab instead and the app comes back signed in.
+ * on, "Continue with Google" opens Android's account picker (BLK-143), or a Chrome tab, and the app comes back signed in.
+ * appSignIn = { auto, scheme }: options of startAppGoogleSignIn. With auto it starts by itself, once.
  */
-export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedIn, footer, oneTap }?: {
+export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedIn, footer, oneTap, appSignIn }?: {
     appName?: any;
     logo?: any;
     subtitle?: any;
@@ -31,6 +32,7 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
     onSignedIn?: any;
     footer?: any;
     oneTap?: boolean;
+    appSignIn?: any;
 }): import("react").JSX.Element;
 /**
  * The page the Android app opens in Chrome when the server has google.app.pageUri (a server that

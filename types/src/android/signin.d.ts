@@ -7,14 +7,22 @@ export function parseAppReturn(url?: any): {
     error: any;
     ticket?: undefined;
 };
+/** After signing out: the next `auto` sign-in shows the accounts again. Never fails. */
+export function forgetGoogleAccount(win?: Window & typeof globalThis): Promise<void>;
 /**
- * Opens Google's sign-in in a Chrome tab. Throws when the app or server can't. Closing the tab
+ * Opens Google's sign-in: Android's account picker when the app and the server have it (BLK-143), else a
+ * Chrome tab. The picker's answer is announced like Chrome's, and closing it announces { cancelled: true }
+ * with no error. `auto` takes the account used before without a tap, if there is only one. `scheme` is this
+ * app's id when its server signs in more than one app (google.app.schemes).
+ * Throws when the app or server can't. Closing the tab
  * without finishing announces APP_SIGNIN_ERRORS.cancelled.
  */
-export function startAppGoogleSignIn({ apiBase, capacitor, fetch: fetchFn, win }?: {
+export function startAppGoogleSignIn({ apiBase, auto, scheme, capacitor, fetch: fetchFn, win }?: {
     apiBase?: string;
+    auto?: boolean;
     fetch?: typeof fetch;
     win?: Window & typeof globalThis;
+    scheme?: any;
     capacitor?: any;
 }): Promise<void>;
 /**
@@ -50,4 +58,5 @@ export namespace APP_SIGNIN_ERRORS {
 }
 /** How long after the tab closes a return link may still arrive (it closes the tab too). */
 export const CANCEL_GRACE_MS: 1500;
+export function canPickGoogleAccount(win?: Window & typeof globalThis): boolean;
 export function canAppGoogleSignIn(config?: any, capacitor?: any): boolean;

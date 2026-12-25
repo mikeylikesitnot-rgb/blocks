@@ -1738,6 +1738,19 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-143",
+      "name": "Android's account picker",
+      "area": "Android",
+      "status": "live",
+      "priority": "high",
+      "since": "2026-12-25",
+      "description": "Continue with Google in an Android app opens the phone's own account sheet instead of a Chrome page, with Chrome as the backup. Each site of the app gets sign-ins for its own Google client only, and one server can sign in two apps. Built for Project Hub PH-502 and PH-503. v0.136.0.",
+      "branch": "blk-143-account-picker",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }
