@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 // backup` calls fail), counts {live, restored} for the restore test.
 const SCRIPT = resolve('ops/backup.sh');
 
-function setup({ dump = 'ok', resticFail = 0, counts = { live: 10, restored: 10 }, config = {} } = {}) {
+function setup({ dump = 'ok', resticFail = 0, counts = { live: 10, restored: 10 }, ageFail = false, config = {} } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'blocks-backup-'));
   const bin = join(root, 'bin');
   const app = join(root, 'app');
@@ -50,6 +50,8 @@ case "$1" in
   snapshots) echo "abcd1234 2026-11-20 host" ;;
 esac
 exit 0`);
+  // Marks its output, so a test can tell an encrypted copy from a plain one.
+  stub('age', `[ "$1 $3" = "-r -o" ] || exit 2\n{ echo LOCKED; wc -c < "$5"; } > "$4"${ageFail ? '\nexit 1' : ''}`);
   stub('curl', 'exit 0');
   const cfg = {
     NAME: 'testapp',
@@ -178,6 +180,37 @@ describe.skipIf(process.platform === 'win32')('ops/backup.sh', () => {
     expect(r.status, r.stdout + r.stderr).toBe(0);
     expect(t.days()).toHaveLength(2);
     expect(t.days()[0]).toBe('2020-01-03');
+  });
+
+  it('LOCAL_ENCRYPT_TO: one locked file a night, and nothing readable left behind', () => {
+    const t = setup({ config: { LOCAL_ENCRYPT_TO: 'age1test', KEEP_LOCAL: '2' } });
+    for (const d of ['2020-01-01', '2020-01-02']) mkdirSync(join(t.cfg.LOCAL_DIR, d), { recursive: true });
+    const r = t.run();
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(t.calls()).toMatch(/restic backup .*\/current /);
+    expect(t.days()).toHaveLength(2);
+    expect(t.days()[0]).toBe('2020-01-02'); // older readable nights still age out
+    expect(t.days()[1]).toMatch(/^20\d\d-\d\d-\d\d\.tar\.age$/);
+    expect(readFileSync(join(t.cfg.LOCAL_DIR, t.days()[1]), 'utf8')).toMatch('LOCKED');
+    expect(readdirSync(t.cfg.LOCAL_DIR).filter((f) => f !== '.lock').sort()).toEqual(t.days());
+    expect(statSync(t.cfg.LOCAL_DIR).mode & 0o777).toBe(0o700);
+    expect(statSync(join(t.cfg.LOCAL_DIR, t.days()[1])).mode & 0o777).toBe(0o600);
+  });
+
+  it('LOCAL_ENCRYPT_TO: a failure is reported and leaves nothing readable', () => {
+    for (const opts of [{ ageFail: true }, { resticFail: 3 }]) {
+      const t = setup({ ...opts, config: { LOCAL_ENCRYPT_TO: 'age1test' } });
+      const r = t.run();
+      expect(r.status).not.toBe(0);
+      expect(t.calls()).toMatch('/uuid/fail');
+      expect(readdirSync(t.cfg.LOCAL_DIR).filter((f) => f !== '.lock')).toEqual([]);
+    }
+  });
+
+  it('refuses a LOCAL_ENCRYPT_TO that is not a public key', () => {
+    const r = setup({ config: { LOCAL_ENCRYPT_TO: 'AGE-SECRET-KEY-1X' } }).run();
+    expect(r.status).not.toBe(0);
+    expect(r.stdout).toMatch('must be an age public key');
   });
 
   it('works without a database or a healthcheck', () => {

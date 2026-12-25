@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "type": "improvement",
+  "feature": "BLK-022",
+  "title": "Server backups can be locked",
+  "summary": "The nightly copies kept on the server could be read by anyone who got hold of the files. An app can now lock each one so only its private key opens it."
+}

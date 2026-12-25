@@ -630,7 +630,11 @@ Set up an app once, on the VPS:
 3. `set -a; . ~/.config/<app>-backup/env; set +a; restic init` once.
    rclone's `gdrive` remote (scope `drive.file`) is shared by every app.
 4. Create a healthchecks.io check (daily, 1 h grace) and set `HC_PING_URL`.
-5. Add the cron line from the header, then run it once by hand with
+5. Optional, for apps with customer data: `apt install age` and set
+   `LOCAL_ENCRYPT_TO` to an age public key. Each night's copy on the VPS is then
+   one `<date>.tar.age`, which only the private key opens. Keep that key in the
+   password manager, never on the VPS.
+6. Add the cron line from the header, then run it once by hand with
    `RESTORE_TEST=1` and read the log: it should end `restore test ok` and
    `backup done`.
 

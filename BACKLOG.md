@@ -43,6 +43,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-24: v0.130.0 `ops/backup.sh` can encrypt its local copies (BLK-022): set `LOCAL_ENCRYPT_TO` to an age public key; local backup files are now private to the account either way. For AutoDealer first.
 - 2026-12-24: v0.125.0 Picture editing tools (BLK-129): `@mn/blocks/image` (word selection, private-detail finder, turn, resize, markup), `/image/ocr` and `/image/codes`. Used by Project Hub Images and SnagIt.
 - 2026-12-24: v0.124.0 Switchboard client (BLK-127): `@mn/blocks/server/switchboard` (one token per app, encrypted retry queue on Postgres or SQLite, `mailer()` drop-in) and `pushSender({ deliver })`
 - 2026-12-24: v0.121.3 vps-ssh.sh (BLK-093): `debian-208` is now vm3632 (208.113.218.106), with its host key pinned and each computer's own `id_ed25519`; an entry that still points to another address is named with its fix instead of getting a second block ssh never reads
