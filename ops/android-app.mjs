@@ -82,7 +82,8 @@ export function capacitorConfig({ id, name, url }) {
     webDir: OFFLINE_DIR,
     server: { url: server, cleartext: server.startsWith('http://') },
     // Capacitor keeps only this server in the app; links to other sites open in Chrome.
-    android: { allowMixedContent: false },
+    // resolveServiceWorkerRequests: a service worker's requests would skip MainActivity's guard on Capacitor's file routes.
+    android: { allowMixedContent: false, resolveServiceWorkerRequests: false },
     // They'd let any page of the app send the web view's cookies anywhere (docs/decisions/android.md).
     plugins: { CapacitorHttp: { disabled: true }, CapacitorCookies: { disabled: true } },
   };

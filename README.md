@@ -1036,7 +1036,7 @@ Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-gu
 **v0.136.0 Android's account picker (BLK-143).** No breaking changes. `google.app.native`, `LoginPage appSignIn`,
 `canPickGoogleAccount` and `forgetGoogleAccount`. An app set up earlier copies `AppGoogle.java`, `Downloads.java`, `MainActivity.java`
 (if you haven't changed it) and `proguard-rules.pro` from `ops/android/template`, and adds the three `AppGoogle` lines of its `build.gradle`; without them sign-in stays in Chrome. Also add `"CapacitorHttp": { "disabled": true }, "CapacitorCookies": { "disabled": true }` under `plugins` in
-`capacitor.config.json` (needed before `server.allowNavigation` lists a second site; docs/decisions/android.md).
+`capacitor.config.json`, and `"resolveServiceWorkerRequests": false` under `android` (needed before `server.allowNavigation` lists a second site; docs/decisions/android.md).
 
 **v0.135.0 Checks side by side (BLK-142).** No breaking changes. `ops/lanes.sh` runs a repo's checks at the same time from its
 `scripts/ci-local.sh`: `lanes_start`, one `lane <name> <command>` per check, `lanes_wait || exit 1`, and `lanes_finish` as the last line (a script that

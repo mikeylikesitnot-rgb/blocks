@@ -211,6 +211,7 @@ describe('android-app setup', () => {
     expect(t('MainActivity.java')).toContain('AppGoogle.attach(');
     // Two sites in one app can't reach each other through Capacitor.
     expect(capacitorConfig(OPTS).plugins).toEqual({ CapacitorHttp: { disabled: true }, CapacitorCookies: { disabled: true } });
+    expect(capacitorConfig(OPTS).android.resolveServiceWorkerRequests).toBe(false);
     expect(t('MainActivity.java')).toContain('startsWith("/_capacitor_")');
     expect(t('Downloads.java')).toContain('page.startsWith(origin + "/")');
     expect(t('build.gradle')).toContain('com.google.android.libraries.identity.googleid:googleid');
