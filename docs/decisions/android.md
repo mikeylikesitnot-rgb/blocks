@@ -45,13 +45,16 @@ share-into-app. Capacitor can, and it keeps one interface to maintain, not a nat
 - Shortcuts and widgets (`AppActions`, v0.131.0): the intent `<app id>.DO` with a name reaches the page
   as `onAppAction`. The launcher activity is exported, so any app can send one: a name may open a
   screen, never save, send or delete. A launch from the recent apps list doesn't repeat it.
+  The app keeps the last tap until the page says it had it, or a listener that stops early would lose it.
 - Camera without a file input (`AppCamera`, `takePhoto`, v0.131.0): a web view opens a file input only
   on a tap inside the page, and a widget tap isn't one. Photos stay in the app's cache until the page
   says it saved them, because Android often closes the app behind the camera; `leftPhoto` hands over
-  what was left, for a day.
+  what was left, for a day. One camera at a time: Capacitor knows only a plugin's last call, so with two
+  open the first would answer for the second and delete its photo.
 - App lock (`AppLock`, `AppLockSwitch`, v0.131.0): fingerprint, face or the phone's PIN on open and after
   5 minutes away. It hides the web view and the app's picture in the recent apps list. It keeps out
-  someone holding the unlocked phone; it doesn't encrypt anything and isn't a second sign-in.
+  someone holding the unlocked phone; it doesn't encrypt anything and isn't a second sign-in. Taking the phone's screen lock off (which needs
+  its PIN) turns this off too: there is nothing left to ask for.
 
 **Two apps in one repo** (`--dir`, `--out`, `--own-version`, v0.131.0, for Papers next to Project Hub):
 the second app's version code counts only commits that touched its folder, else every deploy would

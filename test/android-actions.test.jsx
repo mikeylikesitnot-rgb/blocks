@@ -20,6 +20,17 @@ describe('shortcuts and widgets (BLK-136)', () => {
     fire({ name: 'photo' });
     expect(cb).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(remove).toHaveBeenCalled());
+    // A tap that waited: a listener stopped before it came leaves it for the next, which gets it once.
+    let pending = { id: 'x1', name: 'scan' };
+    const AppActions = { addListener: (_n, fn) => { fire = fn; return Promise.resolve({ remove }); }, take: async () => ({ action: pending }), done: vi.fn(async () => { pending = undefined; }) };
+    const first = vi.fn(), second = vi.fn();
+    onAppAction(first, { capacitor: app({ AppActions }) })();
+    onAppAction(second, { capacitor: app({ AppActions }) });
+    fire({ id: 'x1', name: 'scan' });
+    await waitFor(() => expect(AppActions.done).toHaveBeenCalledWith({ id: 'x1' }));
+    await Promise.resolve();
+    expect(first).not.toHaveBeenCalled();
+    expect(second.mock.calls).toEqual([['scan']]);
     for (const c of [browser, app({})]) expect(() => onAppAction(cb, { capacitor: c })()).not.toThrow();
   });
 });
@@ -27,7 +38,7 @@ describe('shortcuts and widgets (BLK-136)', () => {
 describe('the camera without a file input (BLK-136)', () => {
   const camera = (over) => ({
     take: vi.fn(async () => ({ photo: { key: 'k', size: 5, takenAt: Date.UTC(2026, 11, 24, 12) } })),
-    left: vi.fn(async () => ({ photo: null })),
+    left: vi.fn(async () => ({ photos: [] })),
     read: vi.fn(async ({ offset, length }) => ({ data: btoa('hello'.slice(offset, offset + length)) })),
     done: vi.fn(async () => {}), ...over,
   });
@@ -49,11 +60,18 @@ describe('the camera without a file input (BLK-136)', () => {
     await expect(takePhoto(async () => { throw new Error('full'); }, { capacitor: app({ AppCamera }) })).rejects.toThrow('full');
     expect(AppCamera.done).not.toHaveBeenCalled();
   });
+  it('hands over every photo left behind, oldest first, past one that fails', async () => {
+    const AppCamera = camera({ left: async () => ({ photos: ['a', 'b', 'c'].map((key) => ({ key, size: 5, takenAt: 1 })) }) });
+    const seen = [];
+    await expect(leftPhoto(async (_f, p) => { seen.push([p.key, p.last]); if (p.key === 'a') throw new Error('full'); }, { capacitor: app({ AppCamera }) })).rejects.toThrow('full');
+    expect(seen).toEqual([['a', false], ['b', false], ['c', true]]);
+    expect(AppCamera.done.mock.calls.map(([d]) => d.key)).toEqual(['b', 'c']);
+  });
   it('closing the camera is not an error; a browser has none', async () => {
     const cb = vi.fn();
     expect(await takePhoto(cb, { capacitor: app({ AppCamera: camera({ take: async () => ({ photo: null }) }) }) })).toBeNull();
-    expect(await leftPhoto(cb, { capacitor: app({ AppCamera: camera() }) })).toBeNull();
-    expect(await leftPhoto(cb, { capacitor: browser })).toBeNull();
+    expect(await leftPhoto(cb, { capacitor: app({ AppCamera: camera() }) })).toEqual([]);
+    expect(await leftPhoto(cb, { capacitor: browser })).toEqual([]);
     expect(cb).not.toHaveBeenCalled();
     expect(canTakePhoto(browser)).toBe(false);
     await expect(takePhoto(cb, { capacitor: browser })).rejects.toThrow(/no camera/);

@@ -56,9 +56,10 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (!created) return;
         alertTapped(intent);
         shared(intent);
-        if (created) action(intent);
+        action(intent);
     }
 
     @Override

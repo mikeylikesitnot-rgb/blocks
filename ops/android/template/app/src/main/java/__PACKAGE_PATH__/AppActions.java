@@ -4,11 +4,14 @@ import android.content.Context;
 import android.content.Intent;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.UUID;
 
 /**
  * A tap on an icon shortcut or a home screen widget, handed to the page as one "action" event
- * (onAppAction in @mn/blocks/android), kept until the page listens. It carries only a name, such as
+ * (onAppAction in @mn/blocks/android), kept until the page says it acted on it (done). It carries only a name, such as
  * "photo"; the page decides what the names it knows do. Any app can send this intent, so an action
  * may open something but must never save, send or delete.
  */
@@ -16,6 +19,9 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 public class AppActions extends Plugin {
 
     static final String DO = "do";
+    private static final Object LOCK = new Object();
+    /** The last tap the page has not acted on. */
+    private static JSObject pending;
 
     /** The intent for one action. A widget gives each PendingIntent its own request code: Android tells them apart by that, not by the name. */
     static Intent intent(Context context, String name) {
@@ -31,7 +37,24 @@ public class AppActions extends Plugin {
         String name = intent.getStringExtra(DO);
         if (name == null || !name.matches("[a-z][a-z0-9-]{0,31}")) return;
         JSObject action = new JSObject();
+        action.put("id", UUID.randomUUID().toString());
         action.put("name", name);
-        notifyListeners("action", action, true);
+        synchronized (LOCK) { pending = action; }
+        notifyListeners("action", action);
+    }
+
+    /** {action: {id, name}} still waiting, if any: the tap that started the app comes this way. */
+    @PluginMethod
+    public void take(PluginCall call) {
+        JSObject out = new JSObject();
+        synchronized (LOCK) { if (pending != null) out.put("action", pending); }
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void done(PluginCall call) {
+        String id = call.getString("id", "");
+        synchronized (LOCK) { if (pending != null && id.equals(pending.getString("id"))) pending = null; }
+        call.resolve();
     }
 }

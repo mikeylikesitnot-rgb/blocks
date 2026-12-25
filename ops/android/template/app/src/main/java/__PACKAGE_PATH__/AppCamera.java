@@ -8,6 +8,7 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.FileProvider;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -16,6 +17,8 @@ import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
 import java.io.RandomAccessFile;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.UUID;
 
 /**
@@ -30,6 +33,11 @@ public class AppCamera extends Plugin {
     static final int MAX_CHUNK = 1024 * 1024;
     static final long KEEP_MS = 24L * 60 * 60 * 1000;
 
+    /** One camera at a time: Capacitor remembers only a plugin's last call, so a second one would get the first one's photo. */
+    private boolean busy;
+    /** The photo the camera is writing now. */
+    private String current;
+
     private File folder() {
         return new File(new File(getContext().getCacheDir(), "camera"), "shots");
     }
@@ -37,6 +45,10 @@ public class AppCamera extends Plugin {
     /** {photo: {key, size} | null}: null when the camera was closed without a photo. */
     @PluginMethod
     public void take(PluginCall call) {
+        synchronized (this) {
+            if (busy) { call.reject("The camera is already opening.", "busy"); return; }
+            busy = true;
+        }
         // Behind the app lock the camera waits until the app is open.
         AppLock.whenOpen(() -> open(call));
     }
@@ -45,6 +57,7 @@ public class AppCamera extends Plugin {
         Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
         File folder = folder();
         if (intent.resolveActivity(getContext().getPackageManager()) == null || (!folder.exists() && !folder.mkdirs())) {
+            free();
             call.reject("This phone has no camera app.", "none");
             return;
         }
@@ -54,15 +67,23 @@ public class AppCamera extends Plugin {
         intent.setClipData(ClipData.newRawUri("", uri));
         intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
         call.getData().put("key", key);
+        synchronized (this) { current = key; }
         try {
             startActivityForResult(call, intent, "taken");
         } catch (RuntimeException e) {
+            free();
             call.reject("The camera didn't open.", "failed");
         }
     }
 
+    private synchronized void free() {
+        busy = false;
+        current = null;
+    }
+
     @ActivityCallback
     private void taken(PluginCall call, ActivityResult result) {
+        free();
         if (call == null) return;
         File file = file(call.getString("key"));
         JSObject out = new JSObject();
@@ -75,17 +96,23 @@ public class AppCamera extends Plugin {
         call.resolve(out);
     }
 
-    /** The newest photo the page never had, from the last day; older ones go. */
+    /** {photos: [{key, size, takenAt}]}: the last day's photos the page never had, oldest first; older ones go. */
     @PluginMethod
     public void left(PluginCall call) {
-        File newest = null;
+        String writing;
+        synchronized (this) { writing = current; }
+        JSArray photos = new JSArray();
         File[] all = folder().listFiles();
-        if (all != null) for (File f : all) {
-            if (f.length() == 0 || System.currentTimeMillis() - f.lastModified() > KEEP_MS) f.delete();
-            else if (newest == null || f.lastModified() > newest.lastModified()) newest = f;
+        if (all != null) {
+            Arrays.sort(all, Comparator.comparingLong(File::lastModified));
+            for (File f : all) {
+                if (f.getName().equals(writing)) continue;
+                if (f.length() == 0 || System.currentTimeMillis() - f.lastModified() > KEEP_MS) f.delete();
+                else photos.put(photo(f));
+            }
         }
         JSObject out = new JSObject();
-        out.put("photo", newest == null ? JSObject.NULL : photo(newest));
+        out.put("photos", photos);
         call.resolve(out);
     }
 

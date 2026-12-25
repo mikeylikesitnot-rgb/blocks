@@ -735,15 +735,18 @@ onShared(({ text, subject, files, left }) => openCompose({ text, subject, files 
 
 A server that can't reach Google (no way out to the network) uses a page instead of a secret and a redirect URI
 (BLK-136): `app: { scheme: 'com.example.staff', pageUri: 'https://staff.example.com/app-sign-in' }`, with
-`<AppSignInPage appName="Staff" />` at that address. The page's site must be an authorised JavaScript origin of the
+`<AppSignInPage appName="Staff" />` at that address. It also needs its own `google.verify(idToken) -> claims`: the default one
+fetches Google's public keys, which this server can't, so every sign-in would fail. Yours must check the signature (with keys
+another program leaves for it), the issuer, the audience (your client id) and the expiry. The page's site must be an authorised JavaScript origin of the
 client, which the web button already needs.
 
 ### Shortcuts, widgets, camera and lock
 
 ```jsx
 import { onAppAction, takePhoto, leftPhoto, AppLockSwitch } from '@mn/blocks/android';
-onAppAction((name) => { if (name === 'photo') void takePhoto(savePhoto); });   // a shortcut or widget tap
-void leftPhoto(savePhoto);                                                     // once at startup
+// In a component that shows only once someone is signed in: a tap waits in the app until this listens.
+useEffect(() => onAppAction((name) => { if (name === 'photo') void takePhoto(savePhoto); }), []);   // a shortcut or widget tap
+useEffect(() => { void leftPhoto(savePhoto); }, []);                          // photos not saved last time
 <AppLockSwitch />                                                              // in Settings: fingerprint, face or PIN
 ```
 

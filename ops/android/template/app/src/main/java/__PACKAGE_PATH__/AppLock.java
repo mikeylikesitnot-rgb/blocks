@@ -14,6 +14,7 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
@@ -43,6 +44,8 @@ public class AppLock extends Plugin {
     private static long leftAt;
     private static final ArrayList<Runnable> waiting = new ArrayList<>();
     private View cover;
+    /** While covered, Back leaves the app: the page behind it must not hear it. */
+    private OnBackPressedCallback back;
     private boolean asking;
     private long closedAt;
 
@@ -73,6 +76,13 @@ public class AppLock extends Plugin {
     protected void handleOnStart() {
         super.handleOnStart();
         if (!on) return;
+        // The screen lock went while the app was running: asking could only fail, and the cover would stay for good.
+        if (!available()) {
+            save(false);
+            secure();
+            unlock();
+            return;
+        }
         if (open && leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > AWAY_MS) open = false;
         leftAt = 0;
         if (!open) cover();
@@ -111,8 +121,8 @@ public class AppLock extends Plugin {
             ask(ok -> {
                 if (!ok) { call.reject("Not changed.", "cancelled"); return; }
                 save(want);
-                open = true;
                 secure();
+                unlock();
                 status(call);
             });
         });
@@ -151,6 +161,7 @@ public class AppLock extends Plugin {
         if (cover != null) {
             ((ViewGroup) cover.getParent()).removeView(cover);
             cover = null;
+            back.remove();
             getBridge().getWebView().setVisibility(View.VISIBLE);
         }
         ArrayList<Runnable> now = new ArrayList<>(waiting);
@@ -197,6 +208,11 @@ public class AppLock extends Plugin {
         box.addView(title);
         box.addView(button, at);
         cover = box;
+        back = new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() { getActivity().moveTaskToBack(true); }
+        };
+        getActivity().getOnBackPressedDispatcher().addCallback(back);
         getActivity().addContentView(box, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 }
