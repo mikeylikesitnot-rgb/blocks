@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "type": "fix",
+  "feature": "BLK-093",
+  "title": "The deploy check really signs in to the server",
+  "summary": "The check used to say \"ready\" even when the server refused this computer. It now signs in, and says what to fix when it can't."
+}

@@ -43,6 +43,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-24: v0.130.1 `ops/vps-ssh.sh check` really signs in (BLK-093): it said "ready" while the server refused the login. It now looks at the key file the alias names and says whether the key was refused, is locked with a passphrase, or the server could not be reached.
 - 2026-12-24: v0.130.0 `ops/backup.sh` can encrypt its local copies (BLK-022): set `LOCAL_ENCRYPT_TO` to an age public key; local backup files are now private to the account either way. For AutoDealer first.
 - 2026-12-24: v0.125.0 Picture editing tools (BLK-129): `@mn/blocks/image` (word selection, private-detail finder, turn, resize, markup), `/image/ocr` and `/image/codes`. Used by Project Hub Images and SnagIt.
 - 2026-12-24: v0.124.0 Switchboard client (BLK-127): `@mn/blocks/server/switchboard` (one token per app, encrypted retry queue on Postgres or SQLite, `mailer()` drop-in) and `pushSender({ deliver })`

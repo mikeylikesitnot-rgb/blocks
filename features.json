@@ -1124,7 +1124,7 @@
       "area": "Ops",
       "status": "live",
       "since": "2026-12-14",
-      "description": "titleParts: standard tab names for list, record, edit, new, search, settings, sign-in, not-found and error pages. checkTabSetup (@mn/blocks/tab-check) for an app test. ops/vps-ssh.sh sets up and checks VPS SSH with a pinned host key. ops/bump-blocks.mjs moves an app to a Blocks release.",
+      "description": "titleParts: standard tab names for list, record, edit, new, search, settings, sign-in, not-found and error pages. checkTabSetup (@mn/blocks/tab-check) for an app test. ops/vps-ssh.sh sets up and checks VPS SSH with a pinned host key; the check really signs in. ops/bump-blocks.mjs moves an app to a Blocks release.",
       "branch": "deploy-kit-release",
       "spec": "docs/tab-titles.md",
       "mockup": null,
