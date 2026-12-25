@@ -1033,6 +1033,13 @@ Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-gu
 
 **v0.124.0 Switchboard client.** No breaking changes. `@mn/blocks/server/switchboard`: `createSwitchboard({ url, token, secret, store })` sends email, Slack, alerts, texts and push through Switchboard, and keeps what it can't deliver in your database until it can. `pushSender` takes `deliver` in place of `serviceAccount`. Why: docs/decisions/switchboard.md.
 
+**v0.136.1 The VPS's details are out of this repo (BLK-144).** `ops/vps-ssh.sh` no longer holds the server's address, user and key
+fingerprint: this repo is public. It reads one line, `alias|host|user|key file|SHA256:fingerprint`, from `$VPS_HOSTS_FILE`, the app's
+`ops/vps-hosts` (its own private repo) or `~/.config/blocks/vps-hosts`. **Before bumping AutoDealer or TuroApp, add their
+`ops/vps-hosts`.** Without it `check` still signs in through the `~/.ssh/config` entry, but no longer compares the pinned
+fingerprint, and `setup` stops and says what to write. Tests now run on nodemailer 10.6 (7.x has known holes): an app on an older one
+should install `nodemailer@^10.6`.
+
 **v0.136.0 Android's account picker (BLK-143).** No breaking changes. `google.app.native`, `LoginPage appSignIn`,
 `canPickGoogleAccount` and `forgetGoogleAccount`. An app set up earlier copies `AppGoogle.java`, `Downloads.java`, `MainActivity.java`
 (if you haven't changed it) and `proguard-rules.pro` from `ops/android/template`, and adds the three `AppGoogle` lines of its `build.gradle`; without them sign-in stays in Chrome. Also add `"CapacitorHttp": { "disabled": true }, "CapacitorCookies": { "disabled": true }` under `plugins` in

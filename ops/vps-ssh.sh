@@ -12,14 +12,21 @@
 # An app's deploy.sh runs `check` first (skip it when DEPLOY_HOST overrides the alias):
 #   [ -n "$DEPLOY_HOST" ] || bash node_modules/@mn/blocks/ops/vps-ssh.sh check || exit 1
 #
+# Blocks is a public repo, so the server's details are not in this file. They are one line,
+#   alias|host|user|key file (in the ssh dir)|ED25519 host key fingerprint (SHA256:...)
+# in the first of these that exists:
+#   $VPS_HOSTS_FILE                  a path you give
+#   <app>/ops/vps-hosts              in the app's own private repo: every computer gets it with git
+#   ~/.config/blocks/vps-hosts       this computer only
+# Without one, `check` uses what ~/.ssh/config already says for the alias. It still signs in with
+# strict host key checking, but can't tell you the server moved or compare the pinned fingerprint,
+# and `setup` can't run.
+#
 # The private key (~/.ssh/<key>) is never in a repo. Each computer has its own; its .pub
 # line goes in the VPS's ~/.ssh/authorized_keys.
 # Works in macOS bash 3.2, Linux and Git Bash on Windows. Tests point it elsewhere with
 # VPS_SSH_DIR (default ~/.ssh).
 set -u
-
-# alias | host | user | key file (in the ssh dir) | ED25519 host key fingerprint
-HOSTS="debian-208|208.113.218.106|debian|id_ed25519|SHA256:vBUHHUZoXXMeeuJoEWX9syP87Nem+EpzD1Uw5Ej4u5c"
 
 SSH_DIR="${VPS_SSH_DIR:-$HOME/.ssh}"
 CONFIG="$SSH_DIR/config"
@@ -28,17 +35,46 @@ SELF="bash node_modules/@mn/blocks/ops/vps-ssh.sh"
 
 cmd="${1:-check}"
 alias="${2:-debian-208}"
-row=""
-for r in $HOSTS; do
-  case "$r" in "$alias|"*) row="$r" ;; esac
-done
-if [ -z "$row" ]; then
-  echo "vps-ssh: unknown host alias '$alias' (known: $(for r in $HOSTS; do printf '%s ' "${r%%|*}"; done))" >&2
-  exit 1
+
+# Installed, this script is <app>/node_modules/@mn/blocks/ops/vps-ssh.sh.
+APP_HOSTS="$(cd "$(dirname "$0")/../../../.." 2>/dev/null && pwd)/ops/vps-hosts"
+MY_HOSTS="${XDG_CONFIG_HOME:-$HOME/.config}/blocks/vps-hosts"
+HOSTS_FILE=""
+if [ -n "${VPS_HOSTS_FILE:-}" ]; then
+  [ -f "$VPS_HOSTS_FILE" ] || { echo "vps-ssh: VPS_HOSTS_FILE is $VPS_HOSTS_FILE, which does not exist" >&2; exit 1; }
+  HOSTS_FILE="$VPS_HOSTS_FILE"
+elif [ -f "$APP_HOSTS" ]; then HOSTS_FILE="$APP_HOSTS"
+elif [ -f "$MY_HOSTS" ]; then HOSTS_FILE="$MY_HOSTS"
 fi
-IFS='|' read -r _ HOST USER KEY FP <<EOF
-$row
-EOF
+
+ssh_says() { ssh -G -F "$CONFIG" "$alias" 2>/dev/null | awk -v k="$1" '$1 == k { print $2; exit }'; }
+
+HOST="" USER="" KEY="" FP=""
+if [ -n "$HOSTS_FILE" ]; then
+  known=""
+  while IFS='|' read -r a h u k f || [ -n "$a" ]; do
+    case "$a" in ''|'#'*) continue ;; esac
+    known="$known$a "
+    [ "$a" = "$alias" ] || continue
+    HOST="$h" USER="$u" KEY="$k" FP=$(printf '%s' "$f" | tr -d '[:space:]')
+  done < "$HOSTS_FILE"
+  if [ -z "$known" ] || { [ -z "$HOST" ] && [ -n "$known" ]; }; then
+    echo "vps-ssh: unknown host alias '$alias' in $HOSTS_FILE (known: ${known% })" >&2
+    exit 1
+  fi
+  case "$USER|$KEY|$FP" in
+    ?*"|"?*"|SHA256:"?*) ;;
+    *) echo "vps-ssh: the '$alias' line in $HOSTS_FILE must be alias|host|user|key file|SHA256:fingerprint" >&2; exit 1 ;;
+  esac
+else
+  HOST=$(ssh_says hostname)
+  # `ssh -G` answers with the alias itself when there is no entry for it.
+  if [ "$cmd" = setup ] || [ -z "$HOST" ] || [ "$HOST" = "$alias" ]; then
+    echo "vps-ssh: the server's details are not on this computer; put this line in $MY_HOSTS (or ops/vps-hosts in the app's private repo): $alias|<host>|<user>|id_ed25519|SHA256:<the server's ED25519 fingerprint>" >&2
+    exit 1
+  fi
+  USER=$(ssh_says user)
+fi
 
 # The fingerprint(s) known_hosts holds for the host, one per line.
 known_fps() {
@@ -85,7 +121,7 @@ login() {
 # Prints the first problem and returns 1 (2 for a changed server key), or returns 0.
 problems() {
   local got key
-  got=$(ssh -G -F "$CONFIG" "$alias" 2>/dev/null | awk '$1 == "hostname" { print $2; exit }')
+  got=$(ssh_says hostname)
   if [ "$got" != "$HOST" ]; then
     if [ "$got" != "$alias" ]; then
       echo "vps-ssh: '$alias' in $CONFIG points to $got, but the VPS is now $HOST; change HostName to $HOST and IdentityFile to ~/.ssh/$KEY"
@@ -102,10 +138,15 @@ problems() {
   local fps
   fps=$(known_fps)
   if [ -z "$fps" ]; then
+    # Without the pinned fingerprint there is nothing safe to compare a new key with.
+    if [ -z "$FP" ]; then
+      echo "vps-ssh: the server's key for $HOST is not saved yet; put the server's line in $MY_HOSTS, then run: $SELF setup"
+      return 1
+    fi
     echo "vps-ssh: the server's key for $HOST is not saved yet; run: $SELF setup"
     return 1
   fi
-  if ! printf '%s\n' "$fps" | grep -qxF "$FP"; then
+  if [ -n "$FP" ] && ! printf '%s\n' "$fps" | grep -qxF "$FP"; then
     echo "vps-ssh: STOP. known_hosts holds a different key for $HOST than the pinned $FP. Find out why before deploying (server rebuilt? someone in between?); do not just delete the line."
     return 2
   fi
@@ -161,7 +202,7 @@ case "$cmd" in
     echo "$msg" >&2; exit $rc
     ;;
   setup)
-    got=$(ssh -G -F "$CONFIG" "$alias" 2>/dev/null | awk '$1 == "hostname" { print $2; exit }')
+    got=$(ssh_says hostname)
     # An entry for another address (the VPS moved) is changed by hand: ssh uses the first
     # match, so a second block below it would never be read.
     if [ -n "$got" ] && [ "$got" != "$HOST" ] && [ "$got" != "$alias" ]; then

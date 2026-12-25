@@ -8,11 +8,15 @@ import { describe, expect, it } from 'vitest';
 // ssh, which passes `ssh -G` (reads the config) to the real one and never connects anywhere.
 const SCRIPT = resolve('ops/vps-ssh.sh');
 const REAL_SSH = spawnSync('sh', ['-c', 'command -v ssh'], { encoding: 'utf8' }).stdout.trim();
-const READY = 'Host debian-208\n    HostName 208.113.218.106\n    User debian\n    IdentityFile ~/.ssh/deploy_key\n';
-const DENIED = 'debian@208.113.218.106: Permission denied (publickey).';
-const REAL = '208.113.218.106 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBnPLHF8WaaMs2LuDxHkhpyssDqMX972HF238k3L6X9q';
+// A made-up server: the real one is in no public file (BLK-144).
+const IP = '203.0.113.10';
+const READY = 'Host debian-208\n    HostName 203.0.113.10\n    User debian\n    IdentityFile ~/.ssh/deploy_key\n';
+const DENIED = 'debian@203.0.113.10: Permission denied (publickey).';
+const REAL = otherKey();
+const FINGERPRINT = spawnSync('ssh-keygen', ['-lf', '-'], { input: REAL + '\n', encoding: 'utf8' }).stdout.split(' ')[1];
+const LINE = `# servers\ndebian-208|${IP}|debian|id_ed25519|${FINGERPRINT}\n`;
 
-function setup({ key = true, config = 'Host *\n    IdentityFile ~/.ssh/id_ed25519\n', scan = REAL, login = '' } = {}) {
+function setup({ key = true, config = 'Host *\n    IdentityFile ~/.ssh/id_ed25519\n', scan = REAL, login = '', hosts = LINE } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'blocks-vps-'));
   const dir = join(root, 'ssh');
   const bin = join(root, 'bin');
@@ -22,6 +26,8 @@ function setup({ key = true, config = 'Host *\n    IdentityFile ~/.ssh/id_ed2551
   writeFileSync(join(root, 'scan'), scan + '\n');
   writeFileSync(join(bin, 'ssh-keyscan'), '#!/bin/sh\ncat "' + join(root, 'scan') + '"\n');
   chmodSync(join(bin, 'ssh-keyscan'), 0o755);
+  // The server's line, given with VPS_HOSTS_FILE; null = none anywhere.
+  if (hosts != null) writeFileSync(join(root, 'vps-hosts'), hosts);
   // `login`: '' signs in, anything else is ssh's error message.
   writeFileSync(join(root, 'login'), login);
   writeFileSync(join(bin, 'ssh'), `#!/bin/sh
@@ -32,15 +38,19 @@ cat "${root}/login" >&2; exit 255
 `);
   chmodSync(join(bin, 'ssh'), 0o755);
   const logins = () => (existsSync(join(root, 'logins')) ? readFileSync(join(root, 'logins'), 'utf8').split('\n').filter(Boolean) : []);
-  const run = (...args) => spawnSync('bash', [SCRIPT, ...args], { encoding: 'utf8', env: { ...process.env, VPS_SSH_DIR: dir, PATH: bin + ':' + process.env.PATH } });
-  return { dir, run, logins };
+  const env = { ...process.env, VPS_SSH_DIR: dir, XDG_CONFIG_HOME: join(root, 'config'), PATH: bin + ':' + process.env.PATH };
+  delete env.VPS_HOSTS_FILE;
+  if (hosts != null) env.VPS_HOSTS_FILE = join(root, 'vps-hosts');
+  const runAt = (script, extra, ...args) => spawnSync('bash', [script, ...args], { encoding: 'utf8', env: { ...env, ...extra } });
+  const run = (...args) => runAt(SCRIPT, {}, ...args);
+  return { root, dir, run, runAt, logins };
 }
 
 function otherKey() {
   const root = mkdtempSync(join(tmpdir(), 'blocks-vps-key-'));
   spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', join(root, 'k')]);
   const pub = readFileSync(join(root, 'k.pub'), 'utf8').trim().split(' ');
-  return '208.113.218.106 ' + pub[0] + ' ' + pub[1];
+  return '203.0.113.10 ' + pub[0] + ' ' + pub[1];
 }
 
 describe('vps-ssh.sh', () => {
@@ -58,7 +68,7 @@ describe('vps-ssh.sh', () => {
     const cfg = readFileSync(join(dir, 'config'), 'utf8');
     expect(cfg.indexOf('Host debian-208')).toBeGreaterThanOrEqual(0);
     expect(cfg.indexOf('Host debian-208')).toBeLessThan(cfg.indexOf('Host *'));
-    expect(cfg).toMatch(/HostName 208\.113\.218\.106\n    User debian\n    IdentityFile ~\/\.ssh\/id_ed25519/);
+    expect(cfg).toMatch(/HostName 203\.0\.113\.10\n    User debian\n    IdentityFile ~\/\.ssh\/id_ed25519/);
     expect(readFileSync(join(dir, 'known_hosts'), 'utf8')).toContain(REAL);
     expect(run('check').stdout).toMatch(/debian-208 ready/);
     // Running setup again changes nothing.
@@ -87,7 +97,7 @@ describe('vps-ssh.sh', () => {
     for (const cmd of ['check', 'setup']) {
       const r = run(cmd);
       expect(r.status).toBe(1);
-      expect(r.stderr).toMatch(/points to 192\.0\.2\.1.*change HostName to 208\.113\.218\.106/);
+      expect(r.stderr).toMatch(/points to 192\.0\.2\.1.*change HostName to 203\.0\.113\.10/);
     }
     expect(readFileSync(join(dir, 'config'), 'utf8')).toBe(old);
   });
@@ -118,7 +128,7 @@ describe('vps-ssh.sh', () => {
     expect(r.stderr).toMatch(/deploy_key has a passphrase.*ssh-add/);
   });
   it('check does not blame the key when the server cannot be reached', () => {
-    const r = ready({ login: 'ssh: connect to host 208.113.218.106 port 22: Connection refused' }).run('check');
+    const r = ready({ login: 'ssh: connect to host 203.0.113.10 port 22: Connection refused' }).run('check');
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/could not sign in.*firewall.*Connection refused/);
     expect(r.stderr).not.toMatch(/authorized_keys/);
@@ -130,5 +140,56 @@ describe('vps-ssh.sh', () => {
   });
   it('rejects an unknown alias', () => {
     expect(setup().run('check', 'nope').stderr).toMatch(/unknown host alias 'nope'/);
+  });
+
+  // ---- where the server's details come from (BLK-144) ----
+  it('nothing in the package names the real server', () => {
+    const src = readFileSync(SCRIPT, 'utf8');
+    expect(src).not.toMatch(/\b\d{1,3}(\.\d{1,3}){3}\b/);
+    expect(src).not.toMatch(/SHA256:[A-Za-z0-9+/]{20}/);
+  });
+  it('without details, check uses the entry already in ssh config and signs in', () => {
+    const s = ready({ hosts: null });
+    const r = s.run('check');
+    expect(r.stderr).toBe('');
+    expect(r.status).toBe(0);
+    expect(s.logins()[0]).toMatch(/StrictHostKeyChecking=yes/);
+  });
+  it('without details, setup and a computer with no entry say what to write and where', () => {
+    for (const [s, cmd] of [[ready({ hosts: null }), 'setup'], [setup({ hosts: null }), 'check']]) {
+      const r = s.run(cmd);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/config\/blocks\/vps-hosts .*debian-208\|<host>\|<user>\|id_ed25519\|SHA256:/);
+      expect(s.logins()).toHaveLength(0);
+    }
+  });
+  it('without details, an unsaved server key is never trusted', () => {
+    const s = ready({ hosts: null });
+    writeFileSync(join(s.dir, 'known_hosts'), '');
+    const r = s.run('check');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/not saved yet/);
+    expect(s.logins()).toHaveLength(0);
+  });
+  it("reads ops/vps-hosts of the app it is installed in, then this computer's own file", () => {
+    const s = setup({ hosts: null });
+    const app = join(s.root, 'app');
+    mkdirSync(join(app, 'node_modules/@mn/blocks/ops'), { recursive: true });
+    mkdirSync(join(app, 'ops'));
+    const script = join(app, 'node_modules/@mn/blocks/ops/vps-ssh.sh');
+    writeFileSync(script, readFileSync(SCRIPT));
+    writeFileSync(join(app, 'ops/vps-hosts'), LINE.trimEnd()); // no newline at the end
+    expect(s.runAt(script, {}, 'setup').status).toBe(0);
+    expect(readFileSync(join(s.dir, 'config'), 'utf8')).toContain(`HostName ${IP}`);
+
+    const mine = setup({ hosts: null });
+    mkdirSync(join(mine.root, 'config/blocks'), { recursive: true });
+    writeFileSync(join(mine.root, 'config/blocks/vps-hosts'), LINE);
+    expect(mine.run('setup').status).toBe(0);
+  });
+  it('refuses a line with no fingerprint, and a named file that is missing', () => {
+    expect(setup({ hosts: `debian-208|${IP}|debian|id_ed25519|\n` }).run('setup').stderr).toMatch(/must be alias\|host/);
+    const s = setup();
+    expect(s.runAt(SCRIPT, { VPS_HOSTS_FILE: '/nope/hosts' }, 'check').stderr).toMatch(/does not exist/);
   });
 });

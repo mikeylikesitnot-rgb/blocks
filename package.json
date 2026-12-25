@@ -1,6 +1,6 @@
 {
   "name": "@mn/blocks",
-  "version": "0.136.0",
+  "version": "0.136.1",
   "description": "Blocks: Michael's shared building blocks. React UI (tokens, components, login page, attachments, optional rich text editor), Express server pieces (auth, email, rate limits), mail bridge (any IMAP mailbox into Gmail), siteapi (any website to a JSON API), ops scripts (nightly VPS backup) and a one-line-per-export CATALOG.md.",
   "type": "module",
   "license": "UNLICENSED",
@@ -227,7 +227,7 @@
     "imapflow": "^2.12.2",
     "jose": "^6.2.17",
     "jsdom": "^26.1.0",
-    "nodemailer": "^7.0.13",
+    "nodemailer": "^10.6.11",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",

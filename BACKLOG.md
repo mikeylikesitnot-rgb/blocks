@@ -43,6 +43,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-25: v0.136.1 The VPS's details are out of this public repo (BLK-144): ops/vps-ssh.sh reads them from the app's own ops/vps-hosts or ~/.config/blocks/vps-hosts. Tests moved from nodemailer 7 to 10.6
 - 2026-12-25: v0.135.0 Checks side by side (BLK-142): ops/lanes.sh, from the copies in AutoDealer's and Project Hub's ci-local.sh.
 - 2026-12-25: v0.134.0 Pictures in a Markdown note (BLK-141): notePictures for paste, drop, pick and resize; the app stores the picture, the note keeps a reference.
 - 2026-12-25: v0.133.1 The shell clears the phone's status bar and Android's buttons (BLK-140): top bar, slide-in menu, right drawer and page end. The menu button could not be tapped in an edge-to-edge Android app.
@@ -51,7 +52,7 @@ Before the review:
 - 2026-12-24: v0.130.0 `ops/backup.sh` can encrypt its local copies (BLK-022): set `LOCAL_ENCRYPT_TO` to an age public key; local backup files are now private to the account either way. For AutoDealer first.
 - 2026-12-24: v0.125.0 Picture editing tools (BLK-129): `@mn/blocks/image` (word selection, private-detail finder, turn, resize, markup), `/image/ocr` and `/image/codes`. Used by Project Hub Images and SnagIt.
 - 2026-12-24: v0.124.0 Switchboard client (BLK-127): `@mn/blocks/server/switchboard` (one token per app, encrypted retry queue on Postgres or SQLite, `mailer()` drop-in) and `pushSender({ deliver })`
-- 2026-12-24: v0.121.3 vps-ssh.sh (BLK-093): `debian-208` is now vm3632 (208.113.218.106), with its host key pinned and each computer's own `id_ed25519`; an entry that still points to another address is named with its fix instead of getting a second block ssh never reads
+- 2026-12-24: v0.121.3 vps-ssh.sh (BLK-093): `debian-208` moved to the new server, with its host key pinned and each computer's own `id_ed25519`; an entry that still points to another address is named with its fix instead of getting a second block ssh never reads
 - 2026-12-24: v0.121.0 What's new (BLK-126): `useChangelogUnread` (menu count, cleared on every device), `ChangelogPopup`, `Changelog group="week"` (highlights as cards, the rest folded, `foldBy`), `staffChangelog` / `staffCanSeeShot`, `SidebarLayout menuDot`, Spanish words. AutoDealer, TuroApp and Project Hub adopt it next
 - 2026-12-20: v0.114.0 Blocks without React (BLK-106): tokens also match `:host` (a shadow root gets them, the page around it doesn't), `.mk-input`/`.mk-select` size with border-box on any page, README "Without React", `demo/plain.html` (no script, one link); labadmin moved onto it 2026-12-21 (AIOps AA-037)
 - 2026-12-20: v0.113.2 Android kit: `build --url http://…` test builds open their server (cleartext reaches the project through sync, then the repo is put back), and the template's MainActivity saves cookies on pause so a sign-in survives a quick kill (BLK-119)

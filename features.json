@@ -1751,6 +1751,19 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-144",
+      "name": "Server details out of the public repo",
+      "area": "Ops",
+      "status": "progress",
+      "priority": "high",
+      "since": null,
+      "description": "ops/vps-ssh.sh reads the server's address, user and pinned fingerprint from $VPS_HOSTS_FILE, the app's ops/vps-hosts or ~/.config/blocks/vps-hosts instead of holding them. Without one, check uses the ~/.ssh/config entry and setup says what to write. Dev nodemailer 7 to 10.6. v0.136.1.",
+      "branch": "fix-private-vps-and-nodemailer",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

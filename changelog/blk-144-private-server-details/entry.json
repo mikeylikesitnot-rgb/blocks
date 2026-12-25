@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "type": "fix",
+  "feature": "BLK-144",
+  "title": "The server's details are private",
+  "summary": "This code is public, and the deploy check in it named the server, its login and its key fingerprint. Those now live in a file in each app's private repo or on the computer itself."
+}
