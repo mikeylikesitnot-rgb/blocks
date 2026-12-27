@@ -1816,6 +1816,19 @@
       "spec": "docs/decisions/board.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-149",
+      "name": "PdfWorkbench save hook. A saveTo={{ label, onSave(bytes, name, info) }} prop add",
+      "area": "PDF",
+      "status": "planned",
+      "since": null,
+      "description": "For projecthub/PH-543 (before ship): fields filled, marks flattened, Lock form honoured.",
+      "branch": null,
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null,
+      "priority": "high"
     }
   ]
 }
