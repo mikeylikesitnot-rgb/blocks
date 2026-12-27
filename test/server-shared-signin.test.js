@@ -9,7 +9,7 @@ import { localPath } from '../server/sharedSignIn.js';
 
 const SECRET = 's'.repeat(40), APP_SECRET = 'a'.repeat(40), ID = 'https://id.example.com';
 const hash = (s) => createHash('sha256').update(s).digest('base64url');
-let clock, people, codes, calls, down, app, logs;
+let clock, people, codes, calls, down, app, logs, hold;
 
 const answer = (body, status = 200) => new Response(JSON.stringify(body), { status });
 const idServer = async (url, init) => {
@@ -22,7 +22,7 @@ const idServer = async (url, init) => {
     codes.delete(body.code);
     return c && c.challenge === hash(body.proof) ? answer({ person: people.get(c.email) }) : answer({}, 400);
   }
-  if (path === 'person') return answer({ person: people.get(body.email) ?? null });
+  if (path === 'person') { const res = answer({ person: people.get(body.email) ?? null }); await hold; return res; }
   const p = people.get(body.email);
   if (p?.tokenVersion === body.tokenVersion) p.tokenVersion += 1;
   return answer({ ok: true });
@@ -37,7 +37,7 @@ const make = () => {
   return a;
 };
 beforeEach(() => {
-  clock = Date.now(); calls = []; codes = new Map(); down = null; logs = [];
+  clock = Date.now(); calls = []; codes = new Map(); down = null; logs = []; hold = null;
   people = new Map([['ana@x.com', { email: 'ana@x.com', name: 'Ana', role: 'user', tokenVersion: 0 }], ['boss@x.com', { email: 'boss@x.com', name: 'Boss', role: 'admin', tokenVersion: 3 }]]);
   app = make();
 });
@@ -115,9 +115,53 @@ describe('shared sign-in', () => {
   it('keeps people in for an hour while the shared address is down, then says so', async () => {
     const { session } = await signIn('ana@x.com');
     clock += 61_000;
-    for (const d of ['network', 503, 429]) { down = d; await me(session, 200); }
+    for (const d of ['network', 503, 429]) { down = d; await me(session, 200); clock += 21_000; }
     clock += 60 * 60_000;
     await me(session, 503);
+  });
+
+  it('signing in again right after a sign-out that got lost works, and the old session stays dead', async () => {
+    const { session } = await signIn('ana@x.com');
+    down = 'network';
+    await request(app).post('/api/auth/logout').set('Cookie', session).expect(200);
+    down = null;
+    const again = await signIn('ana@x.com');
+    await me(again.session, 200);
+    await me(session, 401);
+    clock += 61_000;
+    await me(again.session, 200);
+    await me(session, 401);
+  });
+
+  it('an answer read before a sign-out but arriving after it is not kept', async () => {
+    const { session } = await signIn('ana@x.com');
+    clock += 61_000;
+    let letGo;
+    hold = new Promise((r) => { letGo = r; });
+    const slow = request(app).get('/api/auth/me').set('Cookie', session).then((r) => r);
+    while (!calls.some(([p]) => p === 'person')) await new Promise((r) => setTimeout(r, 5));
+    hold = null;
+    await request(app).post('/api/auth/logout').set('Cookie', session).expect(200);
+    letGo();
+    await slow;
+    await me(session, 401);
+  });
+
+  it('asks a silent address again only now and then', async () => {
+    const { session } = await signIn('ana@x.com');
+    clock += 61_000;
+    down = 'network'; calls = [];
+    for (let i = 0; i < 5; i++) await me(session, 200);
+    expect(calls).toHaveLength(1);
+    clock += 21_000;
+    await me(session, 200);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('on https the attempt is kept in a cookie no other site can plant', async () => {
+    const auth = createAuth({ secret: SECRET, secureCookie: true, rateLimits: false, shared: sharedSignIn({ url: ID, app: 'recipes', secret: APP_SECRET, fetch: idServer }) });
+    const res = await request(express().use('/api/auth', auth.router)).get('/api/auth/shared/start').expect(303);
+    expect(res.headers['set-cookie'][0]).toMatch(/^__Host-session_shared=.*Path=\/;.*Secure/);
   });
 
   it('a refused secret is an answer, not an outage', async () => {
@@ -135,10 +179,13 @@ describe('shared sign-in', () => {
     await request(app).post('/api/auth/logout').set('Cookie', session).expect(200);
     await me(session, 401);
     down = null;
+    clock += 61_000; // back again: it still has the old version, and is told
+    await me(session, 401);
+    expect(people.get('ana@x.com').tokenVersion).toBe(1);
     const again = await signIn('ana@x.com');
     await request(app).post('/api/auth/logout').set('Cookie', again.session).expect(200);
     await me(again.session, 401);
-    expect(people.get('ana@x.com').tokenVersion).toBe(1);
+    expect(people.get('ana@x.com').tokenVersion).toBe(2);
   });
 
   it('a failure lands on the login page and logs no code or secret', async () => {

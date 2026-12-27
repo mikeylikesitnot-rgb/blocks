@@ -102,9 +102,9 @@ list of who may use which app. The app sends the person there and gets a one-tim
 - **It is the only way in.** `createAuth` refuses `shared` next to a password, emailed codes, its own Google client, `users`, `signup` or
   `secondStep`: each would let someone past the shared list. A Google account's own second step still applies.
 - **The list is asked again about once a minute** per person, so a removal ends open sessions. When the shared address is down,
-  people already in keep working for up to an hour, and nobody new gets in. A 4xx is an answer, not an outage.
+  people already in keep working for up to an hour (it is tried again every 20 seconds, not on every request), and nobody new gets in. A 4xx is an answer, not an outage.
 - **Sign out** raises the token version at the shared address, for this app only. If that call fails, this server still refuses the old
-  session for as long as it remembers, and the cookie is gone from the browser; a stolen copy could work again after a restart.
+  session and tells the shared address again before it trusts its next answer. Only a restart in between forgets that.
 - **An error comes back as one of four fixed words** (`?signin=`); the login page never shows text from an address.
 - **Not inside an Android app:** Google refuses a web view. LoginPage says to use the browser.
 

@@ -15,6 +15,7 @@ import { SignJWT, jwtVerify } from 'jose';
 
 const FLOW_SEC = 10 * 60;
 const MAX_PEOPLE = 5000;
+const RETRY_MS = 20_000;
 /** The words the login page knows (?signin=…). Nothing else from an address is ever shown. */
 export const SHARED_SIGNIN_ERRORS = ['busy', 'cancelled', 'expired', 'failed'];
 
@@ -52,23 +53,31 @@ export function sharedSignIn({ url, app, secret, freshMs = 60_000, staleMs = 60 
   }
 
   // ── who may use this app, as the shared address says ──
-  const people = new Map(); // email -> { at, user | null, asking }
+  const people = new Map(); // email -> { at (answered), tried, user | null }
+  const ended = new Map(); // email -> the last token version signed out here, until the shared address knows it too
+  const asking = new Map();
   let turn = 0; // a sign-out or sign-in makes answers already on their way too old to keep
-  const keep = (email, user) => {
-    people.delete(email);
-    people.set(email, { at: now(), user });
-    if (people.size > MAX_PEOPLE) people.delete(people.keys().next().value);
-    return user;
+  const put = (map, email, value) => {
+    map.delete(email);
+    map.set(email, value);
+    if (map.size > MAX_PEOPLE) map.delete(map.keys().next().value);
   };
+  const keep = (email, user) => { put(people, email, { at: now(), tried: now(), user }); return user; };
   const shape = (p, email) => {
     if (p === null) return null;
     if (normEmail(p?.email) !== email || !Number.isInteger(p.tokenVersion)) throw new Error('shared sign-in gave an answer that isn’t valid');
     return { id: email, email, name: p.name || null, role: p.role === 'admin' ? 'admin' : 'user', tokenVersion: p.tokenVersion };
   };
-  const asking = new Map();
+  /** A sign-out the shared address missed (it was down) is told again before its answer counts. */
+  async function settle(user) {
+    if (!user || !ended.has(user.email)) return user;
+    if (user.tokenVersion > ended.get(user.email)) { ended.delete(user.email); return user; }
+    await call('signout', { email: user.email, tokenVersion: user.tokenVersion });
+    return { ...user, tokenVersion: user.tokenVersion + 1 };
+  }
   async function ask(email) {
     const mine = turn;
-    const user = shape((await call('person', { email })).person, email);
+    const user = await settle(shape((await call('person', { email })).person, email));
     return mine === turn ? keep(email, user) : user;
   }
   const users = {
@@ -76,25 +85,38 @@ export function sharedSignIn({ url, app, secret, freshMs = 60_000, staleMs = 60 
       const email = normEmail(raw);
       const had = people.get(email);
       if (had && now() - had.at < freshMs) return had.user;
+      const usable = had && now() - had.at < staleMs;
+      // It didn't answer a moment ago: don't make every request wait to find that out again.
+      if (usable && had.tried > had.at && now() - had.tried < RETRY_MS) return had.user;
+      let mine = asking.get(email);
+      if (!mine) {
+        mine = ask(email).finally(() => { if (asking.get(email) === mine) asking.delete(email); });
+        asking.set(email, mine);
+      }
       try {
-        if (!asking.has(email)) asking.set(email, ask(email).finally(() => asking.delete(email)));
-        return await asking.get(email);
+        return await mine;
       } catch (err) {
         // Down, or restarting: people already in keep working for a while. A refusal (wrong secret, app removed) is an answer.
         const refused = err.answered >= 400 && err.answered < 500 && err.answered !== 429;
         if (refused) keep(email, null);
-        else if (had && now() - had.at < staleMs) return had.user;
+        else if (usable) {
+          const last = people.get(email) ?? had; // a sign-out may have changed it meanwhile
+          last.tried = now();
+          return last.user;
+        }
         throw Object.assign(new Error('Sign-in can’t be checked right now', { cause: err }), { status: 503 });
       }
     },
     async bumpTokenVersion(raw, tokenVersion) {
       const email = normEmail(raw);
-      turn += 1;
-      asking.delete(email);
+      const forget = () => { turn += 1; asking.delete(email); };
+      forget();
       // Ended here first, so it holds even if the shared address doesn't answer.
+      put(ended, email, Math.max(tokenVersion, ended.get(email) ?? 0));
       const had = people.get(email);
-      if (had?.user && had.user.tokenVersion === tokenVersion) had.user = { ...had.user, tokenVersion: tokenVersion + 1 };
+      if (had?.user && had.user.tokenVersion <= tokenVersion) had.user = { ...had.user, tokenVersion: tokenVersion + 1 };
       await call('signout', { email, tokenVersion });
+      forget(); // an answer read before that call may still be on its way
       people.delete(email);
     },
   };
@@ -103,7 +125,8 @@ export function sharedSignIn({ url, app, secret, freshMs = 60_000, staleMs = 60 
   function routes({ sessionSecret, cookieName, secureCookie, readCookie, signIn, logger = console, page = '/' }) {
     // A key of its own, so this cookie can never pass for a session.
     const key = sha(`mn-shared-sign-in:${sessionSecret}`);
-    const cookie = `${cookieName}_shared`;
+    // __Host-: another site on the same domain can't plant one.
+    const cookie = `${secureCookie ? '__Host-' : ''}${cookieName}_shared`;
     const opts = { httpOnly: true, sameSite: 'lax', secure: secureCookie, path: '/' };
     const back = (res, why) => res.redirect(303, `${page}${page.includes('?') ? '&' : '?'}signin=${why}`);
     return {
@@ -128,7 +151,7 @@ export function sharedSignIn({ url, app, secret, freshMs = 60_000, staleMs = 60 
         if (req.query.error) return back(res, SHARED_SIGNIN_ERRORS.includes(req.query.error) ? req.query.error : 'failed');
         try {
           const answer = await call('token', { code: String(req.query.code ?? ''), proof: flow.proof });
-          const user = shape(answer.person, normEmail(answer.person?.email));
+          const user = await settle(shape(answer.person, normEmail(answer.person?.email)));
           if (!user) return back(res, 'failed');
           turn += 1;
           await signIn(res, keep(user.email, user));

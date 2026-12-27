@@ -593,6 +593,7 @@ app.delete('/api/orders/:id', auth.requireAuth, auth.requireRole('admin'), handl
 import { createAuth, sharedSignIn } from '@mn/blocks/server';
 const auth = createAuth({ secret: process.env.SESSION_SECRET,
   shared: sharedSignIn({ url: 'https://id.example.com', app: 'recipes', secret: process.env.SIGNIN_SECRET }) });
+app.set('trust proxy', 1);           // behind one proxy (Caddy): without it all visitors share one sign-in limit
 app.use('/api/auth', auth.router);   // register https://recipes.example.com/api/auth/shared/callback at the shared address
 ```
 
