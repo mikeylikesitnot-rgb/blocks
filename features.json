@@ -1855,6 +1855,19 @@
       "mockup": null,
       "fromRequest": null,
       "priority": "high"
+    },
+    {
+      "id": "BLK-152",
+      "name": "Publish Blocks to npm",
+      "area": "Ops",
+      "status": "planned",
+      "since": null,
+      "description": "Publish each Blocks release to npm so every project installs it from there like any other package, instead of as a git dependency on the GitHub repo. Covers: a publish step in the release (after the vX.Y.Z tag), moving every project that uses Blocks to the npm version, and updating the docs. Decide first: public or paid private packages (the GitHub repo is public today, but an npm release can't easily be taken back), and the package name, since the mn name on npm is already registered and may not be ours. Cleanup once every project has moved: consider removing Project Hub's Blocks install tool (runner/blocks-install.ts, its build instructions, tests and docs) and the allow-git=all lines in .npmrc, since Hub builds can already reach the npm registry. Replaces the need for BLK-151's workaround.",
+      "branch": null,
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null,
+      "priority": "medium"
     }
   ]
 }
