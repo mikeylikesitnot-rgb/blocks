@@ -1842,6 +1842,19 @@
       "spec": "docs/decisions/auth.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-151",
+      "name": "Allow installing @mn/blocks without GitHub access",
+      "area": "PDF",
+      "status": "planned",
+      "since": null,
+      "description": "For dfwtechies/DFW-026 (before ship): consuming apps can't fetch the private tag from a headless Project Hub run. A published package or a vendored tarball would let upgrades like this one be built and verified without GitHub access.",
+      "branch": null,
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null,
+      "priority": "high"
     }
   ]
 }
