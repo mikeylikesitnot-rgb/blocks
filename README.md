@@ -587,6 +587,18 @@ app.get('/api/orders', auth.requireAuth, handler);  // req.user = { id, email, n
 app.delete('/api/orders/:id', auth.requireAuth, auth.requireRole('admin'), handler);
 ```
 
+**One Google sign-in for many apps (v0.138.0).** With a shared sign-in address, a new app needs no Google client and no users table:
+
+```js
+import { createAuth, sharedSignIn } from '@mn/blocks/server';
+const auth = createAuth({ secret: process.env.SESSION_SECRET,
+  shared: sharedSignIn({ url: 'https://id.example.com', app: 'recipes', secret: process.env.SIGNIN_SECRET }) });
+app.use('/api/auth', auth.router);   // register https://recipes.example.com/api/auth/shared/callback at the shared address
+```
+
+`req.user.role` is `admin` for an owner and `user` for everyone else on the app's list. Mount it at the site's root address: a
+sign-in that fails lands on `/`. Why: docs/decisions/auth.md.
+
 Self-serve sign-up: pass `signup: true` and a `users.createUser(email, { name })`, plus a mailer.
 The login page then shows "New here? Create an account" (name + email, then the emailed code);
 `/code/verify` passes the name to `createUser` only when it creates the account.
@@ -1114,6 +1126,8 @@ that Node knows the flag); keep vitest on the `forks` pool.
 Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-guide.md).
 
 **v0.124.0 Switchboard client.** No breaking changes. `@mn/blocks/server/switchboard`: `createSwitchboard({ url, token, secret, store })` sends email, Slack, alerts, texts and push through Switchboard, and keeps what it can't deliver in your database until it can. `pushSender` takes `deliver` in place of `serviceAccount`. Why: docs/decisions/switchboard.md.
+
+**v0.138.0 Shared Google sign-in (BLK-150).** No breaking changes. `sharedSignIn` and `createAuth({ shared })`: one Google client for many apps. Off until an app passes it.
 
 **v0.137.0:** error reports (`@mn/blocks/errors`, `/server/errors`), a second sign-in step (`createAuth({ secondStep })`), `createBeat`, `healthRouter`, `openSse` with `useEventStream` and `usePoll`, one Claude helper with costs logged (`/server/claude`), money, date and CSV helpers with `NumberInput`, and a drag-and-drop `Board` (`@mn/blocks/board`, needs dnd-kit). Nothing to change in an app: all of it is off or unused until you add it. Two sign-in fixes reach every app: an emailed code now allows one password change, not one after another, and an open event stream (`Accept: text/event-stream`) no longer keeps an unattended tab signed in.
 

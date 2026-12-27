@@ -92,6 +92,22 @@ WM-078). Google refuses its sign-in inside a web view, and Chrome doesn't share 
   in with the picker only (`pickerOnly`).
 - Inside the app, LoginPage hides Google's own button when the server has no `google.app`: it can't work there.
 
+## Shared sign-in
+
+`createAuth({ shared: sharedSignIn({ url, app, secret }) })` (BLK-150, v0.138.0): one address holds the one Google client, and the
+list of who may use which app. The app sends the person there and gets a one-time code back.
+
+- **The code alone is worth nothing.** Swapping it takes the app's secret and the proof (PKCE) sealed in this browser's cookie. The `state`
+  must match that cookie too, so nobody can finish someone else's sign-in, or sign them in as another person.
+- **It is the only way in.** `createAuth` refuses `shared` next to a password, emailed codes, its own Google client, `users`, `signup` or
+  `secondStep`: each would let someone past the shared list. A Google account's own second step still applies.
+- **The list is asked again about once a minute** per person, so a removal ends open sessions. When the shared address is down,
+  people already in keep working for up to an hour, and nobody new gets in. A 4xx is an answer, not an outage.
+- **Sign out** raises the token version at the shared address, for this app only. If that call fails, this server still refuses the old
+  session for as long as it remembers, and the cookie is gone from the browser; a stolen copy could work again after a restart.
+- **An error comes back as one of four fixed words** (`?signin=`); the login page never shows text from an address.
+- **Not inside an Android app:** Google refuses a web view. LoginPage says to use the browser.
+
 ## The second step
 
 `secondStep: { store, required }` (BLK-146, v0.137.0, from AutoDealer) asks for a 6-digit code from an authenticator app

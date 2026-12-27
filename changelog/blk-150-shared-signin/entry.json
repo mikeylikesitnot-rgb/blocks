@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "type": "feature",
+  "feature": "BLK-150",
+  "title": "One Google sign-in for every new app",
+  "summary": "A new app can use one shared sign-in address instead of its own Google client and list of people."
+}

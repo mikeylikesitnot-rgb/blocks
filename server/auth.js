@@ -17,6 +17,7 @@ import { createSecondStep } from './secondStep.js';
  *   // In the Android app (BLK-100), Google sign-in runs in a Chrome tab and returns to the app:
  *   //   a server with no way out to Google: google: { clientId, verify, app: { scheme, pageUri: 'https://site/app-sign-in' } } + AppSignInPage there
  *   //   google: { clientId, clientSecret, app: { scheme: 'com.example.app', redirectUri: 'https://site/api/auth/google/app/callback' } }
+ *   // Or one shared Google sign-in for many apps (BLK-150): createAuth({ secret, shared: sharedSignIn({ url, app, secret }) })
  *   app.use('/api/auth', auth.router);
  *   app.get('/api/things', auth.requireAuth, handler);          // req.user = { id, email, name, role }
  *   app.delete('/api/things/:id', auth.requireAuth, auth.requireRole('admin'), handler);
@@ -65,7 +66,9 @@ export const hashPassword = (password) => bcrypt.hash(String(password), 12);
 export function createAuth(options) {
   const {
     secret,
-    users,
+    // Google sign-in through one shared address (server/sharedSignIn.js). It brings the list of people, so nothing else may.
+    shared = null,
+    users = shared?.users,
     cookieName = 'session',
     // A day idle, 30 days at most (Postbox's values). Public or shared-device apps should pass shorter ones.
     idleMinutes = 24 * 60,
@@ -73,7 +76,7 @@ export function createAuth(options) {
     secureCookie = process.env.NODE_ENV === 'production',
     google = null,
     // false = no password sign-in (e.g. Google-only): /login and /password answer 404, the login page hides the form.
-    password: passwordOn = true,
+    password: passwordOn = !shared,
     mailer = null,
     brand = {},
     codeStore = memoryCodeStore(),
@@ -91,6 +94,9 @@ export function createAuth(options) {
   } = options || {};
 
   if (!secret || String(secret).length < 32) throw new Error('createAuth: `secret` must be at least 32 characters');
+  // Any other way in would let someone past the shared list, or past Google's own check.
+  const clash = shared && ['users', 'google', 'mailer', 'signup', 'secondStep', 'password'].find((k) => options[k]);
+  if (clash) throw new Error(`createAuth: \`shared\` can’t be used together with \`${clash}\``);
   if (!users?.findUser || !users?.bumpTokenVersion) throw new Error('createAuth: `users` needs findUser and bumpTokenVersion');
   if (signup && !users.createUser) throw new Error('createAuth: `signup` needs users.createUser(email, { name })');
 
@@ -232,9 +238,17 @@ export function createAuth(options) {
     router.post('/google/app/redeem', verifyLimiter, wrap(appGoogle.redeem));
   }
 
+  if (shared) {
+    const via = shared.routes({ sessionSecret: secret, cookieName, secureCookie, readCookie, logger, signIn: (res, user) => startSession(res, user, 'google') });
+    // Whole pages, not calls from one: over the limit the person still lands on the login page.
+    const pageLimit = () => limit({ limit: 20, handler: via.busy });
+    router.get('/shared/start', pageLimit(), wrap(via.start));
+    router.get('/shared/callback', pageLimit(), wrap(via.callback));
+  }
+
   // Which sign-in methods the login page should show.
   router.get('/config', (_req, res) => {
-    res.json({ password: Boolean(passwordOn), code: Boolean(mailer), google: google?.clientId || null, googleApp: Boolean(appGoogle), signup, ...(second ? { secondStep: true } : {}) });
+    res.json({ password: Boolean(passwordOn), code: Boolean(mailer), google: google?.clientId || null, googleApp: Boolean(appGoogle), signup, ...(shared ? { shared: true } : {}), ...(second ? { secondStep: true } : {}) });
   });
 
   router.post('/login', loginLimiter, wrap(async (req, res) => {

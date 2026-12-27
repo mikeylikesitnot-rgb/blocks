@@ -1829,6 +1829,19 @@
       "mockup": null,
       "fromRequest": null,
       "priority": "high"
+    },
+    {
+      "id": "BLK-150",
+      "name": "Shared Google sign-in",
+      "area": "Server",
+      "status": "live",
+      "priority": "medium",
+      "since": "2026-12-26",
+      "description": "sharedSignIn + createAuth({ shared }): one Google client and one list of people for many apps. v0.138.0.",
+      "branch": "shared-signin",
+      "spec": "docs/decisions/auth.md",
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

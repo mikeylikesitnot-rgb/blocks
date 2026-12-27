@@ -165,3 +165,25 @@ describe('LoginPage + AuthGate', () => {
     });
   });
 });
+
+describe('shared sign-in (BLK-150)', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('sends the person to the shared address and shows how it ended, once', async () => {
+    window.history.replaceState(null, '', '/orders?signin=cancelled&x=1');
+    mockServer({ password: false, code: false, google: null, shared: true });
+    ui();
+    expect(await screen.findByRole('button', { name: 'Continue with Google' })).toBeTruthy();
+    expect(screen.getByText('Google sign-in was cancelled.')).toBeTruthy();
+    expect(window.location.search).toBe('?x=1');
+    expect(screen.queryByLabelText('Email')).toBeNull();
+  });
+
+  it('shows nothing for a word it doesn’t know', async () => {
+    window.history.replaceState(null, '', '/?signin=constructor');
+    mockServer({ password: false, shared: true });
+    ui();
+    await screen.findByRole('button', { name: 'Continue with Google' });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});

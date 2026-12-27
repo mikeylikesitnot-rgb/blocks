@@ -111,6 +111,18 @@ function GoogleButton({ clientId, onCredential, oneTap = true, nonce }) {
   return <div ref={el} className="mk-auth-google" />;
 }
 
+const SIGNIN_ERRORS = {
+  busy: 'Too many sign-in attempts. Please try again later.',
+  cancelled: 'Google sign-in was cancelled.',
+  expired: 'That sign-in ran out of time. Please try again.',
+  failed: 'Google sign-in didn’t finish. Please try again.',
+};
+// How a shared sign-in ended (?signin=…), as fixed words only.
+const sharedError = () => {
+  const why = new URLSearchParams(window.location.search).get('signin');
+  return Object.hasOwn(SIGNIN_ERRORS, why) ? SIGNIN_ERRORS[why] : null;
+};
+
 const TITLES = { second: 'Enter your code', setup: 'Add a sign-in code', recovery: 'Save your recovery codes' };
 
 /**
@@ -126,6 +138,7 @@ const TITLES = { second: 'Enter your code', setup: 'Add a sign-in code', recover
  * signed in to Google; pass oneTap={false} to show only the button.
  * Inside the Android app (BLK-100) Google refuses its own button, so when the server has google.app
  * on, "Continue with Google" opens Android's account picker (BLK-143), or a Chrome tab, and the app comes back signed in.
+ * With the server's `shared` on (BLK-150) the button goes to the shared sign-in address and comes back signed in.
  * appSignIn = { auto, pickerOnly }: options of startAppGoogleSignIn. With auto it starts by itself, once; a tap always shows every account.
  */
 export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedIn, footer, oneTap = true, appSignIn }) {
@@ -140,7 +153,7 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(null);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(sharedError);
   const errorId = useId();
   // While a sign-in error shows, each field points at it so a screen reader reads it with the field.
   const errProps = error ? { 'aria-invalid': true, 'aria-describedby': errorId } : {};
@@ -152,6 +165,25 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
       .then(setConfig)
       .catch(() => setConfig({ password: true }));
   }, [apiBase]);
+
+  // Read once: a reload doesn't show it again, and it isn't carried back into the next sign-in.
+  useEffect(() => {
+    const u = new URL(window.location.href);
+    if (!u.searchParams.has('signin')) return;
+    u.searchParams.delete('signin');
+    window.history.replaceState(window.history.state, '', u.pathname + u.search + u.hash);
+  }, []);
+  // Back from Google with the browser's Back button: the page returns as it was left, spinner and all.
+  useEffect(() => {
+    const on = (e) => { if (e.persisted) setBusy(null); };
+    window.addEventListener('pageshow', on);
+    return () => window.removeEventListener('pageshow', on);
+  }, []);
+  const openShared = () => {
+    const l = window.location;
+    setBusy('google');
+    l.assign(`${apiBase}/shared/start?${new URLSearchParams({ returnTo: l.pathname + l.search + l.hash })}`);
+  };
 
   const done = (user) => {
     session?.setUser(user);
@@ -272,6 +304,9 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
           <RecoveryCodes codes={second.recoveryCodes} appName={appName} onDone={() => done(second.user)} />
         ) : step === 'start' ? (
           <>
+            {config.shared && (isNativeApp()
+              ? <p className="mk-auth-sub">Google sign-in doesn’t work inside this app yet. Open {appName || 'the site'} in your browser instead.</p>
+              : <Button variant="secondary" block loading={busy === 'google'} disabled={!!busy} onClick={openShared}>Continue with Google</Button>)}
             {showGoogle && (
               <>
                 {appGoogle

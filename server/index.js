@@ -1,6 +1,7 @@
 // @mn/blocks/server: Express sign-in, email, rate limits, secret encryption, saved UI choices.
 // Rich-text cleaning is its own entry, @mn/blocks/server/richtext, so this one never needs sanitize-html.
 export { createAuth, hashPassword, makeGoogleVerifier } from './auth.js';
+export { sharedSignIn, SHARED_SIGNIN_ERRORS } from './sharedSignIn.js';
 export { memoryUserStore, pgStores, authSchemaSql } from './stores.js';
 export { secondStepSchemaSql, pgSecondStepStore, sqliteSecondStepStore, memorySecondStepStore } from './secondStepStores.js';
 export { createCodes, memoryCodeStore } from './codes.js';
