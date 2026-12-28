@@ -1888,7 +1888,7 @@
       "area": "Layout",
       "status": "planned",
       "since": null,
-      "description": "Add `compact` (default false) to `ThemeSwitch`. With it, the switch is only as wide as its buttons, for a header or toolbar; without it, it stays full width for a sidebar, so every app looks the same as today. Covers `src/Shell.jsx`, `src/kit.css`, the types, a test, `CATALOG.md` and the README. dfwtechies.com needs it for DFW-018, to drop its `w-auto` override.",
+      "description": "Add `compact` (default false) to `ThemeSwitch`. With it, the switch is only as wide as its buttons (class `mk-theme-switch-compact`), for a header or toolbar; without it, it stays full width for a sidebar, so every app looks the same as today. Covers `src/Shell.jsx`, `src/kit.css`, the types, a test, `CATALOG.md` and the README. It has no prerequisites: nothing else has to ship first.",
       "branch": null,
       "spec": null,
       "mockup": null,
