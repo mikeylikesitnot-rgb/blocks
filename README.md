@@ -8,7 +8,7 @@ modals, a login screen, sign-in sessions or emails again.
 - **Tokens:** colour, type, spacing, radius and shadow from AutoDealer, plus a dark theme.
 - **One button system:** 7 variants, 4 sizes, loading and icon-only.
 - **Layout:** PageHeader, Panel, StatCard/StatGrid, Tabs, Segmented, Toolbar.
-- **App frame:** `SidebarLayout` (sidebar on desktop, slide-out menu on phones), `NavList`, `InitialIcon`, `ThemeSwitch`.
+- **App frame:** `SidebarLayout` (sidebar on desktop, slide-out menu on phones), `NavList`, `InitialIcon`, `ThemeSwitch` (full width for a sidebar; `compact` makes it only as wide as its buttons, for a header or toolbar).
 - **Lists:** `FilterMenu` (checklist dropdown), `RangeFilter` (price/cost slider with Min/Max boxes), `GroupedList` (grouped rows with ID, badge and side cells), `highlight`.
 - **List filters:** `useSavedFilters` (filters in the URL, remembered per browser session and saved per browser or account; a shared link wins), `listParam`, `rangeParam`, `inRange`, `rangeBounds`.
 - **Tables you build yourself:** `SortTh` + `useSort` (sortable header cells), `ColumnOrder` + `useColumnOrder` (show, hide and move columns, remembered), `OrderedCells` (hand-written cells in the saved order, with header drag), `MenuButton` (a short action menu).

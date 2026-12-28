@@ -78,6 +78,35 @@ describe('DataTable stickyHeader with a table inside an opened row (BLK-125)', (
   }, 90_000);
 });
 
+describe('ThemeSwitch compact (BLK-154)', () => {
+  it('has the compact rules after the base ones', () => {
+    expect(kit.indexOf('.mk-theme-switch-compact')).toBeGreaterThan(kit.indexOf('.mk-theme-switch {'));
+    expect(kit).toMatch(/\.mk-theme-switch\.mk-theme-switch-compact\s*\{[^}]*width:\s*fit-content/);
+  });
+
+  it.skipIf(!runBrowser)('compact is only as wide as its buttons in a grid; the default fills it', async () => {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: CHROME });
+    try {
+      const page = await browser.newPage();
+      const btns = ['Auto', 'Light', 'Dark'].map((t) => `<button class="mk-seg-btn">${t}</button>`).join('');
+      const sw = (id, cls) => `<div style="display:grid;width:400px"><div id="${id}" class="mk-segmented mk-theme-switch ${cls}">${btns}</div></div>`;
+      await page.setContent(`<style>body{margin:0}${tokens}${kit}</style><div class="mk-root">${sw('full', '')}${sw('compact', 'mk-theme-switch-compact')}</div>`);
+      const w = await page.evaluate(() => {
+        const box = (e) => e.getBoundingClientRect().width;
+        const full = document.getElementById('full');
+        const compact = document.getElementById('compact');
+        return { full: box(full), compact: box(compact), btns: [...compact.children].reduce((s, b) => s + box(b), 0) };
+      });
+      expect(w.full).toBe(400);
+      expect(w.compact).toBeLessThan(400);
+      expect(Math.abs(w.compact - (w.btns + 4))).toBeLessThan(0.5); // buttons plus the 2px padding each side
+    } finally {
+      await browser.close();
+    }
+  }, 90_000);
+});
+
 describe('the shell under the phone\'s own bars (BLK-140)', () => {
   it.skipIf(!runBrowser)('bar, menu, drawer and page end clear a 40px status bar and 48px Android buttons', async () => {
     const { chromium } = await import('playwright-core');

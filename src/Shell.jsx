@@ -377,13 +377,16 @@ export function InitialIcon({ name, color = 0, tone, size = 'sm', children, clas
   );
 }
 
-/** Auto / Light / Dark switch for a sidebar footer or settings page. */
-export function ThemeSwitch({ className = '', icons = false }) {
+/**
+ * Auto / Light / Dark switch. Full width by default, for a sidebar footer or settings page;
+ * `compact` makes it only as wide as its buttons, for a header or toolbar.
+ */
+export function ThemeSwitch({ className = '', icons = false, compact = false }) {
   const [theme, setTheme] = useTheme();
   return (
     <Segmented
       label="Appearance"
-      className={cx('mk-theme-switch', className)}
+      className={cx('mk-theme-switch', compact && 'mk-theme-switch-compact', className)}
       value={theme}
       onChange={setTheme}
       items={[

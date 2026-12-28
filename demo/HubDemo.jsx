@@ -110,12 +110,15 @@ export function HubDemo() {
           title={current ? current.name : 'All projects'}
           subtitle={current ? current.summary : 'Every feature across your projects, with permanent IDs.'}
           meta={current ? <InitialIcon name={current.name} color={color(current.slug)} size="md" /> : null}
+          actions={<ThemeSwitch compact />}
         />
         <StatGrid cols={3}>
           <StatCard label="Live" value={count('live')} />
           <StatCard label="In progress" value={count('progress')} />
           <StatCard label="Planned" value={count('planned')} />
         </StatGrid>
+        {/* ThemeSwitch compact with icons and a className (unstyled on purpose, it only exercises the prop), in a grid parent: it must not stretch to the row */}
+        <div style={{ display: 'grid' }}><ThemeSwitch compact icons className="demo-only-unstyled" /></div>
         <Toolbar right={`${shown.length} of ${inProject.length}`}>
           <div style={{ flex: '1 1 220px', minWidth: 0 }}><SearchInput value={q} onChange={setQ} placeholder="Search by ID or words" /></div>
           <FilterMenu label="Status" allLabel="All statuses" value={status} onChange={setStatus}

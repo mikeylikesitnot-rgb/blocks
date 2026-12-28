@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "type": "improvement",
+  "feature": "BLK-154",
+  "title": "ThemeSwitch can be compact",
+  "summary": "ThemeSwitch takes compact, so in a header or toolbar it is only as wide as its buttons. Without it, it stays full width for a sidebar, as before."
+}

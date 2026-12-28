@@ -1886,14 +1886,23 @@
       "id": "BLK-154",
       "name": "ThemeSwitch: compact option",
       "area": "Layout",
-      "status": "planned",
-      "since": null,
+      "status": "live",
+      "since": "2026-12-28",
       "description": "Add `compact` (default false) to `ThemeSwitch`. With it, the switch is only as wide as its buttons (class `mk-theme-switch-compact`), for a header or toolbar; without it, it stays full width for a sidebar, so every app looks the same as today. Covers `src/Shell.jsx`, `src/kit.css`, the types, a test, `CATALOG.md` and the README. It has no prerequisites: nothing else has to ship first.",
       "branch": null,
       "spec": null,
       "mockup": null,
       "fromRequest": null,
-      "priority": "low"
+      "priority": "low",
+      "story": "As the owner, I want `ThemeSwitch` to take a `compact` option, so a header or toolbar can hold it at the width of its buttons while a sidebar keeps the full-width switch.",
+      "acceptance": [
+        "`<ThemeSwitch compact />` renders with class `mk-theme-switch-compact` and is only as wide as its buttons. This holds even inside a grid or column-flex parent, and a real-browser test checks it.",
+        "`<ThemeSwitch />` (default `compact={false}`) renders exactly as it does today: full width, equal-width buttons, no new class. A real-browser test checks that it fills its container.",
+        "`compact` works together with `icons` and `className`, and `useTheme` still keeps the switch in step with other users.",
+        "`compact?: boolean` is in the ThemeSwitch props in both `typed/index.d.ts` (hand-written, line ~159) and the generated `types/src/Shell.d.ts`. The JSDoc, `CATALOG.md`, the README and a changelog entry also list it (default false).",
+        "`package.json` is bumped to the next minor version, and `npm run verify` passes.",
+        "The demo shows both variants, including a compact one inside a grid wrapper. Neither overflows or looks wrong at 390px and 1280px in light and dark."
+      ]
     }
   ]
 }
