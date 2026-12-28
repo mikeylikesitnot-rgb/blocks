@@ -107,4 +107,32 @@ describe.skipIf(!URL)('pgQaStore (real Postgres)', () => {
     await b('mod').post(`/questions/${q.id}/answers`, { body: '<p>Restarted it for you.</p>' });
     expect((await b().get('/counts')).body.waiting).toBe(0);
   });
+
+  it('settles keeps a blocking question waiting until a real answer (BLK-151)', async () => {
+    const store = pgQaStore(pool, { prefix: 't_', settles: (a) => !a.bodyText.endsWith('?') });
+    const post = { authorId: '9', authorName: 'Mo' };
+    const id = await store.createQuestion('settles', { title: 'Blocked on the VM', body: 'b', bodyText: 'b', tags: ['vm'], meta: { blocking: true }, ...post });
+    const waiting = async () => {
+      const { items } = await store.listQuestions('settles', { status: 'waiting' });
+      expect((await store.counts('settles')).waiting).toBe(items.length);
+      expect((await store.getQuestion('settles', id, null)).waiting).toBe(items.length === 1);
+      return items.length === 1;
+    };
+    expect(await waiting()).toBe(true);
+    const back = await store.createAnswer('settles', id, { body: 'Which one?', bodyText: 'Which one?', ...post });
+    expect(await waiting()).toBe(true);
+    const found = await store.listQuestions('settles', { status: 'waiting', tags: ['vm'], q: 'blocked', authorId: '9' });
+    expect(found).toMatchObject({ total: 1, items: [{ id, answerCount: 1, waiting: true }] });
+    await store.setAccepted('settles', id, back);
+    expect(await waiting()).toBe(false);
+    await store.setAccepted('settles', id, null);
+    await store.updateQuestion('settles', id, { closed: true });
+    expect(await waiting()).toBe(false);
+    await store.updateQuestion('settles', id, { closed: false });
+    expect(await waiting()).toBe(true);
+    await store.createAnswer('settles', id, { body: 'Done.', bodyText: 'Done.', ...post });
+    expect(await waiting()).toBe(false);
+    expect((await pgQaStore(pool, { prefix: 't_' }).counts('settles')).waiting).toBe(0);
+    await store.deleteQuestion('settles', id);
+  });
 });

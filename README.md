@@ -1128,6 +1128,8 @@ Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-gu
 
 **v0.124.0 Switchboard client.** No breaking changes. `@mn/blocks/server/switchboard`: `createSwitchboard({ url, token, secret, store })` sends email, Slack, alerts, texts and push through Switchboard, and keeps what it can't deliver in your database until it can. `pushSender` takes `deliver` in place of `serviceAccount`. Why: docs/decisions/switchboard.md.
 
+**v0.139.0 Which answers settle a blocking question (BLK-151).** No breaking changes and no database change. The Q&A stores take `settles(answer, question)`: a blocking question stays on Waiting on you until an answer it returns true for, so a question back ("Which machine?") doesn't take it off. Without it any answer does, as before. List items and questions carry `waiting`, which the board uses for its status and the Blocking a session badge. First used by Project Hub's Forum.
+
 **v0.138.0 Shared Google sign-in (BLK-150).** No breaking changes. `sharedSignIn` and `createAuth({ shared })`: one Google client for many apps. Off until an app passes it.
 
 **v0.137.0:** error reports (`@mn/blocks/errors`, `/server/errors`), a second sign-in step (`createAuth({ secondStep })`), `createBeat`, `healthRouter`, `openSse` with `useEventStream` and `usePoll`, one Claude helper with costs logged (`/server/claude`), money, date and CSV helpers with `NumberInput`, and a drag-and-drop `Board` (`@mn/blocks/board`, needs dnd-kit). Nothing to change in an app: all of it is off or unused until you add it. Two sign-in fixes reach every app: an emailed code now allows one password change, not one after another, and an open event stream (`Accept: text/event-stream`) no longer keeps an unattended tab signed in.

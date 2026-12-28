@@ -18,8 +18,8 @@ const USERS = {
   mod: { id: 9, name: 'Mo', role: 'admin' },
 };
 
-function makeApp(opts = {}) {
-  const store = memoryQaStore();
+function makeApp({ storeOpts, ...opts } = {}) {
+  const store = memoryQaStore(storeOpts);
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => { req.user = USERS[req.get('x-user')]; next(); });
@@ -299,6 +299,52 @@ describe('qaRouter: status, counts and meta', () => {
     // An answer takes a blocking question off "waiting", though it stays open until accepted.
     await as('mod').post(`/questions/${blocking.id}/answers`, A);
     expect((await as().get('/counts')).body).toMatchObject({ open: 2, waiting: 0 });
+  });
+
+  it('settles: only an answer that settles it takes a blocking question off waiting (BLK-151)', async () => {
+    const seen = [];
+    const settles = (answer, question) => { seen.push({ answer, question }); return !answer.bodyText.trim().endsWith('?'); };
+    const { as } = agentApp({ storeOpts: { settles } });
+    const q = (await as('ana').post('/questions', { ...Q, title: 'Blocking question about the VM', meta: { blocking: true } })).body;
+    const plain = (await as('ana').post('/questions', { ...Q, title: 'Plain open question with no meta' })).body;
+    const waiting = async () => {
+      const list = (await as().get('/questions')).body.items.find((i) => i.id === q.id).waiting;
+      expect((await as().get(`/questions/${q.id}`)).body.waiting).toBe(list);
+      expect((await as().get('/questions?status=waiting')).body.total).toBe(list ? 1 : 0);
+      expect((await as().get('/counts')).body.waiting).toBe(list ? 1 : 0);
+      return list;
+    };
+    expect(await waiting()).toBe(true);
+
+    // A question back, on both: the blocking one still waits, the plain one never did.
+    const back = (await as('mod').post(`/questions/${q.id}/answers`, { body: '<p>Is this done already?</p>' })).body.answers[0];
+    await as('mod').post(`/questions/${plain.id}/answers`, { body: '<p>Is this done already?</p>' });
+    expect(await waiting()).toBe(true);
+    expect((await as().get(`/questions/${plain.id}`)).body.waiting).toBe(false);
+    expect(seen.at(-1)).toEqual({
+      answer: { id: back.id, authorId: '9', authorName: 'Mo', body: '<p>Is this done already?</p>', bodyText: 'Is this done already?', createdAt: back.createdAt },
+      question: { id: q.id, authorId: '1', authorName: 'Ana', meta: { blocking: true } },
+    });
+
+    // Editing it into a real answer counts at once, and so does editing it back.
+    await as('mod').patch(`/answers/${back.id}`, { body: '<p>I restarted it for you.</p>' });
+    expect(await waiting()).toBe(false);
+    await as('mod').patch(`/answers/${back.id}`, { body: '<p>Which machine is that?</p>' });
+    expect(await waiting()).toBe(true);
+
+    // One real answer beside it is enough; without it, it waits again.
+    const real = (await as('ben').post(`/questions/${q.id}/answers`, A)).body.answers.find((a) => a.id !== back.id);
+    expect(await waiting()).toBe(false);
+    await as('ben').del(`/answers/${real.id}`);
+    expect(await waiting()).toBe(true);
+
+    // Accepting any answer, or closing the question, ends it.
+    await as('mod').post(`/questions/${q.id}/accept`, { answerId: back.id });
+    expect(await waiting()).toBe(false);
+    await as('mod').post(`/questions/${q.id}/accept`, { answerId: null });
+    expect(await waiting()).toBe(true);
+    await as('mod').patch(`/questions/${q.id}`, { closed: true });
+    expect(await waiting()).toBe(false);
   });
 
   it('mine lists and counts the viewer\'s own questions; signed out it is empty (BLK-102)', async () => {

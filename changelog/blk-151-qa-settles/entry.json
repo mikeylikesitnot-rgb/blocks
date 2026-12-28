@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "type": "improvement",
+  "feature": "BLK-151",
+  "title": "Blocking questions wait for a real answer",
+  "summary": "On the Q&A board, a question back no longer takes a blocking question off Waiting on you."
+}

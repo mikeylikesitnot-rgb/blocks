@@ -1842,6 +1842,19 @@
       "spec": "docs/decisions/auth.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-151",
+      "name": "Q&A board: which answers settle a blocking question",
+      "area": "Q&A",
+      "status": "live",
+      "priority": "high",
+      "since": "2026-12-28",
+      "description": "An app says which answers count, so a blocking question stays on Waiting on you after a question back. v0.139.0.",
+      "branch": "qa-settles",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

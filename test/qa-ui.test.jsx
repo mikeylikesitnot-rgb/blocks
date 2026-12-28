@@ -374,6 +374,9 @@ describe('compact list', () => {
     expect(status()).toBe('Waiting on you');
     expect(status({ meta: null })).toBe('Open');
     expect(status({ answerCount: 1 })).toBe('Has an answer');
+    // The server's word wins: an answer that doesn't settle it leaves it waiting (BLK-151).
+    expect(status({ answerCount: 1, waiting: true })).toBe('Waiting on you');
+    expect(status({ answerCount: 1, waiting: false })).toBe('Has an answer');
     expect(status({ closed: true })).toBe('Closed');
     expect(status({ accepted: true, answerCount: 1, closed: true })).toBe('Answered');
   });

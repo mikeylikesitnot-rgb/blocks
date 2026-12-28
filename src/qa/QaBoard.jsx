@@ -12,7 +12,7 @@ import { CheckIcon, PlusIcon, XIcon } from '../icons.jsx';
 import { RichText } from '../editor/RichText.jsx';
 import { RichTextField } from '../editor/RichTextField.jsx';
 import { isBlankHtml } from '../editor/value.js';
-import { QuestionList, TagList, Ago } from './QuestionList.jsx';
+import { isWaiting, QuestionList, TagList, Ago } from './QuestionList.jsx';
 import { VoteButtons } from './VoteButtons.jsx';
 import { TagInput } from './TagInput.jsx';
 import { qaClient } from './client.js';
@@ -424,7 +424,7 @@ function QuestionView({ id, client, go, setViewer, tags, loadTags, onSignIn, ans
         )}
       />
       {q.closed && <Banner tone="warning">This question is closed. It takes no new answers.</Banner>}
-      {q.meta && <MetaStrip meta={q.meta} open={!q.accepted && !q.closed && !(q.answers || []).length} />}
+      {q.meta && <MetaStrip meta={q.meta} waiting={isWaiting(q)} />}
 
       <Post
         kind="question"
@@ -478,7 +478,7 @@ function QuestionView({ id, client, go, setViewer, tags, loadTags, onSignIn, ans
 }
 
 /** Who asked and from where (agent boards). The session link opens in a new tab. */
-function MetaStrip({ meta, open }) {
+function MetaStrip({ meta, waiting }) {
   const rows = [
     ['Asked by', meta.askedBy === 'agent' ? 'Claude session' : meta.askedBy === 'person' ? 'Person' : null],
     ['Project', meta.project],
@@ -487,7 +487,7 @@ function MetaStrip({ meta, open }) {
   ].filter(([, v]) => v);
   return (
     <div className="mk-qa-meta-strip">
-      {meta.blocking && open && <Badge tone="warning">Blocking a session</Badge>}
+      {waiting && <Badge tone="warning">Blocking a session</Badge>}
       <dl className="mk-qa-meta-list">
         {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
       </dl>

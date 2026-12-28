@@ -3,14 +3,32 @@
  * reads and writes. Both stores return the same shapes:
  *
  *   list item  {id, title, excerpt, tags, authorId, authorName, createdAt, activityAt,
- *               score, answerCount, views, accepted, closed, meta}   meta: object or null
+ *               score, answerCount, views, accepted, closed, meta, waiting}   meta: object or null
  *   counts     {open, answered, stale, waiting, mine}   (see QA_STATUSES in qa.js; mine only with authorId)
  *   question   list item fields + {body, editedAt, acceptedAnswerId, myVote, comments,
  *               answers: [{id, questionId, body, authorId, authorName, createdAt, editedAt,
  *                          score, myVote, accepted, comments}]}   accepted first, then votes
  *   comment    {id, body, authorId, authorName, createdAt}
  * Dates are ISO strings; ids are integers; authorId is a string.
+ *
+ * waiting: open, meta.blocking, and no answer that settles it. Any answer settles it unless the store
+ * gets settles(answer, question) -> boolean, e.g. so a question back ("Which machine?") doesn't:
+ *   answer    {id, authorId, authorName, body, bodyText, createdAt}
+ *   question  {id, authorId, authorName, meta}
+ * It runs on each read, over the open blocking questions that have answers: nothing is stored, so a
+ * changed rule or an edited answer counts at once. Keep it quick, with no I/O.
  */
+
+/** Of the open blocking questions with answers, the ids where no answer settles it. rows: one per answer. */
+function unsettledIds(rows, settles) {
+  const held = new Map();
+  for (const { answer, question } of rows) {
+    if (held.get(question.id) !== false) held.set(question.id, !settles(answer, question));
+  }
+  return new Set([...held].filter(([, unsettled]) => unsettled).map(([id]) => id));
+}
+/** " OR q.id IN (...)" for those ids (integers from the database), or nothing. */
+const orHeld = (held) => (held.size ? ` OR q.id IN (${[...held].map(Number).join(', ')})` : '');
 
 const EXCERPT = 200;
 const excerpt = (text) => {
@@ -20,8 +38,8 @@ const excerpt = (text) => {
 const iso = (d) => (d instanceof Date ? d.toISOString() : d == null ? null : new Date(d).toISOString());
 const byAnswerOrder = (a, b) => (b.accepted - a.accepted) || (b.score - a.score) || (a.createdAt < b.createdAt ? -1 : 1);
 
-/** In-memory store, for tests, the demo and prototypes. `now` can be faked in tests. */
-export function memoryQaStore({ now = () => new Date() } = {}) {
+/** In-memory store, for tests, the demo and prototypes. `now` can be faked in tests. settles: see the top of this file. */
+export function memoryQaStore({ now = () => new Date(), settles = null } = {}) {
   const db = { questions: [], answers: [], comments: [], votes: new Map(), views: new Set(), seq: 0 };
   const nextId = () => ++db.seq;
   const stamp = () => now().toISOString();
@@ -33,18 +51,22 @@ export function memoryQaStore({ now = () => new Date() } = {}) {
     .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id - b.id))
     .map(({ id: cid, body, authorId, authorName, createdAt }) => ({ id: cid, body, authorId, authorName, createdAt }));
   const answerCount = (qid) => db.answers.filter((a) => a.questionId === qid).length;
+  const isOpen = (x) => x.acceptedAnswerId == null && !x.closed;
+  const isWaiting = (x) => isOpen(x) && x.meta?.blocking === true && !db.answers.some((a) => a.questionId === x.id && (!settles
+    || settles({ id: a.id, authorId: String(a.authorId), authorName: a.authorName, body: a.body, bodyText: a.bodyText, createdAt: a.createdAt },
+      { id: x.id, authorId: String(x.authorId), authorName: x.authorName, meta: { ...x.meta } })));
   const item = (q) => ({
     id: q.id, title: q.title, excerpt: excerpt(q.bodyText), tags: [...q.tags], authorId: q.authorId, authorName: q.authorName,
     createdAt: q.createdAt, activityAt: q.activityAt, score: q.score, answerCount: answerCount(q.id), views: q.views,
     accepted: q.acceptedAnswerId != null, closed: q.closed, meta: q.meta ? { ...q.meta } : null,
+    waiting: isWaiting(q),
   });
   // One place for the status rules, so list filters and counts agree.
-  const isOpen = (x) => x.acceptedAnswerId == null && !x.closed;
   const matchStatus = (x, status, staleBefore) => {
     if (status === 'open') return isOpen(x);
     if (status === 'answered') return x.acceptedAnswerId != null;
     if (status === 'stale') return isOpen(x) && Boolean(staleBefore) && x.activityAt < staleBefore;
-    if (status === 'waiting') return isOpen(x) && answerCount(x.id) === 0 && x.meta?.blocking === true;
+    if (status === 'waiting') return isWaiting(x);
     return true;
   };
   const dropVotes = (kind, id) => { for (const k of [...db.votes.keys()]) if (k.startsWith(`${kind}:${id}:`)) db.votes.delete(k); };
@@ -257,15 +279,16 @@ CREATE TABLE IF NOT EXISTS ${t.w} (
 );`;
 }
 
-/** Postgres store on a pg Pool (run qaSchemaSql on every start-up: it is idempotent and adds newer columns). */
-export function pgQaStore(pool, { prefix = 'qa_' } = {}) {
+/** Postgres store on a pg Pool (run qaSchemaSql on every start-up: it is idempotent and adds newer columns). settles: see the top of this file. */
+export function pgQaStore(pool, { prefix = 'qa_', settles = null } = {}) {
   const t = tables(prefix);
   const LIST_COLS = `q.id, q.title, q.body_text, q.tags, q.author_id, q.author_name, q.created_at, q.activity_at,
     q.score, q.answer_count, q.views, q.accepted_answer_id, q.closed, q.meta`;
-  const item = (r) => ({
+  const item = (r, held) => ({
     id: r.id, title: r.title, excerpt: excerpt(r.body_text), tags: r.tags || [], authorId: r.author_id, authorName: r.author_name,
     createdAt: iso(r.created_at), activityAt: iso(r.activity_at), score: r.score, answerCount: r.answer_count, views: r.views,
     accepted: r.accepted_answer_id != null, closed: r.closed, meta: r.meta || null,
+    waiting: r.accepted_answer_id == null && !r.closed && r.meta?.blocking === true && (r.answer_count === 0 || held.has(r.id)),
   });
   // SQL for each status; $s is replaced with the staleBefore parameter's number.
   const OPEN = 'q.accepted_answer_id IS NULL AND NOT q.closed';
@@ -273,7 +296,19 @@ export function pgQaStore(pool, { prefix = 'qa_' } = {}) {
     open: OPEN,
     answered: 'q.accepted_answer_id IS NOT NULL',
     stale: `${OPEN} AND q.activity_at < $s::timestamptz`,
-    waiting: `${OPEN} AND q.answer_count = 0 AND q.meta @> '{"blocking": true}'::jsonb`,
+  };
+  const BLOCKING = `q.meta @> '{"blocking": true}'::jsonb`;
+  const waitingSql = (held) => `${OPEN} AND ${BLOCKING} AND (q.answer_count = 0${orHeld(held)})`;
+  /** Ids of the waiting questions that do have answers. qid: only look at that one. */
+  const heldIds = async (board, qid = null) => {
+    if (!settles) return new Set();
+    const { rows } = await pool.query(`SELECT a.id, a.body, a.body_text, a.author_id, a.author_name, a.created_at,
+      q.id AS q_id, q.author_id AS q_author_id, q.author_name AS q_author_name, q.meta
+      FROM ${t.a} a JOIN ${t.q} q ON q.id = a.question_id WHERE q.board = $1 AND ${OPEN} AND ${BLOCKING}${qid == null ? '' : ' AND q.id = $2'}`, qid == null ? [board] : [board, qid]);
+    return unsettledIds(rows.map((r) => ({
+      answer: { id: r.id, authorId: r.author_id, authorName: r.author_name, body: r.body, bodyText: r.body_text, createdAt: iso(r.created_at) },
+      question: { id: r.q_id, authorId: r.q_author_id, authorName: r.q_author_name, meta: r.meta },
+    })), settles);
   };
   const comment = (r) => ({ id: r.id, body: r.body, authorId: r.author_id, authorName: r.author_name, createdAt: iso(r.created_at) });
   const recountAnswers = (db, qid) => db.query(
@@ -297,7 +332,9 @@ export function pgQaStore(pool, { prefix = 'qa_' } = {}) {
     async listQuestions(board, { sort = 'active', status = null, staleBefore = null, tags = [], q = '', limit = 20, offset = 0, authorId = null } = {}) {
       const where = ['q.board = $1'];
       const args = [board];
-      if (status && STATUS_SQL[status]) {
+      const held = await heldIds(board);
+      if (status === 'waiting') where.push(waitingSql(held));
+      else if (status && STATUS_SQL[status]) {
         if (status === 'stale') args.push(staleBefore || new Date(0).toISOString());
         where.push(STATUS_SQL[status].replace('$s', `$${args.length}`));
       }
@@ -316,14 +353,15 @@ export function pgQaStore(pool, { prefix = 'qa_' } = {}) {
         pool.query(`SELECT ${LIST_COLS} FROM ${t.q} q WHERE ${sqlWhere} ORDER BY ${order} LIMIT $${args.length + 1} OFFSET $${args.length + 2}`, [...args, limit, offset]),
         pool.query(`SELECT count(*)::int AS n FROM ${t.q} q WHERE ${sqlWhere}`, args),
       ]);
-      return { items: rows.map(item), total: n };
+      return { items: rows.map((r) => item(r, held)), total: n };
     },
     async counts(board, { staleBefore = null, authorId = null } = {}) {
+      const held = await heldIds(board);
       const { rows: [r] } = await pool.query(
         `SELECT count(*) FILTER (WHERE ${STATUS_SQL.open})::int AS open,
                 count(*) FILTER (WHERE ${STATUS_SQL.answered})::int AS answered,
                 count(*) FILTER (WHERE ${STATUS_SQL.stale.replace('$s', '$2')})::int AS stale,
-                count(*) FILTER (WHERE ${STATUS_SQL.waiting})::int AS waiting,
+                count(*) FILTER (WHERE ${waitingSql(held)})::int AS waiting,
                 count(*) FILTER (WHERE q.author_id = $3)::int AS mine
          FROM ${t.q} q WHERE q.board = $1`, [board, staleBefore || new Date(0).toISOString(), authorId == null ? null : String(authorId)]);
       if (authorId == null) delete r.mine;
@@ -351,7 +389,7 @@ export function pgQaStore(pool, { prefix = 'qa_' } = {}) {
       const vote = (kind, pid) => votes.rows.find((v) => v.kind === kind && v.post_id === pid)?.value || 0;
       const commentsFor = (key, pid) => comments.rows.filter((c) => c[key] === pid).map(comment);
       return {
-        ...item(r), body: r.body, editedAt: iso(r.edited_at), acceptedAnswerId: r.accepted_answer_id,
+        ...item(r, await heldIds(board, id)), body: r.body, editedAt: iso(r.edited_at), acceptedAnswerId: r.accepted_answer_id,
         myVote: vote('question', id), comments: commentsFor('question_id', id),
         answers: answers.rows.map((a) => ({
           id: a.id, questionId: a.question_id, body: a.body, authorId: a.author_id, authorName: a.author_name,
@@ -534,9 +572,9 @@ CREATE TABLE IF NOT EXISTS ${t.w} (
 /**
  * SQLite store on a better-sqlite3 Database (creates its tables on first use). Tags are a
  * JSON array; search matches every word anywhere in the title or body (no FTS needed at
- * board sizes). Turn on `PRAGMA foreign_keys = ON` so deletes cascade.
+ * board sizes). Turn on `PRAGMA foreign_keys = ON` so deletes cascade. settles: see the top of this file.
  */
-export function sqliteQaStore(db, { prefix = 'qa_', now = () => new Date() } = {}) {
+export function sqliteQaStore(db, { prefix = 'qa_', now = () => new Date(), settles = null } = {}) {
   if (!db || typeof db.prepare !== 'function' || typeof db.transaction !== 'function') {
     throw new Error('sqliteQaStore needs a better-sqlite3 Database');
   }
@@ -551,10 +589,11 @@ export function sqliteQaStore(db, { prefix = 'qa_', now = () => new Date() } = {
   const LIST_COLS = `q.id, q.title, q.body_text, q.tags, q.author_id, q.author_name, q.created_at, q.activity_at,
     q.score, q.answer_count, q.views, q.accepted_answer_id, q.closed, q.meta`;
   const parseMeta = (v) => { try { const m = v ? JSON.parse(v) : null; return m && typeof m === 'object' ? m : null; } catch { return null; } };
-  const item = (r) => ({
+  const item = (r, held) => ({
     id: r.id, title: r.title, excerpt: excerpt(r.body_text), tags: JSON.parse(r.tags || '[]'), authorId: r.author_id, authorName: r.author_name,
     createdAt: r.created_at, activityAt: r.activity_at, score: r.score, answerCount: r.answer_count, views: r.views,
     accepted: r.accepted_answer_id != null, closed: Boolean(r.closed), meta: parseMeta(r.meta),
+    waiting: r.accepted_answer_id == null && !r.closed && parseMeta(r.meta)?.blocking === true && (r.answer_count === 0 || held.has(r.id)),
   });
   // SQL for each status; the stale one takes staleBefore as its one parameter.
   const OPEN = 'q.accepted_answer_id IS NULL AND q.closed = 0';
@@ -562,7 +601,19 @@ export function sqliteQaStore(db, { prefix = 'qa_', now = () => new Date() } = {
     open: OPEN,
     answered: 'q.accepted_answer_id IS NOT NULL',
     stale: `${OPEN} AND q.activity_at < ?`,
-    waiting: `${OPEN} AND q.answer_count = 0 AND json_extract(q.meta, '$.blocking') = 1`,
+  };
+  const BLOCKING = "json_extract(q.meta, '$.blocking') = 1";
+  const waitingSql = (held) => `${OPEN} AND ${BLOCKING} AND (q.answer_count = 0${orHeld(held)})`;
+  /** Ids of the waiting questions that do have answers. qid: only look at that one. */
+  const heldIds = (board, qid = null) => {
+    if (!settles) return new Set();
+    const rows = all(`SELECT a.id, a.body, a.body_text, a.author_id, a.author_name, a.created_at,
+      q.id AS q_id, q.author_id AS q_author_id, q.author_name AS q_author_name, q.meta
+      FROM ${t.a} a JOIN ${t.q} q ON q.id = a.question_id WHERE q.board = ? AND ${OPEN} AND ${BLOCKING}${qid == null ? '' : ' AND q.id = ?'}`, ...(qid == null ? [board] : [board, qid]));
+    return unsettledIds(rows.map((r) => ({
+      answer: { id: r.id, authorId: r.author_id, authorName: r.author_name, body: r.body, bodyText: r.body_text, createdAt: r.created_at },
+      question: { id: r.q_id, authorId: r.q_author_id, authorName: r.q_author_name, meta: parseMeta(r.meta) },
+    })), settles);
   };
   const comment = (r) => ({ id: r.id, body: r.body, authorId: r.author_id, authorName: r.author_name, createdAt: r.created_at });
   const recountAnswers = (qid) => run(`UPDATE ${t.q} SET answer_count = (SELECT count(*) FROM ${t.a} WHERE question_id = ?) WHERE id = ?`, qid, qid);
@@ -576,7 +627,9 @@ export function sqliteQaStore(db, { prefix = 'qa_', now = () => new Date() } = {
     async listQuestions(board, { sort = 'active', status = null, staleBefore = null, tags = [], q = '', limit = 20, offset = 0, authorId = null } = {}) {
       const where = ['q.board = ?'];
       const args = [board];
-      if (status && STATUS_SQL[status]) {
+      const held = heldIds(board);
+      if (status === 'waiting') where.push(waitingSql(held));
+      else if (status && STATUS_SQL[status]) {
         where.push(STATUS_SQL[status]);
         if (status === 'stale') args.push(staleBefore || new Date(0).toISOString());
       }
@@ -599,13 +652,14 @@ export function sqliteQaStore(db, { prefix = 'qa_', now = () => new Date() } = {
       const sqlWhere = where.join(' AND ');
       const rows = all(`SELECT ${LIST_COLS} FROM ${t.q} q WHERE ${sqlWhere} ORDER BY ${order} LIMIT ? OFFSET ?`, ...args, limit, offset);
       const { n } = one(`SELECT count(*) AS n FROM ${t.q} q WHERE ${sqlWhere}`, ...args);
-      return { items: rows.map(item), total: n };
+      return { items: rows.map((r) => item(r, held)), total: n };
     },
     async counts(board, { staleBefore = null, authorId = null } = {}) {
+      const held = heldIds(board);
       const r = one(`SELECT coalesce(sum(CASE WHEN ${STATUS_SQL.open} THEN 1 ELSE 0 END), 0) AS open,
         coalesce(sum(CASE WHEN ${STATUS_SQL.answered} THEN 1 ELSE 0 END), 0) AS answered,
         coalesce(sum(CASE WHEN ${STATUS_SQL.stale} THEN 1 ELSE 0 END), 0) AS stale,
-        coalesce(sum(CASE WHEN ${STATUS_SQL.waiting} THEN 1 ELSE 0 END), 0) AS waiting,
+        coalesce(sum(CASE WHEN ${waitingSql(held)} THEN 1 ELSE 0 END), 0) AS waiting,
         coalesce(sum(CASE WHEN q.author_id = ? THEN 1 ELSE 0 END), 0) AS mine
         FROM ${t.q} q WHERE q.board = ?`, staleBefore || new Date(0).toISOString(), authorId == null ? null : String(authorId), board);
       const out = { open: r.open, answered: r.answered, stale: r.stale, waiting: r.waiting };
@@ -628,7 +682,7 @@ export function sqliteQaStore(db, { prefix = 'qa_', now = () => new Date() } = {
       const vote = (kind, pid) => votes.find((v) => v.kind === kind && v.post_id === pid)?.value || 0;
       const commentsFor = (key, pid) => comments.filter((c) => c[key] === pid).map(comment);
       return {
-        ...item(r), body: r.body, editedAt: r.edited_at, acceptedAnswerId: r.accepted_answer_id,
+        ...item(r, heldIds(board, id)), body: r.body, editedAt: r.edited_at, acceptedAnswerId: r.accepted_answer_id,
         myVote: vote('question', id), comments: commentsFor('question_id', id),
         answers: answers.map((a) => ({
           id: a.id, questionId: a.question_id, body: a.body, authorId: a.author_id, authorName: a.author_name,
