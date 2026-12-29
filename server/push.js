@@ -24,6 +24,7 @@
  * Needs express and express-rate-limit (no Google library: the Firebase sign-in is a JWT signed with node:crypto).
  */
 import express from 'express';
+import { ipKeyGenerator } from 'express-rate-limit';
 import { createCipheriv, createHash, randomBytes, sign as rsaSign } from 'node:crypto';
 import { decrypt, encrypt } from './crypto.js';
 import { createLimiter } from './rateLimit.js';
@@ -236,7 +237,11 @@ export function pushRouter({ store, secret, user = (req) => req.user?.id ?? req.
   });
 
   // Public, so limited: enough for someone tapping buttons, tight for a flood of junk tokens.
-  const limiter = createLimiter({ minutes: 1, limit: actionLimit, message: 'Too many alert actions. Try again in a minute.', ...(rateLimitKey ? { keyGenerator: rateLimitKey } : {}) });
+  // IPv6 is grouped by /56, as in createAuth: a phone or home network has many addresses and could rotate past the limit.
+  const keyGenerator = rateLimitKey
+    ? (req) => ipKeyGenerator(String(rateLimitKey(req) || req.ip || req.socket?.remoteAddress || 'unknown'))
+    : undefined;
+  const limiter = createLimiter({ minutes: 1, limit: actionLimit, message: 'Too many alert actions. Try again in a minute.', ...(keyGenerator ? { keyGenerator } : {}) });
   r.post('/action', limiter, wrap(async (req, res) => {
     const { token, action, text } = req.body || {};
     const expired = fail(403, 'This alert has expired. Open the app to answer it.');

@@ -43,6 +43,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-28: v0.140.1 pushRouter groups IPv6 clients by /56 when an app passes `rateLimitKey`, as createAuth and qaRouter do; ends express-rate-limit's ipKeyGenerator warning
 - 2026-12-28: v0.140.0 ThemeSwitch compact option (BLK-154): `<ThemeSwitch compact />` is only as wide as its buttons, for a header or toolbar; the default stays full width.
 - 2026-12-25: BLK-145 error reports, BLK-104 jobs/health/live updates, BLK-146 second sign-in step, BLK-147 Claude helper, BLK-103 money/dates/CSV/NumberInput, BLK-148 board (v0.137.0). Apps still have to move onto them.
 - 2026-12-25: v0.136.1 The VPS's details are out of this public repo (BLK-144): ops/vps-ssh.sh reads them from the app's own ops/vps-hosts or ~/.config/blocks/vps-hosts. Tests moved from nodemailer 7 to 10.6
