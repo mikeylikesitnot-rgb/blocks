@@ -58,7 +58,8 @@ export const QA_SORTS: readonly string[];
  *   open      no accepted answer and not closed
  *   answered  has an accepted answer
  *   stale     open, and no activity for staleDays
- *   waiting   open, no answers yet, and meta.blocking (someone, e.g. an agent, is stuck on it)
+ *   waiting   open, meta.blocking (someone, e.g. an agent, is stuck on it), and no answer yet that settles it
+ *             (any answer does, unless the store was given settles)
  *   mine      asked by the signed-in viewer (none when signed out)
  *   archived  archived by a moderator (BLK-155); every other status, and none, leaves these out, except a
  *             search (q), which finds them too (on any status tab, still filtered by that status)

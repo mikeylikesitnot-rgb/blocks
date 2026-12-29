@@ -522,6 +522,9 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 
 .mk-theme-switch { display: flex; width: 100%; }
 .mk-theme-switch .mk-seg-btn { flex: 1; justify-content: center; }
+/* compact: only as wide as its buttons, even as a grid or column-flex item (BLK-154) */
+.mk-theme-switch.mk-theme-switch-compact { display: inline-flex; width: fit-content; }
+.mk-theme-switch-compact .mk-seg-btn { flex: none; }
 
 /* ───────── FilterMenu: checklist dropdown dressed like a Select ───────── */
 .mk-filter { position: relative; display: inline-block; max-width: 100%; }

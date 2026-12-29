@@ -157,7 +157,7 @@ export function useToast(): ToastFn & { success: ToastFn; error: ToastFn; info: 
 
 export type Theme = "system" | "light" | "dark";
 export function useTheme(): [Theme, (t: Theme) => void];
-export function ThemeSwitch(p: { className?: string; icons?: boolean }): ReactNode;
+export function ThemeSwitch(p: { className?: string; icons?: boolean; compact?: boolean }): ReactNode;
 
 export interface AttachmentItem { id: number | string; name: string; mime: string; size: number; url?: string; thumbUrl?: string; pending?: boolean; error?: string; preview?: boolean }
 export interface RejectedFile { file: File; reason: string }

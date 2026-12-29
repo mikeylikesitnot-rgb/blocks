@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-28",
+  "type": "fix",
+  "title": "Alert button limits count IPv6 visitors properly",
+  "summary": "Alert buttons limit how often one visitor can press them. Behind a proxy, a visitor who kept changing IPv6 address could get past that limit; now one home network counts as one visitor. The warning this left in the server log is gone."
+}

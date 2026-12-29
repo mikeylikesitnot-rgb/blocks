@@ -277,6 +277,22 @@ for (const [name, make] of [['memory', () => memoryPushStore()], ['sqlite', () =
       for (let i = 0; i < 2; i++) expect((await request(a).post('/api/push/action').send({ token: 'x', action: 'read' })).status).toBe(403);
       expect((await request(a).post('/api/push/action').send({ token: 'x', action: 'read' })).status).toBe(429);
     });
+
+    it('counts alert buttons per client behind a proxy, IPv6 by /56, with no limiter warning', async () => {
+      const warned = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const a = app(memoryPushStore(), { actionLimit: 2, rateLimitKey: (req) => req.get('x-client-ip') ?? req.ip }, null);
+        const tryAs = async (ip) => (await request(a).post('/api/push/action').set('X-Client-IP', ip).send({ token: 'x', action: 'read' })).status;
+        // Changing address inside one home network buys no more tries.
+        expect([await tryAs('2001:db8:0:1::1'), await tryAs('2001:db8:0:1::2'), await tryAs('2001:db8:0:2::3')]).toEqual([403, 403, 429]);
+        expect(await tryAs('2001:db8:1:1::1')).toBe(403);
+        expect([await tryAs('203.0.113.9'), await tryAs('203.0.113.9'), await tryAs('203.0.113.9')]).toEqual([403, 403, 429]);
+        expect(await tryAs('198.51.100.7')).toBe(403);
+        // No header value: falls back to the connection's address, and still counts.
+        expect([await tryAs(''), await tryAs(''), await tryAs('')]).toEqual([403, 403, 429]);
+        expect(warned.mock.calls.flat().map(String).join('\n')).not.toMatch(/ipKeyGenerator|ERR_ERL/);
+      } finally { warned.mockRestore(); }
+    });
   });
 }
 

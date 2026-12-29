@@ -17,6 +17,7 @@ as a git dependency: `npm install github:mikeylikesitnot-rgb/blocks`.
 
 - tier: light
 - verify: `npm run verify`
+- ship verify: `ci`   (the full verify on the 2026 Mac mini, outside the Hub's build sandbox: claude-skills/scripts/ci.sh)
 - branch: `main`
 - worktrees: `.claude/worktrees/<task>` (always `--lock`)
 - backlog: `BACKLOG.md`

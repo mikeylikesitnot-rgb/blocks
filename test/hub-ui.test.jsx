@@ -311,6 +311,24 @@ describe('ThemeSwitch', () => {
   });
 });
 
+describe('ThemeSwitch compact (BLK-154)', () => {
+  it('is full width by default and compact only when asked, alongside icons and className', () => {
+    const { container, rerender } = render(<ThemeSwitch />);
+    const sw = () => container.querySelector('.mk-theme-switch');
+    expect(sw().classList.contains('mk-theme-switch-compact')).toBe(false);
+    rerender(<ThemeSwitch compact icons className="mine" />);
+    expect(sw().classList.contains('mk-theme-switch-compact')).toBe(true);
+    expect(sw().classList.contains('mine')).toBe(true);
+    expect(sw().querySelectorAll('svg').length).toBe(2);
+  });
+  it('still follows useTheme when compact', () => {
+    render(<ThemeSwitch compact />);
+    fireEvent.click(screen.getByRole('button', { name: 'Light' }));
+    expect(screen.getByRole('button', { name: 'Light' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('group', { name: 'Appearance' })).toBeTruthy();
+  });
+});
+
 describe('GroupedList', () => {
   const groups = [
     { key: 'a', title: 'Alpha', note: '1 shown', items: [{ key: 1, id: 'F-001', badge: <span>Live</span>, title: 'Sync all', description: 'Sync every project', aside: ['Sync', '2026-11-13'] }] },

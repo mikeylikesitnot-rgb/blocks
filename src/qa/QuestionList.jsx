@@ -10,13 +10,16 @@ export { timeAgo, Ago } from '../time.jsx';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+/** Someone is stuck on it: the server's word (its store may not count every answer), else blocking with no answer. */
+export const isWaiting = (q) => q.waiting ?? Boolean(q.meta?.blocking && !q.accepted && !q.closed && !(q.answerCount ?? q.answers?.length));
+
 /** A question's one status, as [label, Badge tone]: the first that applies. */
 function statusOf(q) {
   if (q.archived) return ['Archived', 'neutral'];
   if (q.accepted) return ['Answered', 'success'];
   if (q.closed) return ['Closed', 'neutral'];
+  if (isWaiting(q)) return ['Waiting on you', 'warning'];
   if (q.answerCount > 0) return ['Has an answer', 'info'];
-  if (q.meta?.blocking) return ['Waiting on you', 'warning'];
   return ['Open', 'neutral'];
 }
 
@@ -103,7 +106,7 @@ export function QuestionList({
                 {q.closed && <span className="mk-qa-closed"> [closed]</span>}
                 {q.archived && <span className="mk-qa-closed"> [archived]</span>}
               </h3>
-              {q.meta?.blocking && !q.accepted && !q.closed && q.answerCount === 0 && (
+              {isWaiting(q) && (
                 <Badge tone="warning" className="mk-qa-blocking">Blocking a session</Badge>
               )}
               {q.excerpt && <p className="mk-qa-row-excerpt">{highlight(q.excerpt, query)}</p>}

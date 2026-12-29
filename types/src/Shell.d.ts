@@ -95,8 +95,12 @@ export function InitialIcon({ name, color, tone, size, children, className }?: {
     children?: any;
     className?: string;
 }): import("react").JSX.Element;
-/** Auto / Light / Dark switch for a sidebar footer or settings page. */
-export function ThemeSwitch({ className, icons }?: {
+/**
+ * Auto / Light / Dark switch. Full width by default, for a sidebar footer or settings page;
+ * `compact` makes it only as wide as its buttons, for a header or toolbar.
+ */
+export function ThemeSwitch({ className, icons, compact }?: {
     className?: string;
     icons?: boolean;
+    compact?: boolean;
 }): import("react").JSX.Element;

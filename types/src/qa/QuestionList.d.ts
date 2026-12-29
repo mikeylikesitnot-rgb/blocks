@@ -32,5 +32,6 @@ export function TagList({ tags, onTag, max }?: {
     onTag?: any;
     max?: number;
 }): import("react").JSX.Element;
+export function isWaiting(q?: any): any;
 export default QuestionList;
 export { timeAgo, Ago } from "../time.jsx";
