@@ -1916,6 +1916,19 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-156",
+      "name": "Slide to change theme",
+      "area": "PDF",
+      "status": "planned",
+      "since": null,
+      "description": "For dfwtechies/DFW-028 (before build): add a draggable thumb to ThemeSwitch (mouse and real touch): it follows the pointer and snaps to Auto, Light or Dark on release. Create it as a Blocks feature and take it through the Project Hub workflow from refining to shipping (before build). It must also:",
+      "branch": null,
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null,
+      "priority": "low"
     }
   ]
 }
