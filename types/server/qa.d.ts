@@ -22,7 +22,8 @@ export function cleanQaMeta(raw?: any): {
  *   rateLimitKey   (req) -> client id for signed-out callers behind a proxy (as createAuth's); signed-in
  *                  people are always counted by their id
  *   limiter        one express middleware for every write instead of `limits`; false for no limits
- *   onEvent        (type, data, req) -> void after a write: 'question' | 'answer' | 'comment' | 'accept'
+ *   onEvent        (type, data, req) -> void after a write: 'question' | 'answer' | 'comment' | 'accept' |
+ *                  'archive' ({ids, archived, user}: the questions that changed, one or many)
  *                  (send a notificationEmail from here); data.question carries its meta; errors are
  *                  logged, never fail the request
  *   allowMeta      (req) -> boolean: keep the body's meta (cleanQaMeta) on a new question. Default
@@ -59,6 +60,8 @@ export const QA_SORTS: readonly string[];
  *   stale     open, and no activity for staleDays
  *   waiting   open, no answers yet, and meta.blocking (someone, e.g. an agent, is stuck on it)
  *   mine      asked by the signed-in viewer (none when signed out)
+ *   archived  archived by a moderator (BLK-155); every other status, and none, leaves these out, except a
+ *             search (q), which finds them too (on any status tab, still filtered by that status)
  */
 export const QA_STATUSES: readonly string[];
 /** Keys a question's meta may carry (anything else is dropped). */
@@ -76,6 +79,7 @@ export const QA_LIMITS: Readonly<{
     tagsMax: 5;
     tagMax: 25;
     pageSize: 20;
+    archiveMax: 500;
 }>;
 import { normalizeTag } from '../src/qa/tags.js';
 export { memoryQaStore, pgQaStore, qaSchemaSql, sqliteQaStore, qaSqliteSchemaSql } from "./qaStores.js";

@@ -16,15 +16,18 @@
  *   - one vote per person per post (+1 / -1; 0 removes it), never on your own post
  *   - only the person who asked picks (or clears) the accepted answer
  *   - a closed question takes no new answers; moderators close and reopen
+ *   - moderators archive and unarchive (BLK-155): an archived question leaves every status list and
+ *     count except `archived`, and shows up again in a search; nothing else about it changes
  * Bodies are cleaned with cleanRich (needs the optional peer sanitize-html); comments are plain text.
  *
  * Routes (JSON):
- *   GET    /questions?sort=newest|active|votes|unanswered&status=open|answered|stale|waiting|mine&tag=a,b (any of them)&q=&page=1
+ *   GET    /questions?sort=newest|active|votes|unanswered&status=open|answered|stale|waiting|mine|archived&tag=a,b (any of them)&q=&page=1
  *                                                         -> {items, total, page, pageSize, viewer}
- *   GET    /counts                                        -> {open, answered, stale, waiting, mine (signed in)}
+ *   GET    /counts                                        -> {open, answered, stale, waiting, archived, mine (signed in)}
  *   POST   /questions {title, body, tags, meta?}          -> question (meta kept only when allowMeta(req))
+ *   POST   /questions/archive {ids | answered: true, archived = true} -> {ids (the ones that changed), archived}
  *   GET    /questions/:id                                 -> question with answers + comments (counts a view)
- *   PATCH  /questions/:id {title?, body?, tags?, closed?}  -> question
+ *   PATCH  /questions/:id {title?, body?, tags?, closed?, archived?}  -> question
  *   DELETE /questions/:id
  *   POST   /questions/:id/answers {body}                  -> question
  *   PATCH  /answers/:id {body}                            -> question
@@ -54,8 +57,10 @@ export const QA_SORTS = Object.freeze(['newest', 'active', 'votes', 'unanswered'
  *   stale     open, and no activity for staleDays
  *   waiting   open, no answers yet, and meta.blocking (someone, e.g. an agent, is stuck on it)
  *   mine      asked by the signed-in viewer (none when signed out)
+ *   archived  archived by a moderator (BLK-155); every other status, and none, leaves these out, except a
+ *             search (q), which finds them too (on any status tab, still filtered by that status)
  */
-export const QA_STATUSES = Object.freeze(['open', 'answered', 'stale', 'waiting', 'mine']);
+export const QA_STATUSES = Object.freeze(['open', 'answered', 'stale', 'waiting', 'mine', 'archived']);
 
 /** Keys a question's meta may carry (anything else is dropped). */
 export const QA_META_KEYS = Object.freeze(['askedBy', 'project', 'machine', 'story', 'sessionUrl', 'blocking']);
@@ -90,7 +95,7 @@ export function cleanQaMeta(raw) {
 /** Lengths the router enforces (and the screens show as hints). */
 export const QA_LIMITS = Object.freeze({
   titleMin: 15, titleMax: 150, bodyMin: 20, answerMin: 10, bodyMax: 20000,
-  commentMin: 2, commentMax: 600, tagsMin: 1, tagsMax: 5, tagMax: QA_TAG_MAX, pageSize: 20,
+  commentMin: 2, commentMax: 600, tagsMin: 1, tagsMax: 5, tagMax: QA_TAG_MAX, pageSize: 20, archiveMax: 500,
 });
 
 class QaError extends Error {
@@ -145,7 +150,8 @@ const positiveId = (v) => {
  *   rateLimitKey   (req) -> client id for signed-out callers behind a proxy (as createAuth's); signed-in
  *                  people are always counted by their id
  *   limiter        one express middleware for every write instead of `limits`; false for no limits
- *   onEvent        (type, data, req) -> void after a write: 'question' | 'answer' | 'comment' | 'accept'
+ *   onEvent        (type, data, req) -> void after a write: 'question' | 'answer' | 'comment' | 'accept' |
+ *                  'archive' ({ids, archived, user}: the questions that changed, one or many)
  *                  (send a notificationEmail from here); data.question carries its meta; errors are
  *                  logged, never fail the request
  *   allowMeta      (req) -> boolean: keep the body's meta (cleanQaMeta) on a new question. Default
@@ -232,9 +238,11 @@ export function qaRouter({
     const pageSize = QA_LIMITS.pageSize;
     // mine is the viewer's own questions: an author filter, not a status the store knows. Signed out, it is empty.
     if (status === 'mine' && !viewer) return { items: [], total: 0, page, pageSize, viewer };
+    // Archived ones stay findable: a search lists them with the rest (still within the tab's status).
+    const archived = status === 'archived' ? 'only' : q ? 'include' : 'hide';
     const { items, total } = await store.listQuestions(boardOf(req), {
-      sort, status: status === 'mine' ? null : status, authorId: status === 'mine' ? viewer.id : null,
-      staleBefore: staleBefore(), tags, q, limit: pageSize, offset: (page - 1) * pageSize,
+      sort, status: status === 'mine' || status === 'archived' ? null : status, authorId: status === 'mine' ? viewer.id : null,
+      staleBefore: staleBefore(), tags, q, limit: pageSize, offset: (page - 1) * pageSize, archived,
     });
     return { items, total, page, pageSize, viewer };
   }));
@@ -258,6 +266,40 @@ export function qaRouter({
     return shape(q, viewer);
   }));
 
+  // Archive or unarchive many at once: the ids given, or every answered (accepted) question not archived yet.
+  router.post('/questions/archive', write('posts'), handle(async (req) => {
+    const viewer = needViewer(req);
+    if (!viewer.moderator) fail(403, 'Only a moderator can archive questions');
+    if (typeof store.setArchived !== 'function') fail(501, 'This board’s store can’t archive');
+    const b = req.body || {};
+    if ('archived' in b && typeof b.archived !== 'boolean') fail(400, 'archived must be true or false');
+    const archived = b.archived !== false;
+    let ids;
+    if (b.answered === true) {
+      if (!archived) fail(400, 'answered only archives');
+      // Every answered one, a page at a time: each round archives what it found, so the next starts over at 0.
+      const changed = [];
+      for (;;) {
+        const { items } = await store.listQuestions(boardOf(req), { status: 'answered', sort: 'newest', limit: QA_LIMITS.archiveMax, offset: 0 });
+        if (!items.length) break;
+        const done = await store.setArchived(boardOf(req), items.map((i) => i.id), true);
+        changed.push(...done);
+        if (!done.length) break; // nothing moved: don't spin
+      }
+      changed.sort((x, y) => x - y);
+      if (changed.length) emit('archive', { ids: changed, archived: true, user: viewer }, req);
+      return { ids: changed, archived: true };
+    } else {
+      if (!Array.isArray(b.ids) || !b.ids.length) fail(400, 'Pick at least one question');
+      if (b.ids.length > QA_LIMITS.archiveMax) fail(400, `At most ${QA_LIMITS.archiveMax} at a time`);
+      ids = [...new Set(b.ids.map(positiveId))];
+      if (ids.includes(null)) fail(400, 'Those aren’t question numbers');
+    }
+    const changed = await store.setArchived(boardOf(req), ids, archived);
+    if (changed.length) emit('archive', { ids: changed, archived, user: viewer }, req);
+    return { ids: changed, archived };
+  }));
+
   router.get('/questions/:id', handle(async (req) => {
     const viewer = viewerOf(req);
     const id = idParam(req);
@@ -277,14 +319,25 @@ export function qaRouter({
       if (!viewer.moderator) fail(403, 'Only a moderator can close or reopen a question');
       patch.closed = Boolean(b.closed);
     }
+    const archiving = 'archived' in b;
+    if (archiving) {
+      if (typeof b.archived !== 'boolean') fail(400, 'archived must be true or false');
+      if (!viewer.moderator) fail(403, 'Only a moderator can archive or unarchive a question');
+      if (typeof store.setArchived !== 'function') fail(501, 'This board’s store can’t archive');
+    }
     const editing = ['title', 'body', 'tags'].some((k) => k in b);
     if (editing && !canEdit(viewer, q.authorId)) fail(403, 'You can only edit your own question');
     if ('title' in b) patch.title = checkTitle(b.title, errors);
     if ('body' in b) Object.assign(patch, checkBody(b.body, QA_LIMITS.bodyMin, errors));
     if ('tags' in b) patch.tags = checkTags(b.tags, errors);
     if (Object.keys(errors).length) fail(400, 'Check the highlighted fields', errors);
-    if (!Object.keys(patch).length) fail(400, 'Nothing to change');
-    await store.updateQuestion(boardOf(req), id, { ...patch, edited: editing });
+    if (!Object.keys(patch).length && !archiving) fail(400, 'Nothing to change');
+    if (Object.keys(patch).length) await store.updateQuestion(boardOf(req), id, { ...patch, edited: editing });
+    if (archiving) {
+      const archived = Boolean(b.archived);
+      const changed = await store.setArchived(boardOf(req), [id], archived);
+      if (changed.length) emit('archive', { ids: changed, archived, user: viewer }, req);
+    }
     return shape(await loadQuestion(req, id, viewer), viewer);
   }));
 

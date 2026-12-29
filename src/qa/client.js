@@ -43,6 +43,10 @@ export function qaClient(apiBase = '/api/qa', { fetch: fetchFn, headers = {} } =
     ask: (data) => call('POST', '/questions', data),
     update: (id, patch) => call('PATCH', `/questions/${id}`, patch),
     remove: (id) => call('DELETE', `/questions/${id}`),
+    /** BLK-155: archive (or with archived false, unarchive) these questions; -> {ids that changed, archived}. */
+    archive: (ids, archived = true) => call('POST', '/questions/archive', { ids, archived }),
+    /** BLK-155: archive every answered (accepted) question that isn't archived yet; -> {ids, archived}. */
+    archiveAnswered: () => call('POST', '/questions/archive', { answered: true }),
     answer: (questionId, body) => call('POST', `/questions/${questionId}/answers`, { body }),
     updateAnswer: (id, body) => call('PATCH', `/answers/${id}`, { body }),
     removeAnswer: (id) => call('DELETE', `/answers/${id}`),

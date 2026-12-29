@@ -102,9 +102,31 @@ describe.skipIf(!URL)('pgQaStore (real Postgres)', () => {
     });
     const q = (await b('ana').post('/questions', { title: 'Blocking question about the VM', body: '<p>Needs sudo to restart labadmin.</p>', tags: ['vm'], meta })).body;
     expect(q.meta).toEqual(meta);
-    expect((await b().get('/counts')).body).toEqual({ open: 1, answered: 0, stale: 0, waiting: 1 });
+    expect((await b().get('/counts')).body).toEqual({ open: 1, answered: 0, stale: 0, waiting: 1, archived: 0 });
     expect((await b().get('/questions?status=waiting')).body.total).toBe(1);
     await b('mod').post(`/questions/${q.id}/answers`, { body: '<p>Restarted it for you.</p>' });
     expect((await b().get('/counts')).body.waiting).toBe(0);
+  });
+
+  it('archives and unarchives, one and many (BLK-155)', async () => {
+    const app3 = express();
+    app3.use(express.json());
+    app3.use((req, _r, n) => { req.user = USERS[req.get('x-user')]; n(); });
+    app3.use('/qa', qaRouter({ store: pgQaStore(pool, { prefix: 't_' }), board: 'arc', limiter: false, onError: (e) => { throw e; } }));
+    const c = (who) => ({
+      get: (p) => request(app3).get(`/qa${p}`).set('x-user', who || ''),
+      post: (p, body) => request(app3).post(`/qa${p}`).set('x-user', who || '').send(body),
+      patch: (p, body) => request(app3).patch(`/qa${p}`).set('x-user', who || '').send(body),
+    });
+    const one = (await c('ana').post('/questions', { title: 'First question to archive here', body: '<p>Some words about the first one.</p>', tags: ['x'] })).body;
+    const two = (await c('ana').post('/questions', { title: 'Second question to archive here', body: '<p>Some words about the second one.</p>', tags: ['x'] })).body;
+    expect((await c('mod').patch(`/questions/${one.id}`, { archived: true })).body.archived).toBe(true);
+    expect((await c('mod').post('/questions/archive', { ids: [one.id, two.id] })).body).toEqual({ ids: [two.id], archived: true });
+    expect((await c().get('/counts')).body).toMatchObject({ open: 0, archived: 2 });
+    expect((await c().get('/questions')).body.total).toBe(0);
+    expect((await c().get('/questions?status=archived')).body.total).toBe(2);
+    expect((await c().get('/questions?q=second')).body.items.map((i) => i.archived)).toEqual([true]);
+    expect((await c('mod').post('/questions/archive', { ids: [one.id], archived: false })).body.ids).toEqual([one.id]);
+    expect((await c().get('/questions')).body.total).toBe(1);
   });
 });

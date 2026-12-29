@@ -3,8 +3,11 @@
  * reads and writes. Both stores return the same shapes:
  *
  *   list item  {id, title, excerpt, tags, authorId, authorName, createdAt, activityAt,
- *               score, answerCount, views, accepted, closed, meta}   meta: object or null
- *   counts     {open, answered, stale, waiting, mine}   (see QA_STATUSES in qa.js; mine only with authorId)
+ *               score, answerCount, views, accepted, closed, archived, meta}   meta: object or null
+ *   counts     {open, answered, stale, waiting, archived, mine}   (see QA_STATUSES in qa.js; mine only with authorId).
+ *              Archived questions (BLK-155) count only as archived.
+ *   listQuestions' `archived`: 'hide' (default) leaves archived questions out, 'only' lists just them,
+ *              'include' lists both. setArchived(board, ids, archived) returns the ids it changed.
  *   question   list item fields + {body, editedAt, acceptedAnswerId, myVote, comments,
  *               answers: [{id, questionId, body, authorId, authorName, createdAt, editedAt,
  *                          score, myVote, accepted, comments}]}   accepted first, then votes
@@ -36,7 +39,7 @@ export function memoryQaStore({ now = () => new Date() } = {}) {
   const item = (q) => ({
     id: q.id, title: q.title, excerpt: excerpt(q.bodyText), tags: [...q.tags], authorId: q.authorId, authorName: q.authorName,
     createdAt: q.createdAt, activityAt: q.activityAt, score: q.score, answerCount: answerCount(q.id), views: q.views,
-    accepted: q.acceptedAnswerId != null, closed: q.closed, meta: q.meta ? { ...q.meta } : null,
+    accepted: q.acceptedAnswerId != null, closed: q.closed, archived: q.archivedAt != null, meta: q.meta ? { ...q.meta } : null,
   });
   // One place for the status rules, so list filters and counts agree.
   const isOpen = (x) => x.acceptedAnswerId == null && !x.closed;
@@ -47,14 +50,16 @@ export function memoryQaStore({ now = () => new Date() } = {}) {
     if (status === 'waiting') return isOpen(x) && answerCount(x.id) === 0 && x.meta?.blocking === true;
     return true;
   };
+  const matchArchived = (x, archived) => (archived === 'include' ? true : archived === 'only' ? x.archivedAt != null : x.archivedAt == null); // anything else hides
   const dropVotes = (kind, id) => { for (const k of [...db.votes.keys()]) if (k.startsWith(`${kind}:${id}:`)) db.votes.delete(k); };
   const dropComments = (kind, id) => { db.comments = db.comments.filter((c) => !(c.kind === kind && c.postId === id)); };
 
   return {
     db,
-    async listQuestions(board, { sort = 'active', status = null, staleBefore = null, tags = [], q = '', limit = 20, offset = 0, authorId = null } = {}) {
+    async listQuestions(board, { sort = 'active', status = null, staleBefore = null, tags = [], q = '', limit = 20, offset = 0, authorId = null, archived = 'hide' } = {}) {
       const words = String(q).toLowerCase().split(/\s+/).filter(Boolean);
       let rows = db.questions.filter((x) => x.board === board
+        && matchArchived(x, archived)
         && matchStatus(x, status, staleBefore)
         && (authorId == null || x.authorId === String(authorId))
         && (!tags.length || tags.some((t) => x.tags.includes(t)))
@@ -70,10 +75,11 @@ export function memoryQaStore({ now = () => new Date() } = {}) {
       return { items: rows.slice(offset, offset + limit).map(item), total: rows.length };
     },
     async counts(board, { staleBefore = null, authorId = null } = {}) {
-      const mine = db.questions.filter((x) => x.board === board);
-      const n = (status) => mine.filter((x) => matchStatus(x, status, staleBefore)).length;
-      const out = { open: n('open'), answered: n('answered'), stale: n('stale'), waiting: n('waiting') };
-      if (authorId != null) out.mine = mine.filter((x) => x.authorId === String(authorId)).length;
+      const onBoard = db.questions.filter((x) => x.board === board);
+      const live = onBoard.filter((x) => x.archivedAt == null);
+      const n = (status) => live.filter((x) => matchStatus(x, status, staleBefore)).length;
+      const out = { open: n('open'), answered: n('answered'), stale: n('stale'), waiting: n('waiting'), archived: onBoard.length - live.length };
+      if (authorId != null) out.mine = live.filter((x) => x.authorId === String(authorId)).length;
       return out;
     },
     async tags(board) {
@@ -97,7 +103,7 @@ export function memoryQaStore({ now = () => new Date() } = {}) {
     async createQuestion(board, { title, body, bodyText, tags, meta = null, authorId, authorName }) {
       const t = stamp();
       const q = { id: nextId(), board, title, body, bodyText, tags: [...tags], meta: meta ? { ...meta } : null, authorId, authorName,
-        createdAt: t, editedAt: null, activityAt: t, score: 0, views: 0, acceptedAnswerId: null, closed: false };
+        createdAt: t, editedAt: null, activityAt: t, score: 0, views: 0, acceptedAnswerId: null, closed: false, archivedAt: null };
       db.questions.push(q);
       return q.id;
     },
@@ -106,6 +112,16 @@ export function memoryQaStore({ now = () => new Date() } = {}) {
       if (!q) return;
       Object.assign(q, patch);
       if (edited) { q.editedAt = stamp(); q.activityAt = q.editedAt; }
+    },
+    async setArchived(board, ids, archived) {
+      const changed = [];
+      for (const id of ids) {
+        const q = findQ(board, id);
+        if (!q || (q.archivedAt != null) === Boolean(archived)) continue;
+        q.archivedAt = archived ? stamp() : null;
+        changed.push(id);
+      }
+      return changed.sort((a, b) => a - b);
     },
     async deleteQuestion(board, id) {
       if (!findQ(board, id)) return;
@@ -216,6 +232,7 @@ CREATE TABLE IF NOT EXISTS ${t.q} (
   activity_at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE ${t.q} ADD COLUMN IF NOT EXISTS meta JSONB;
+ALTER TABLE ${t.q} ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS ${t.q}_board_activity ON ${t.q} (board, activity_at DESC);
 CREATE INDEX IF NOT EXISTS ${t.q}_tags ON ${t.q} USING GIN (tags);
 CREATE INDEX IF NOT EXISTS ${t.q}_search ON ${t.q} USING GIN (to_tsvector('english', title || ' ' || body_text));
@@ -261,11 +278,11 @@ CREATE TABLE IF NOT EXISTS ${t.w} (
 export function pgQaStore(pool, { prefix = 'qa_' } = {}) {
   const t = tables(prefix);
   const LIST_COLS = `q.id, q.title, q.body_text, q.tags, q.author_id, q.author_name, q.created_at, q.activity_at,
-    q.score, q.answer_count, q.views, q.accepted_answer_id, q.closed, q.meta`;
+    q.score, q.answer_count, q.views, q.accepted_answer_id, q.closed, q.archived_at, q.meta`;
   const item = (r) => ({
     id: r.id, title: r.title, excerpt: excerpt(r.body_text), tags: r.tags || [], authorId: r.author_id, authorName: r.author_name,
     createdAt: iso(r.created_at), activityAt: iso(r.activity_at), score: r.score, answerCount: r.answer_count, views: r.views,
-    accepted: r.accepted_answer_id != null, closed: r.closed, meta: r.meta || null,
+    accepted: r.accepted_answer_id != null, closed: r.closed, archived: r.archived_at != null, meta: r.meta || null,
   });
   // SQL for each status; $s is replaced with the staleBefore parameter's number.
   const OPEN = 'q.accepted_answer_id IS NULL AND NOT q.closed';
@@ -275,6 +292,8 @@ export function pgQaStore(pool, { prefix = 'qa_' } = {}) {
     stale: `${OPEN} AND q.activity_at < $s::timestamptz`,
     waiting: `${OPEN} AND q.answer_count = 0 AND q.meta @> '{"blocking": true}'::jsonb`,
   };
+  const ARCHIVED_SQL = { hide: 'q.archived_at IS NULL', only: 'q.archived_at IS NOT NULL', include: null };
+  const LIVE = 'q.archived_at IS NULL';
   const comment = (r) => ({ id: r.id, body: r.body, authorId: r.author_id, authorName: r.author_name, createdAt: iso(r.created_at) });
   const recountAnswers = (db, qid) => db.query(
     `UPDATE ${t.q} SET answer_count = (SELECT count(*) FROM ${t.a} WHERE question_id = $1) WHERE id = $1`, [qid]);
@@ -294,9 +313,11 @@ export function pgQaStore(pool, { prefix = 'qa_' } = {}) {
   };
 
   return {
-    async listQuestions(board, { sort = 'active', status = null, staleBefore = null, tags = [], q = '', limit = 20, offset = 0, authorId = null } = {}) {
+    async listQuestions(board, { sort = 'active', status = null, staleBefore = null, tags = [], q = '', limit = 20, offset = 0, authorId = null, archived = 'hide' } = {}) {
       const where = ['q.board = $1'];
       const args = [board];
+      const archivedSql = Object.hasOwn(ARCHIVED_SQL, archived) ? ARCHIVED_SQL[archived] : ARCHIVED_SQL.hide;
+      if (archivedSql) where.push(archivedSql);
       if (status && STATUS_SQL[status]) {
         if (status === 'stale') args.push(staleBefore || new Date(0).toISOString());
         where.push(STATUS_SQL[status].replace('$s', `$${args.length}`));
@@ -320,11 +341,12 @@ export function pgQaStore(pool, { prefix = 'qa_' } = {}) {
     },
     async counts(board, { staleBefore = null, authorId = null } = {}) {
       const { rows: [r] } = await pool.query(
-        `SELECT count(*) FILTER (WHERE ${STATUS_SQL.open})::int AS open,
-                count(*) FILTER (WHERE ${STATUS_SQL.answered})::int AS answered,
-                count(*) FILTER (WHERE ${STATUS_SQL.stale.replace('$s', '$2')})::int AS stale,
-                count(*) FILTER (WHERE ${STATUS_SQL.waiting})::int AS waiting,
-                count(*) FILTER (WHERE q.author_id = $3)::int AS mine
+        `SELECT count(*) FILTER (WHERE ${LIVE} AND ${STATUS_SQL.open})::int AS open,
+                count(*) FILTER (WHERE ${LIVE} AND ${STATUS_SQL.answered})::int AS answered,
+                count(*) FILTER (WHERE ${LIVE} AND ${STATUS_SQL.stale.replace('$s', '$2')})::int AS stale,
+                count(*) FILTER (WHERE ${LIVE} AND ${STATUS_SQL.waiting})::int AS waiting,
+                count(*) FILTER (WHERE NOT (${LIVE}))::int AS archived,
+                count(*) FILTER (WHERE ${LIVE} AND q.author_id = $3)::int AS mine
          FROM ${t.q} q WHERE q.board = $1`, [board, staleBefore || new Date(0).toISOString(), authorId == null ? null : String(authorId)]);
       if (authorId == null) delete r.mine;
       return r;
@@ -378,6 +400,14 @@ export function pgQaStore(pool, { prefix = 'qa_' } = {}) {
       if (edited) sets.push('edited_at = now()', 'activity_at = now()');
       if (!sets.length) return;
       await pool.query(`UPDATE ${t.q} SET ${sets.join(', ')} WHERE id = $1 AND board = $2`, args);
+    },
+    async setArchived(board, ids, archived) {
+      if (!ids.length) return [];
+      // Only rows whose state changes, so an archived question keeps the time it was first archived.
+      const { rows } = await pool.query(
+        `UPDATE ${t.q} SET archived_at = ${archived ? 'now()' : 'NULL'}
+         WHERE board = $1 AND id = ANY($2::int[]) AND archived_at IS ${archived ? 'NULL' : 'NOT NULL'} RETURNING id`, [board, ids]);
+      return rows.map((r) => r.id).sort((a, b) => a - b);
     },
     async deleteQuestion(board, id) {
       const { rows } = await pool.query(`DELETE FROM ${t.q} WHERE id = $1 AND board = $2 RETURNING id`, [id, board]);
@@ -490,7 +520,8 @@ CREATE TABLE IF NOT EXISTS ${t.q} (
   created_at         TEXT NOT NULL,
   edited_at          TEXT,
   activity_at        TEXT NOT NULL,
-  meta               TEXT
+  meta               TEXT,
+  archived_at        TEXT
 );
 CREATE INDEX IF NOT EXISTS ${t.q}_board_activity ON ${t.q} (board, activity_at DESC);
 CREATE TABLE IF NOT EXISTS ${t.a} (
@@ -543,18 +574,21 @@ export function sqliteQaStore(db, { prefix = 'qa_', now = () => new Date() } = {
   const t = tables(prefix);
   db.exec(qaSqliteSchemaSql({ prefix }));
   // Boards made before meta existed (Blocks < 0.96) get the column here.
-  if (!db.prepare(`PRAGMA table_info(${t.q})`).all().some((c) => c.name === 'meta')) db.exec(`ALTER TABLE ${t.q} ADD COLUMN meta TEXT`);
+  const cols = db.prepare(`PRAGMA table_info(${t.q})`).all().map((c) => c.name);
+  if (!cols.includes('meta')) db.exec(`ALTER TABLE ${t.q} ADD COLUMN meta TEXT`);
+  // And those made before archiving (Blocks < 0.141) get archived_at.
+  if (!cols.includes('archived_at')) db.exec(`ALTER TABLE ${t.q} ADD COLUMN archived_at TEXT`);
   const stamp = () => now().toISOString();
   const one = (sql, ...a) => db.prepare(sql).get(...a);
   const all = (sql, ...a) => db.prepare(sql).all(...a);
   const run = (sql, ...a) => db.prepare(sql).run(...a);
   const LIST_COLS = `q.id, q.title, q.body_text, q.tags, q.author_id, q.author_name, q.created_at, q.activity_at,
-    q.score, q.answer_count, q.views, q.accepted_answer_id, q.closed, q.meta`;
+    q.score, q.answer_count, q.views, q.accepted_answer_id, q.closed, q.archived_at, q.meta`;
   const parseMeta = (v) => { try { const m = v ? JSON.parse(v) : null; return m && typeof m === 'object' ? m : null; } catch { return null; } };
   const item = (r) => ({
     id: r.id, title: r.title, excerpt: excerpt(r.body_text), tags: JSON.parse(r.tags || '[]'), authorId: r.author_id, authorName: r.author_name,
     createdAt: r.created_at, activityAt: r.activity_at, score: r.score, answerCount: r.answer_count, views: r.views,
-    accepted: r.accepted_answer_id != null, closed: Boolean(r.closed), meta: parseMeta(r.meta),
+    accepted: r.accepted_answer_id != null, closed: Boolean(r.closed), archived: r.archived_at != null, meta: parseMeta(r.meta),
   });
   // SQL for each status; the stale one takes staleBefore as its one parameter.
   const OPEN = 'q.accepted_answer_id IS NULL AND q.closed = 0';
@@ -564,6 +598,8 @@ export function sqliteQaStore(db, { prefix = 'qa_', now = () => new Date() } = {
     stale: `${OPEN} AND q.activity_at < ?`,
     waiting: `${OPEN} AND q.answer_count = 0 AND json_extract(q.meta, '$.blocking') = 1`,
   };
+  const ARCHIVED_SQL = { hide: 'q.archived_at IS NULL', only: 'q.archived_at IS NOT NULL', include: null };
+  const LIVE = 'q.archived_at IS NULL';
   const comment = (r) => ({ id: r.id, body: r.body, authorId: r.author_id, authorName: r.author_name, createdAt: r.created_at });
   const recountAnswers = (qid) => run(`UPDATE ${t.q} SET answer_count = (SELECT count(*) FROM ${t.a} WHERE question_id = ?) WHERE id = ?`, qid, qid);
   const answerOf = (board, id) => {
@@ -573,9 +609,11 @@ export function sqliteQaStore(db, { prefix = 'qa_', now = () => new Date() } = {
   const like = (w) => `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
   return {
-    async listQuestions(board, { sort = 'active', status = null, staleBefore = null, tags = [], q = '', limit = 20, offset = 0, authorId = null } = {}) {
+    async listQuestions(board, { sort = 'active', status = null, staleBefore = null, tags = [], q = '', limit = 20, offset = 0, authorId = null, archived = 'hide' } = {}) {
       const where = ['q.board = ?'];
       const args = [board];
+      const archivedSql = Object.hasOwn(ARCHIVED_SQL, archived) ? ARCHIVED_SQL[archived] : ARCHIVED_SQL.hide;
+      if (archivedSql) where.push(archivedSql);
       if (status && STATUS_SQL[status]) {
         where.push(STATUS_SQL[status]);
         if (status === 'stale') args.push(staleBefore || new Date(0).toISOString());
@@ -602,13 +640,14 @@ export function sqliteQaStore(db, { prefix = 'qa_', now = () => new Date() } = {
       return { items: rows.map(item), total: n };
     },
     async counts(board, { staleBefore = null, authorId = null } = {}) {
-      const r = one(`SELECT coalesce(sum(CASE WHEN ${STATUS_SQL.open} THEN 1 ELSE 0 END), 0) AS open,
-        coalesce(sum(CASE WHEN ${STATUS_SQL.answered} THEN 1 ELSE 0 END), 0) AS answered,
-        coalesce(sum(CASE WHEN ${STATUS_SQL.stale} THEN 1 ELSE 0 END), 0) AS stale,
-        coalesce(sum(CASE WHEN ${STATUS_SQL.waiting} THEN 1 ELSE 0 END), 0) AS waiting,
-        coalesce(sum(CASE WHEN q.author_id = ? THEN 1 ELSE 0 END), 0) AS mine
+      const r = one(`SELECT coalesce(sum(CASE WHEN ${LIVE} AND ${STATUS_SQL.open} THEN 1 ELSE 0 END), 0) AS open,
+        coalesce(sum(CASE WHEN ${LIVE} AND ${STATUS_SQL.answered} THEN 1 ELSE 0 END), 0) AS answered,
+        coalesce(sum(CASE WHEN ${LIVE} AND ${STATUS_SQL.stale} THEN 1 ELSE 0 END), 0) AS stale,
+        coalesce(sum(CASE WHEN ${LIVE} AND ${STATUS_SQL.waiting} THEN 1 ELSE 0 END), 0) AS waiting,
+        coalesce(sum(CASE WHEN ${LIVE} THEN 0 ELSE 1 END), 0) AS archived,
+        coalesce(sum(CASE WHEN ${LIVE} AND q.author_id = ? THEN 1 ELSE 0 END), 0) AS mine
         FROM ${t.q} q WHERE q.board = ?`, staleBefore || new Date(0).toISOString(), authorId == null ? null : String(authorId), board);
-      const out = { open: r.open, answered: r.answered, stale: r.stale, waiting: r.waiting };
+      const out = { open: r.open, answered: r.answered, stale: r.stale, waiting: r.waiting, archived: r.archived };
       if (authorId != null) out.mine = r.mine;
       return out;
     },
@@ -655,6 +694,12 @@ export function sqliteQaStore(db, { prefix = 'qa_', now = () => new Date() } = {
       if (edited) { const at = stamp(); sets.push('edited_at = ?', 'activity_at = ?'); args.push(at, at); }
       if (!sets.length) return;
       run(`UPDATE ${t.q} SET ${sets.join(', ')} WHERE id = ? AND board = ?`, ...args, id, board);
+    },
+    async setArchived(board, ids, archived) {
+      const at = stamp();
+      return db.transaction(() => ids.filter((id) => run(
+        `UPDATE ${t.q} SET archived_at = ? WHERE id = ? AND board = ? AND archived_at IS ${archived ? 'NULL' : 'NOT NULL'}`,
+        archived ? at : null, id, board).changes > 0))().sort((a, b) => a - b);
     },
     async deleteQuestion(board, id) {
       db.transaction(() => {

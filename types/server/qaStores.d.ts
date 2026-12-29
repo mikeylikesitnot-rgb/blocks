@@ -11,7 +11,7 @@ export function memoryQaStore({ now }?: {
         views: Set<any>;
         seq: number;
     };
-    listQuestions(board?: any, { sort, status, staleBefore, tags, q, limit, offset, authorId }?: {
+    listQuestions(board?: any, { sort, status, staleBefore, tags, q, limit, offset, authorId, archived }?: {
         sort?: string;
         status?: any;
         staleBefore?: any;
@@ -20,6 +20,7 @@ export function memoryQaStore({ now }?: {
         limit?: number;
         offset?: number;
         authorId?: any;
+        archived?: string;
     }): Promise<{
         items: {
             id: any;
@@ -35,6 +36,7 @@ export function memoryQaStore({ now }?: {
             views: any;
             accepted: boolean;
             closed: any;
+            archived: boolean;
             meta: any;
         }[];
         total: number;
@@ -47,6 +49,7 @@ export function memoryQaStore({ now }?: {
         answered: number;
         stale: number;
         waiting: number;
+        archived: number;
     }>;
     tags(board?: any): Promise<{
         tag: any;
@@ -96,6 +99,7 @@ export function memoryQaStore({ now }?: {
         views: any;
         accepted: boolean;
         closed: any;
+        archived: boolean;
         meta: any;
     }>;
     createQuestion(board?: any, { title, body, bodyText, tags, meta, authorId, authorName }?: {
@@ -111,6 +115,7 @@ export function memoryQaStore({ now }?: {
         [x: string]: any;
         edited?: any;
     }): Promise<void>;
+    setArchived(board?: any, ids?: any, archived?: any): Promise<any[]>;
     deleteQuestion(board?: any, id?: any): Promise<void>;
     addView(board?: any, id?: any, userId?: any): Promise<boolean>;
     getAnswer(board?: any, id?: any): Promise<{
@@ -156,7 +161,7 @@ export function qaSchemaSql({ prefix }?: {
 export function pgQaStore(pool?: any, { prefix }?: {
     prefix?: string;
 }): {
-    listQuestions(board?: any, { sort, status, staleBefore, tags, q, limit, offset, authorId }?: {
+    listQuestions(board?: any, { sort, status, staleBefore, tags, q, limit, offset, authorId, archived }?: {
         sort?: string;
         status?: any;
         staleBefore?: any;
@@ -165,6 +170,7 @@ export function pgQaStore(pool?: any, { prefix }?: {
         limit?: number;
         offset?: number;
         authorId?: any;
+        archived?: string;
     }): Promise<{
         items: any;
         total: any;
@@ -194,6 +200,7 @@ export function pgQaStore(pool?: any, { prefix }?: {
         views: any;
         accepted: boolean;
         closed: any;
+        archived: boolean;
         meta: any;
     }>;
     createQuestion(board?: any, { title, body, bodyText, tags, meta, authorId, authorName }?: {
@@ -209,6 +216,7 @@ export function pgQaStore(pool?: any, { prefix }?: {
         [x: string]: any;
         edited?: any;
     }): Promise<void>;
+    setArchived(board?: any, ids?: any, archived?: any): Promise<any>;
     deleteQuestion(board?: any, id?: any): Promise<void>;
     addView(board?: any, id?: any, userId?: any): Promise<boolean>;
     getAnswer(board?: any, id?: any): Promise<{
@@ -259,7 +267,7 @@ export function sqliteQaStore(db?: any, { prefix, now }?: {
     prefix?: string;
     now?: () => Date;
 }): {
-    listQuestions(board?: any, { sort, status, staleBefore, tags, q, limit, offset, authorId }?: {
+    listQuestions(board?: any, { sort, status, staleBefore, tags, q, limit, offset, authorId, archived }?: {
         sort?: string;
         status?: any;
         staleBefore?: any;
@@ -268,6 +276,7 @@ export function sqliteQaStore(db?: any, { prefix, now }?: {
         limit?: number;
         offset?: number;
         authorId?: any;
+        archived?: string;
     }): Promise<{
         items: any;
         total: any;
@@ -280,6 +289,7 @@ export function sqliteQaStore(db?: any, { prefix, now }?: {
         answered: any;
         stale: any;
         waiting: any;
+        archived: any;
     }>;
     tags(board?: any): Promise<any>;
     getQuestion(board?: any, id?: any, userId?: any): Promise<{
@@ -302,6 +312,7 @@ export function sqliteQaStore(db?: any, { prefix, now }?: {
         views: any;
         accepted: boolean;
         closed: boolean;
+        archived: boolean;
         meta: any;
     }>;
     createQuestion(board?: any, { title, body, bodyText, tags, meta, authorId, authorName }?: {
@@ -317,6 +328,7 @@ export function sqliteQaStore(db?: any, { prefix, now }?: {
         [x: string]: any;
         edited?: any;
     }): Promise<void>;
+    setArchived(board?: any, ids?: any, archived?: any): Promise<any>;
     deleteQuestion(board?: any, id?: any): Promise<void>;
     addView(board?: any, id?: any, userId?: any): Promise<any>;
     getAnswer(board?: any, id?: any): Promise<{

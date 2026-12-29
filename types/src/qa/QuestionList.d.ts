@@ -6,8 +6,10 @@
  * compact: two lines a question instead (status, title, who, when, two tags); votes and views only
  * above zero, the excerpt only while searching.
  * hrefFor(q) makes each title a real link (open in a new tab); onOpen still handles a plain click.
+ * onSelect(q, checked) puts a tick box on each row for bulk actions (BLK-155); selected is a Set of the
+ * ticked ids. An archived question shows Archived as its status.
  */
-export function QuestionList({ items, loading, error, onRetry, onOpen, onTag, hrefFor, query, filtered, onClearFilters, empty, compact, className, }?: {
+export function QuestionList({ items, loading, error, onRetry, onOpen, onTag, hrefFor, query, filtered, onClearFilters, empty, compact, selected, onSelect, className, }?: {
     items?: any[];
     loading?: boolean;
     error?: any;
@@ -20,6 +22,8 @@ export function QuestionList({ items, loading, error, onRetry, onOpen, onTag, hr
     onClearFilters?: any;
     empty?: any;
     compact?: boolean;
+    selected?: any;
+    onSelect?: any;
     className?: string;
 }): any;
 /** Tags as small pills; with onTag each one is a button that filters by it. max shows that many, then "+3". */

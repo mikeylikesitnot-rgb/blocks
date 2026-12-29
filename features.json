@@ -1842,6 +1842,19 @@
       "spec": "docs/decisions/auth.md",
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-155",
+      "name": "Archive questions on the Q&A board",
+      "area": "UI",
+      "status": "live",
+      "priority": "medium",
+      "since": "2026-12-28",
+      "description": "QaBoard archivable: Archive / Unarchive on a question, tick boxes and a bulk bar, Archive answered; qaRouter status=archived, PATCH {archived}, POST /questions/archive; archived_at in every store. For projecthub (Forum archive). v0.141.0.",
+      "branch": "qa-archive",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

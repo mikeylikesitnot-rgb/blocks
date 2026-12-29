@@ -65,6 +65,10 @@ function useDebounced(value, ms) {
  * compact: a short list, two lines a question with its status first, and a sort menu in place of the row
  * of sort buttons; on phones the status tabs scroll sideways.
  * collapseAnswered: once a question has an answer, a long question shows about 6 lines and Show more.
+ * archivable (BLK-155): moderators get Archive / Unarchive on a question, a tick box on each row with a bar
+ * to archive or unarchive the ticked ones (Undo on the toast), and Archive answered. Add
+ * { value: 'archived', label: 'Archived' } to statuses to list them; a search finds them too.
+ * onArchive(ids, archived): after any archive, unarchive or Undo (e.g. refresh an app's own count).
  */
 export function QaBoard({
   apiBase = '/api/qa',
@@ -81,9 +85,17 @@ export function QaBoard({
   formatPosts = false,
   collapseAnswered = false,
   compact = false,
+  archivable = false,
+  onArchive = null,
   className = '',
 }) {
   const client = useMemo(() => clientProp || qaClient(apiBase), [clientProp, apiBase]);
+  // onArchive hears about every archive change: the list's, the question page's and each Undo.
+  const onArchiveRef = useRef(onArchive);
+  onArchiveRef.current = onArchive;
+  const notifyArchive = useCallback((ids, archived) => {
+    try { onArchiveRef.current?.(ids, archived); } catch { /* the app's own error */ }
+  }, []);
   const [view] = useUrlState(urlKey);
   const [tags, setTags] = useState([]);
   const [viewer, setViewer] = useState(undefined);
@@ -109,15 +121,15 @@ export function QaBoard({
     return `${url.pathname}${url.search}`;
   }, [urlKey]);
 
-  const shared = { client, go, viewer, setViewer, tags, loadTags, onSignIn, askLabel };
+  const shared = { client, go, viewer, setViewer, tags, loadTags, onSignIn, askLabel, notifyArchive };
   const id = /^\d+$/.test(view) ? Number(view) : null;
   return (
     <div className={cx('mk-qa', className)}>
       {view === 'ask'
         ? <AskView {...shared} />
         : id
-          ? <QuestionView key={id} id={id} {...shared} answerExtra={answerExtra} questionExtra={questionExtra} formatPosts={formatPosts} collapseAnswered={collapseAnswered} />
-          : <ListView {...shared} title={title} subtitle={subtitle} urlKey={urlKey} hrefFor={hrefFor} statuses={statuses} actions={actions} compact={compact} />}
+          ? <QuestionView key={id} id={id} {...shared} answerExtra={answerExtra} questionExtra={questionExtra} formatPosts={formatPosts} collapseAnswered={collapseAnswered} archivable={archivable} />
+          : <ListView {...shared} title={title} subtitle={subtitle} urlKey={urlKey} hrefFor={hrefFor} statuses={statuses} actions={actions} compact={compact} archivable={archivable} />}
     </div>
   );
 }
@@ -129,7 +141,91 @@ function SignInButton({ onSignIn, children }) {
 
 // ---- list ------------------------------------------------------------------
 
-function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, title, subtitle, urlKey, hrefFor, statuses, actions, compact }) {
+const questionsWord = (n) => `${n} ${n === 1 ? 'question' : 'questions'}`;
+
+/**
+ * Above the list when the board is archivable: a select-all box, and with rows ticked, Archive / Unarchive
+ * for them; with none ticked, Archive answered. Every change has Undo on its toast.
+ */
+function SelectBar({ client, items, selected, setSelected, answered, onChanged, notifyArchive }) {
+  const confirm = useConfirm();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const allRef = useRef(null);
+  const picked = items.filter((q) => selected.has(q.id));
+  const all = items.length > 0 && picked.length === items.length;
+  useEffect(() => { if (allRef.current) allRef.current.indeterminate = picked.length > 0 && !all; }, [picked.length, all]);
+
+  const undoable = (ids, archived) => {
+    const word = archived ? 'Archived' : 'Unarchived';
+    toast(`${word} ${questionsWord(ids.length)}`, {
+      action: {
+        label: 'Undo',
+        onClick: () => client.archive(ids, !archived).then((out) => { onChanged(); notifyArchive(out?.ids || ids, !archived); }, (err) => toast.error(err.message)),
+      },
+    });
+  };
+  const apply = async (archived) => {
+    const ids = picked.filter((q) => Boolean(q.archived) !== archived).map((q) => q.id);
+    if (!ids.length) return;
+    setBusy(true);
+    try {
+      const out = await client.archive(ids, archived);
+      setSelected(new Set());
+      onChanged();
+      notifyArchive(out?.ids || ids, archived);
+      if (out?.ids?.length) undoable(out.ids, archived);
+    } catch (err) { toast.error(err.message); } finally { setBusy(false); }
+  };
+  const archiveAnswered = async () => {
+    const ok = await confirm({
+      title: `Archive ${answered} answered ${answered === 1 ? 'question' : 'questions'}?`,
+      body: 'They leave every list but Archived, and a search still finds them. Their answers stay.',
+      confirmLabel: 'Archive',
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const out = await client.archiveAnswered();
+      setSelected(new Set());
+      onChanged();
+      notifyArchive(out?.ids || [], true);
+      if (out?.ids?.length) undoable(out.ids, true); else toast.info('Nothing to archive');
+    } catch (err) { toast.error(err.message); } finally { setBusy(false); }
+  };
+
+  if (!items.length && !answered) return null;
+  const toArchive = picked.some((q) => !q.archived);
+  const toUnarchive = picked.some((q) => q.archived);
+  return (
+    <div className="mk-qa-select-bar" role="toolbar" aria-label="Bulk actions">
+      {items.length > 0 && (
+        <label className="mk-qa-sel mk-qa-sel-all">
+          <input
+            ref={allRef}
+            type="checkbox"
+            checked={all}
+            onChange={(e) => setSelected(e.target.checked ? new Set(items.map((q) => q.id)) : new Set())}
+          />
+          <span>{picked.length ? `${picked.length} selected` : 'Select all'}</span>
+        </label>
+      )}
+      {picked.length > 0 ? (
+        <div className="mk-qa-select-actions">
+          {toArchive && <Button size="sm" variant="secondary" loading={busy} onClick={() => apply(true)}>Archive</Button>}
+          {toUnarchive && <Button size="sm" variant="secondary" loading={busy} onClick={() => apply(false)}>Unarchive</Button>}
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setSelected(new Set())}>Clear</Button>
+        </div>
+      ) : answered > 0 && (
+        <Button size="sm" variant="ghost" className="mk-qa-archive-answered" loading={busy} onClick={archiveAnswered}>
+          Archive answered ({answered})
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, title, subtitle, urlKey, hrefFor, statuses, actions, compact, archivable, notifyArchive }) {
   const [sort, setSort] = useUrlState(`${urlKey}Sort`, 'active');
   const firstStatus = statuses?.length ? statuses[0].value : '';
   const [statusRaw, setStatus] = useUrlState(`${urlKey}Status`, firstStatus);
@@ -146,6 +242,8 @@ function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, tit
   const [reload, setReload] = useState(0);
   const seq = useRef(0);
   const tabsRef = useRef(null);
+  const [selected, setSelected] = useState(() => new Set());
+  const canArchive = Boolean(archivable && viewer?.moderator);
 
   useEffect(() => { if (typed !== q) patchUrl({ [`${urlKey}Q`]: typed || null, [`${urlKey}Page`]: null }); }, [typed]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setText(q); }, [q]);
@@ -161,11 +259,18 @@ function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, tit
   }, [client, sort, status, tagKey, q, page, reload]); // eslint-disable-line react-hooks/exhaustive-deps
   // Counts for the status tabs; a failure just leaves the tabs without numbers.
   useEffect(() => {
-    if (!statuses || !client.counts) return undefined;
+    if ((!statuses && !archivable) || !client.counts) return undefined;
     let live = true;
     client.counts().then((c) => { if (live) setCounts(c); }, () => {});
     return () => { live = false; };
-  }, [client, statuses, reload]);
+  }, [client, statuses, archivable, reload]);
+  // Ticks belong to the rows on screen: a new page, tab, search or reload clears them.
+  useEffect(() => { setSelected(new Set()); }, [state.data]);
+  const onSelect = useCallback((item, checked) => setSelected((cur) => {
+    const next = new Set(cur);
+    if (checked) next.add(item.id); else next.delete(item.id);
+    return next;
+  }), []);
   const statusItems = useMemo(() => (statuses || []).map((s) => {
     const n = counts?.[s.value];
     return { ...s, label: n != null ? `${s.label} ${n}` : s.label };
@@ -222,6 +327,17 @@ function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, tit
         <SearchInput value={text} onChange={setText} placeholder="Search questions" className="mk-qa-search" />
       </Toolbar>
       {state.error && data && <Banner onRetry={() => setReload((r) => r + 1)}>Couldn’t refresh: {state.error.message}</Banner>}
+      {canArchive && data && (
+        <SelectBar
+          client={client}
+          items={data.items || []}
+          selected={selected}
+          setSelected={setSelected}
+          answered={status === 'archived' ? 0 : counts?.answered ?? 0}
+          onChanged={() => setReload((r) => r + 1)}
+          notifyArchive={notifyArchive}
+        />
+      )}
       <QuestionList
         items={data?.items || []}
         loading={state.loading}
@@ -232,6 +348,8 @@ function ListView({ client, go, viewer, setViewer, tags, onSignIn, askLabel, tit
         onTag={addTag}
         query={q}
         compact={compact}
+        selected={canArchive ? selected : null}
+        onSelect={canArchive ? onSelect : null}
         filtered={filtered}
         onClearFilters={clear}
         empty={<EmptyState title="No questions yet" body="Ask the first one." action={askButton} />}
@@ -325,7 +443,7 @@ function AskView({ client, go, tags, loadTags, viewer, onSignIn }) {
 
 // ---- question page -------------------------------------------------------------
 
-function QuestionView({ id, client, go, setViewer, tags, loadTags, onSignIn, answerExtra, questionExtra, formatPosts, collapseAnswered }) {
+function QuestionView({ id, client, go, setViewer, tags, loadTags, onSignIn, answerExtra, questionExtra, formatPosts, collapseAnswered, archivable, notifyArchive }) {
   const [q, setQ] = useState(null);
   const [error, setError] = useState(null);
   const [editing, setEditing] = useState(false);
@@ -391,6 +509,19 @@ function QuestionView({ id, client, go, setViewer, tags, loadTags, onSignIn, ans
     try { await client.remove(q.id); toast('Question deleted'); loadTags(); go(''); } catch (err) { toast.error(err.message); }
   };
   const toggleClosed = () => run(() => client.update(q.id, { closed: !q.closed }), q.closed ? 'Question reopened' : 'Question closed');
+  const setArchived = async (archived) => {
+    try {
+      setQ(await client.update(q.id, { archived }));
+      notifyArchive([q.id], archived);
+      toast(archived ? 'Question archived' : 'Question unarchived', archived ? {
+        action: {
+          label: 'Undo',
+          onClick: () => client.update(q.id, { archived: false }).then((out) => { setQ(out); notifyArchive([q.id], false); }, (err) => toast.error(err.message)),
+        },
+      } : undefined);
+    } catch (err) { toast.error(err.message); }
+  };
+  const canArchive = Boolean(archivable && viewer?.moderator);
 
   if (editing) {
     return (
@@ -424,6 +555,9 @@ function QuestionView({ id, client, go, setViewer, tags, loadTags, onSignIn, ans
         )}
       />
       {q.closed && <Banner tone="warning">This question is closed. It takes no new answers.</Banner>}
+      {q.archived && (
+        <Banner tone="info">Archived. It’s out of the lists, and a search still finds it.</Banner>
+      )}
       {q.meta && <MetaStrip meta={q.meta} open={!q.accepted && !q.closed && !(q.answers || []).length} />}
 
       <Post
@@ -441,6 +575,7 @@ function QuestionView({ id, client, go, setViewer, tags, loadTags, onSignIn, ans
             {mine(q.authorId) && <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>Edit</Button>}
             {mine(q.authorId) && (viewer.moderator || !answers.length) && <Button variant="ghost" size="sm" onClick={deleteQuestion}>Delete</Button>}
             {viewer?.moderator && <Button variant="ghost" size="sm" onClick={toggleClosed}>{q.closed ? 'Reopen' : 'Close'}</Button>}
+            {canArchive && <Button variant="ghost" size="sm" onClick={() => setArchived(!q.archived)}>{q.archived ? 'Unarchive' : 'Archive'}</Button>}
           </>
         )}
       />

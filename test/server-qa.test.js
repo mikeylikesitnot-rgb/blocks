@@ -294,7 +294,7 @@ describe('qaRouter: status, counts and meta', () => {
     expect(titles(await as().get('/questions?status=answered'))).toEqual([done.title]);
     expect(titles(await as().get('/questions?status=waiting'))).toEqual([blocking.title]);
     expect((await as().get('/questions?status=bogus')).body.total).toBe(4);
-    expect((await as().get('/counts')).body).toEqual({ open: 2, answered: 1, stale: 0, waiting: 1 });
+    expect((await as().get('/counts')).body).toEqual({ open: 2, answered: 1, stale: 0, waiting: 1, archived: 0 });
 
     // An answer takes a blocking question off "waiting", though it stays open until accepted.
     await as('mod').post(`/questions/${blocking.id}/answers`, A);
@@ -337,6 +337,103 @@ describe('qaRouter: status, counts and meta', () => {
     expect((await off.as('mod').get(`/questions/${q2.id}`)).body.viewer.acceptAny).toBeUndefined();
   });
 
+  it('archived questions leave every status and count but archived; a search on no status finds them (BLK-155)', async () => {
+    const { as } = agentApp();
+    const blocking = (await as('ana').post('/questions', { ...Q, title: 'Blocking question about the VM', meta: { blocking: true } })).body;
+    const plain = (await as('ana').post('/questions', { ...Q, title: 'Plain open question with no meta' })).body;
+    const done = (await as('ana').post('/questions', { ...Q, title: 'Question that gets answered fully' })).body;
+    const ans = (await as('ben').post(`/questions/${done.id}/answers`, A)).body.answers[0];
+    await as('ana').post(`/questions/${done.id}/accept`, { answerId: ans.id });
+
+    const res = await as('mod').patch(`/questions/${blocking.id}`, { archived: true });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ archived: true, title: blocking.title, editedAt: null });
+    await as('mod').patch(`/questions/${done.id}`, { archived: true });
+
+    expect(titles(await as().get('/questions'))).toEqual([plain.title]);
+    expect(titles(await as().get('/questions?status=open'))).toEqual([plain.title]);
+    expect((await as().get('/questions?status=answered')).body.total).toBe(0);
+    expect((await as().get('/questions?status=waiting')).body.total).toBe(0);
+    expect((await as('ana').get('/questions?status=mine')).body.total).toBe(1);
+    expect(titles(await as().get('/questions?status=archived'))).toEqual([blocking.title, done.title].sort());
+    expect((await as('ana').get('/counts')).body).toEqual({ open: 1, answered: 0, stale: 0, waiting: 0, archived: 2, mine: 1 });
+    // A search finds archived ones (marked), on All and within a tab's status; not outside it.
+    const found = (await as().get('/questions?q=blocking')).body.items;
+    expect(found.map((i) => [i.title, i.archived])).toEqual([[blocking.title, true]]);
+    expect((await as().get('/questions?q=blocking&status=open')).body.total).toBe(1);
+    expect((await as().get('/questions?q=blocking&status=answered')).body.total).toBe(0);
+
+    // Unarchive puts it back exactly as it was: the accepted answer stays.
+    const back = (await as('mod').patch(`/questions/${done.id}`, { archived: false })).body;
+    expect(back).toMatchObject({ archived: false, accepted: true, answerCount: 1 });
+    expect(titles(await as().get('/questions?status=answered'))).toEqual([done.title]);
+  });
+
+  it('only moderators archive, one or many; archiving answered takes only accepted ones (BLK-155)', async () => {
+    const events = [];
+    const { as } = agentApp({ onEvent: (type, data) => events.push([type, data]) });
+    const a = (await as('ana').post('/questions', { ...Q, title: 'First question for bulk archive' })).body;
+    const b = (await as('ana').post('/questions', { ...Q, title: 'Second question for bulk archive' })).body;
+    const c = (await as('ana').post('/questions', { ...Q, title: 'Third question, answered and accepted' })).body;
+    const ans = (await as('ben').post(`/questions/${c.id}/answers`, A)).body.answers[0];
+    await as('ana').post(`/questions/${c.id}/accept`, { answerId: ans.id });
+    await as('mod').post(`/questions/${b.id}/answers`, A); // has an answer, not accepted
+
+    expect((await as('ana').patch(`/questions/${a.id}`, { archived: true })).status).toBe(403);
+    expect((await as('ana').post('/questions/archive', { ids: [a.id] })).status).toBe(403);
+    expect((await as().post('/questions/archive', { ids: [a.id] })).status).toBe(401);
+    expect((await as('mod').post('/questions/archive', { ids: [] })).status).toBe(400);
+    expect((await as('mod').post('/questions/archive', { ids: ['x'] })).status).toBe(400);
+    expect((await as('mod').post('/questions/archive', { ids: Array.from({ length: 501 }, (_, i) => i + 1) })).status).toBe(400);
+
+    const bulk = (await as('mod').post('/questions/archive', { ids: [a.id, b.id, a.id, 99999] })).body;
+    expect(bulk).toEqual({ ids: [a.id, b.id], archived: true });
+    // Again: nothing changes, so nothing is reported.
+    expect((await as('mod').post('/questions/archive', { ids: [a.id] })).body.ids).toEqual([]);
+    expect((await as('mod').post('/questions/archive', { ids: [a.id], archived: false })).body).toEqual({ ids: [a.id], archived: false });
+
+    const answered = (await as('mod').post('/questions/archive', { answered: true })).body;
+    expect(answered).toEqual({ ids: [c.id], archived: true });
+    expect((await as('mod').post('/questions/archive', { answered: true, archived: false })).status).toBe(400);
+    // archived must be a real boolean: "false" or 0 would otherwise archive.
+    expect((await as('mod').post('/questions/archive', { ids: [a.id], archived: 'false' })).status).toBe(400);
+    expect((await as('mod').patch(`/questions/${a.id}`, { archived: 0 })).status).toBe(400);
+    expect((await as().get('/counts')).body).toMatchObject({ archived: 2, open: 1, answered: 0 });
+
+    await new Promise((r) => setTimeout(r, 0));
+    const archives = events.filter(([t]) => t === 'archive').map(([, d]) => [d.ids, d.archived, d.user.id]);
+    expect(archives).toEqual([[[a.id, b.id], true, '9'], [[a.id], false, '9'], [[c.id], true, '9']]);
+  });
+
+  it('archive answered takes every answered question, past one page (BLK-155)', async () => {
+    const { as, store } = agentApp({});
+    const ids = [];
+    const n = QA_LIMITS.archiveMax + 2;
+    for (let i = 0; i < n; i += 1) {
+      const id = await store.createQuestion('main', { title: `Answered question number ${i}`, body: '<p>x</p>', bodyText: 'x', tags: ['t'], authorId: '1', authorName: 'Ana' });
+      const aid = await store.createAnswer('main', id, { body: '<p>y</p>', bodyText: 'y', authorId: '2', authorName: 'Ben' });
+      await store.setAccepted('main', id, aid);
+      ids.push(id);
+    }
+    expect((await as('mod').post('/questions/archive', { answered: true })).body.ids).toEqual(ids);
+    expect((await as().get('/counts')).body).toMatchObject({ answered: 0, archived: n });
+  });
+
+  it('stores ignore an unknown archived option instead of breaking the query (BLK-155)', async () => {
+    const { as, store } = agentApp();
+    await as('ana').post('/questions', Q);
+    expect((await store.listQuestions('main', { archived: 'toString' })).total).toBe(1);
+  });
+
+  it('an archived question still takes answers and keeps them (BLK-155)', async () => {
+    const { as } = agentApp();
+    const q = (await as('ana').post('/questions', Q)).body;
+    await as('mod').patch(`/questions/${q.id}`, { archived: true });
+    expect((await as('ben').post(`/questions/${q.id}/answers`, A)).body).toMatchObject({ archived: true, answerCount: 1 });
+    expect((await as('mod').patch(`/questions/${q.id}`, { archived: true, title: 'A new title for this question' })).body)
+      .toMatchObject({ archived: true, title: 'A new title for this question' });
+  });
+
   it('passes the question meta to onEvent on an answer', async () => {
     const events = [];
     const { as } = agentApp({ onEvent: (type, data) => events.push([type, data]) });
@@ -375,6 +472,19 @@ describe('qa helpers', () => {
     expect(() => qaSchemaSql({ prefix: 'x; drop' })).toThrow();
     expect(() => pgQaStore({}, { prefix: 'bad-name' })).toThrow();
   });
+  it('sqliteQaStore adds archived_at to a board made before it existed (BLK-155)', async () => {
+    const db = new Database(':memory:');
+    db.exec(`CREATE TABLE arc_questions (id INTEGER PRIMARY KEY AUTOINCREMENT, board TEXT NOT NULL DEFAULT 'main', title TEXT NOT NULL, body TEXT,
+      body_text TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]', author_id TEXT NOT NULL, author_name TEXT NOT NULL,
+      score INTEGER NOT NULL DEFAULT 0, answer_count INTEGER NOT NULL DEFAULT 0, views INTEGER NOT NULL DEFAULT 0,
+      accepted_answer_id INTEGER, closed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, edited_at TEXT, activity_at TEXT NOT NULL, meta TEXT)`);
+    db.exec(`INSERT INTO arc_questions (title, author_id, author_name, created_at, activity_at) VALUES ('Old question from before', '1', 'Ana', '2026-01-01', '2026-01-01')`);
+    const store = sqliteQaStore(db, { prefix: 'arc_' });
+    expect((await store.listQuestions('main')).items[0]).toMatchObject({ title: 'Old question from before', archived: false });
+    expect(await store.setArchived('main', [1], true)).toEqual([1]);
+    expect((await store.counts('main')).archived).toBe(1);
+  });
+
   it('sqliteQaStore adds the meta column to a board made before it existed', () => {
     const db = new Database(':memory:');
     db.exec(qaSqliteSchemaSql({ prefix: 'old_' }).replace(/,\s*meta\s+TEXT/, ''));

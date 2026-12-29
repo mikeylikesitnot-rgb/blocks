@@ -39,7 +39,8 @@ export function fakeQaClient({ store = memoryQaStore(), getViewer = () => null, 
       const viewer = me();
       if (status === 'mine' && !viewer) return { items: [], total: 0, page, pageSize: 20, viewer };
       const mine = status === 'mine';
-      const { items, total } = await store.listQuestions(board, { sort, status: mine ? null : status, authorId: mine ? viewer.id : null, staleBefore: staleBefore(), tags, q, limit: 20, offset: (page - 1) * 20 });
+      const archived = status === 'archived' ? 'only' : q ? 'include' : 'hide';
+      const { items, total } = await store.listQuestions(board, { sort, status: mine || status === 'archived' ? null : status, authorId: mine ? viewer.id : null, staleBefore: staleBefore(), tags, q, limit: 20, offset: (page - 1) * 20, archived });
       return { items, total, page, pageSize: 20, viewer: me() };
     },
     async tags() { return store.tags(board); },
@@ -57,8 +58,24 @@ export function fakeQaClient({ store = memoryQaStore(), getViewer = () => null, 
       const id = await store.createQuestion(board, { ...checkQ(data), meta: data.meta || null, authorId: v.id, authorName: v.name });
       return full(id);
     },
+    async archive(ids, archived = true) {
+      if (!need().moderator) throw err(403, 'Only a moderator can archive questions');
+      await wait();
+      return { ids: await store.setArchived(board, ids, archived), archived };
+    },
+    async archiveAnswered() {
+      if (!need().moderator) throw err(403, 'Only a moderator can archive questions');
+      const { items } = await store.listQuestions(board, { status: 'answered', limit: 500 });
+      return { ids: await store.setArchived(board, items.map((i) => i.id), true), archived: true };
+    },
     async update(id, patch) {
       need();
+      const { archived, ...rest } = patch;
+      if (archived !== undefined) {
+        await store.setArchived(board, [id], archived);
+        if (!Object.keys(rest).length) return full(id);
+      }
+      patch = rest;
       const out = { ...patch };
       if ('title' in patch || 'body' in patch || 'tags' in patch) Object.assign(out, checkQ({ ...(await full(id)), ...patch }), { edited: true });
       await store.updateQuestion(board, id, out);

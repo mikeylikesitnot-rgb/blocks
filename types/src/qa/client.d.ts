@@ -17,6 +17,10 @@ export function qaClient(apiBase?: string, { fetch: fetchFn, headers }?: {
     ask: (data?: any) => Promise<any>;
     update: (id?: any, patch?: any) => Promise<any>;
     remove: (id?: any) => Promise<any>;
+    /** BLK-155: archive (or with archived false, unarchive) these questions; -> {ids that changed, archived}. */
+    archive: (ids?: any, archived?: boolean) => Promise<any>;
+    /** BLK-155: archive every answered (accepted) question that isn't archived yet; -> {ids, archived}. */
+    archiveAnswered: () => Promise<any>;
     answer: (questionId?: any, body?: any) => Promise<any>;
     updateAnswer: (id?: any, body?: any) => Promise<any>;
     removeAnswer: (id?: any) => Promise<any>;

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "type": "feature",
+  "feature": "BLK-155",
+  "title": "Archive questions on a Q&A board",
+  "summary": "Moderators can archive one question, ticked rows or every answered question, with Undo. Archived questions leave the lists but searches still find them."
+}

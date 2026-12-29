@@ -12,7 +12,7 @@ const PEOPLE = {
 };
 
 /* Status tabs with Mine (the viewer's own questions) after Waiting on you. */
-const STATUSES = [QA_STATUS_ITEMS[0], { value: 'mine', label: 'Mine' }, ...QA_STATUS_ITEMS.slice(1)];
+const STATUSES = [QA_STATUS_ITEMS[0], { value: 'mine', label: 'Mine' }, ...QA_STATUS_ITEMS.slice(1), { value: 'archived', label: 'Archived' }];
 
 /* The real board on an in-browser store. Switch who is signed in to try the permissions. */
 export function QaDemo() {
@@ -44,11 +44,11 @@ export function QaDemo() {
         />
         <Segmented label="List" value={compact ? 'compact' : 'full'} onChange={(v) => setCompact(v === 'compact')} items={[{ value: 'compact', label: 'Compact list' }, { value: 'full', label: 'Full list' }]} />
       </Toolbar>
-      {ready && <QaBoard key={rev} client={live} statuses={STATUSES} formatPosts collapseAnswered compact={compact}
+      {ready && <QaBoard key={rev} client={live} statuses={STATUSES} formatPosts collapseAnswered compact={compact} archivable
         actions={<Button variant="secondary" onClick={() => toast('An app opens its own ask flow here')}>Ask with a helper</Button>}
         answerExtra={(a) => (a.accepted ? <span>Sources: the team wiki (an app’s answerExtra)</span> : null)}
         questionExtra={(q, { reload }) => (!q.answers?.length ? <Button variant="ghost" size="sm" onClick={reload}>Check for answers (an app’s questionExtra)</Button> : null)}
-        title="Questions" subtitle="Ask the team. Vote up what helped. A Claude session’s question shows who asked and links back to it." onSignIn={() => { setWho('ana'); setRev((r) => r + 1); }} />}
+        title="Questions" subtitle="Ask the team. Vote up what helped. A Claude session’s question shows who asked and links back to it. Sign in as Moderator to archive." onSignIn={() => { setWho('ana'); setRev((r) => r + 1); }} />}
     </>
   );
 }

@@ -132,6 +132,96 @@ describe('QaBoard status tabs and agent questions', () => {
   });
 });
 
+describe('QaBoard archivable (BLK-155)', () => {
+  const MO = { id: 'u9', name: 'Mo', moderator: true, acceptAny: true };
+  const STATUSES = [...QA_STATUS_ITEMS, { value: 'archived', label: 'Archived' }];
+  async function archBoard(viewer = MO, props = {}) {
+    window.history.replaceState(null, '', '/?qaStatus=all');
+    const store = memoryQaStore();
+    const ids = await seedQa(store);
+    const client = fakeQaClient({ store, getViewer: () => viewer });
+    render(<OverlayProvider><QaBoard client={client} statuses={STATUSES} archivable compact {...props} /></OverlayProvider>);
+    await screen.findByRole('link', { name: /export last month/ });
+    return { store, ids, client };
+  }
+
+  it('ticks rows and archives them, with Undo; Archived lists them', async () => {
+    const { client } = await archBoard();
+    const archive = vi.spyOn(client, 'archive');
+    fireEvent.click(screen.getByRole('checkbox', { name: /export last month/ }));
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
+    await waitFor(() => expect(screen.queryByRole('link', { name: /export last month/ })).toBeNull());
+    expect(archive).toHaveBeenCalledWith([expect.any(Number)], true);
+    expect(await screen.findByText('Archived 1 question')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Archived 1' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await screen.findByRole('link', { name: /export last month/ });
+    expect(archive).toHaveBeenLastCalledWith([expect.any(Number)], false);
+  });
+
+  it('onArchive hears each change, Undo too', async () => {
+    const onArchive = vi.fn();
+    await archBoard(MO, { onArchive });
+    fireEvent.click(screen.getByRole('checkbox', { name: /export last month/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
+    await waitFor(() => expect(onArchive).toHaveBeenCalledWith([expect.any(Number)], true));
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(onArchive).toHaveBeenLastCalledWith([expect.any(Number)], false));
+  });
+
+  it('select all ticks the page; Unarchive shows for archived rows', async () => {
+    const { client, store } = await archBoard();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    expect(screen.getByText('4 selected')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(screen.getByText('Select all')).toBeTruthy();
+    const { items } = await client.list({});
+    await store.setArchived('main', [items[0].id], true);
+    cleanup();
+    window.history.replaceState(null, '', '/?qaStatus=archived');
+    render(<OverlayProvider><QaBoard client={client} statuses={STATUSES} archivable compact /></OverlayProvider>);
+    fireEvent.click(await screen.findByRole('checkbox', { name: new RegExp(items[0].title.slice(0, 12)) }));
+    expect(screen.queryByRole('button', { name: 'Archive' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Unarchive' }));
+    await screen.findByText('Unarchived 1 question');
+  });
+
+  it('Archive answered asks first, then archives only answered ones', async () => {
+    const { client } = await archBoard();
+    const counts = await client.counts();
+    expect(counts.answered).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: `Archive answered (${counts.answered})` }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/a search still finds them/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Archive' }));
+    await screen.findByText(`Archived ${counts.answered} ${counts.answered === 1 ? 'question' : 'questions'}`);
+    const after = await client.counts();
+    expect(after).toMatchObject({ answered: 0, archived: counts.answered, open: counts.open });
+  });
+
+  it('a question page archives and unarchives, with a banner', async () => {
+    const { client } = await archBoard();
+    const { items } = await client.list({});
+    cleanup();
+    window.history.replaceState(null, '', `/?qa=${items[0].id}`);
+    render(<OverlayProvider><QaBoard client={client} statuses={STATUSES} archivable /></OverlayProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+    expect(await screen.findByText(/Archived\. It’s out of the lists/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Unarchive' }));
+    await waitFor(() => expect(screen.queryByText(/Archived\. It’s out of the lists/)).toBeNull());
+  });
+
+  it('no tick boxes or Archive for someone who isn\'t a moderator, or without archivable', async () => {
+    await archBoard(ANA);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Archive answered/ })).toBeNull();
+    cleanup();
+    await archBoard(MO, { archivable: false });
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+});
+
 describe('QaBoard app options (BLK-102)', () => {
   it('actions sit beside Ask; Mine lists the viewer\'s questions with a count', async () => {
     const statuses = [{ value: 'mine', label: 'Mine' }, { value: 'all', label: 'All' }];

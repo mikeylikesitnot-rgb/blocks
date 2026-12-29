@@ -20,8 +20,12 @@
  * compact: a short list, two lines a question with its status first, and a sort menu in place of the row
  * of sort buttons; on phones the status tabs scroll sideways.
  * collapseAnswered: once a question has an answer, a long question shows about 6 lines and Show more.
+ * archivable (BLK-155): moderators get Archive / Unarchive on a question, a tick box on each row with a bar
+ * to archive or unarchive the ticked ones (Undo on the toast), and Archive answered. Add
+ * { value: 'archived', label: 'Archived' } to statuses to list them; a search finds them too.
+ * onArchive(ids, archived): after any archive, unarchive or Undo (e.g. refresh an app's own count).
  */
-export function QaBoard({ apiBase, client: clientProp, title, subtitle, urlKey, onSignIn, askLabel, statuses, actions, answerExtra, questionExtra, formatPosts, collapseAnswered, compact, className, }?: {
+export function QaBoard({ apiBase, client: clientProp, title, subtitle, urlKey, onSignIn, askLabel, statuses, actions, answerExtra, questionExtra, formatPosts, collapseAnswered, compact, archivable, onArchive, className, }?: {
     apiBase?: string;
     client?: any;
     title?: string;
@@ -36,6 +40,8 @@ export function QaBoard({ apiBase, client: clientProp, title, subtitle, urlKey, 
     formatPosts?: boolean;
     collapseAnswered?: boolean;
     compact?: boolean;
+    archivable?: boolean;
+    onArchive?: any;
     className?: string;
 }): import("react").JSX.Element;
 /** Status tabs for QaBoard's `statuses` prop; 'all' is every question. Pick the ones a board needs. */
