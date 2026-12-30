@@ -525,6 +525,23 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 /* compact: only as wide as its buttons, even as a grid or column-flex item (BLK-154) */
 .mk-theme-switch.mk-theme-switch-compact { display: inline-flex; width: fit-content; }
 .mk-theme-switch-compact .mk-seg-btn { flex: none; }
+/* thumb (BLK-157): one highlight behind the selected button, draggable. Until the buttons are measured
+   (first paint, SSR) the pressed button draws its own pill, so there is never no highlight. */
+.mk-theme-switch { position: relative; touch-action: pan-y; }
+.mk-theme-thumb { display: none; }
+.mk-theme-switch[data-thumb] .mk-theme-thumb {
+  display: block; position: absolute; z-index: 0; top: 2px; bottom: 2px; left: 0;
+  width: var(--mk-thumb-w); transform: translateX(var(--mk-thumb-x));
+  border-radius: calc(var(--mk-radius) - 2px); background: var(--mk-surface); box-shadow: var(--mk-shadow);
+  pointer-events: none;
+}
+.mk-theme-switch[data-thumb] .mk-seg-btn { position: relative; z-index: 1; background: none; box-shadow: none; }
+.mk-theme-switch[data-thumb] .mk-seg-btn[aria-pressed='true'] { background: none; box-shadow: none; }
+.mk-theme-switch-dragging { cursor: grabbing; user-select: none; }
+.mk-theme-switch-dragging .mk-seg-btn { cursor: grabbing; }
+@media (prefers-reduced-motion: no-preference) {
+  .mk-theme-switch[data-thumb]:not(.mk-theme-switch-dragging) .mk-theme-thumb { transition: transform 0.18s ease, width 0.18s ease; }
+}
 
 /* ───────── FilterMenu: checklist dropdown dressed like a Select ───────── */
 .mk-filter { position: relative; display: inline-block; max-width: 100%; }

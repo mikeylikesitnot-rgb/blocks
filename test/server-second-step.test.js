@@ -162,7 +162,7 @@ describe('second step', () => {
       expect((await x.login(x.agent())).body.step).toBe('code');
       pass(31 * 86_400_000);
       expect((await x.login(b)).body.step).toBe('code');
-    });
+    }, 30_000); // several sign-ins with password hashing: the 5s default is too tight when the whole suite runs at once
     it('moving to a new phone takes a code from the old one; the old stops working', async () => {
       const x = setup(await make());
       const { a, secret, codes } = await x.enrolled();

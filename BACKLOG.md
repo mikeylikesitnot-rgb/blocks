@@ -43,6 +43,7 @@ Before the review:
 
 ## Done
 
+- 2026-12-30: v0.143.0 ThemeSwitch thumb (BLK-157): drag it with a mouse, pen or finger; it follows the pointer and snaps to Auto, Light or Dark on release. Clicks and keys work as before.
 - 2026-12-30: v0.142.1 the rate limiter uses express-rate-limit's named import; its default export goes in the next major version, and 8.7.6 logs a notice about it
 - 2026-12-28: v0.140.1 pushRouter groups IPv6 clients by /56 when an app passes `rateLimitKey`, as createAuth and qaRouter do; ends express-rate-limit's ipKeyGenerator warning
 - 2026-12-28: v0.140.0 ThemeSwitch compact option (BLK-154): `<ThemeSwitch compact />` is only as wide as its buttons, for a header or toolbar; the default stays full width.
