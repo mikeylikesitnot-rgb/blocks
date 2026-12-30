@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-29",
+  "type": "feature",
+  "title": "Bottom tab bar can stay on wide screens",
+  "summary": "BottomTabBar takes wide: the bar shows at every width, and from 640px it becomes a slim centred strip with each icon beside its name. Toasts move up so they don't cover it. Phones look the same as before."
+}
