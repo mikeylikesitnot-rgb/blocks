@@ -13,13 +13,14 @@ const MAX = 5;
  *   ]} onMenu={() => setMenuOpen(true)} />
  * SidebarLayout draws one for you from its `tabs` prop (values from the NavMenu on the page);
  * use this directly only outside the Shell. Items take href or onClick like NavList items.
- * `onMenu` adds a last Menu tab (`menuLabel`; `menuRef` gets its button; `menuDot` marks it with a dot, a string is read out). Shown under 640px only;
- * hidden while the on-screen keyboard is up. Counts show as in the icon rail: numbers (99+ at
+ * `onMenu` adds a last Menu tab (`menuLabel`; `menuRef` gets its button; `menuDot` marks it with a dot, a string is read out). Shown under 640px only,
+ * unless `wide`: then it shows at every width, and from 640px each tab is one row (icon beside its name) in a centred strip.
+ * Hidden while the on-screen keyboard is up. Counts show as in the icon rail: numbers (99+ at
  * most), a dot for words; the full count or `note` is read out.
  */
 export function BottomTabBar({
   items, value, onChange, onMenu, menuLabel = 'Menu', menuOpen = false, menuRef, menuControls, menuDot = false,
-  label = 'Main pages', className = '',
+  label = 'Main pages', wide = false, className = '',
 }) {
   const keyboard = useKeyboardUp();
   const all = (items || []).filter(Boolean);
@@ -28,7 +29,7 @@ export function BottomTabBar({
   if (all.length > room) warnOnce('\u0000cap', `BottomTabBar: ${all.length} tabs given, only ${room} fit${onMenu ? ' beside Menu' : ''}; the rest are left out.`);
   if (!list.length && !onMenu) return null;
   return (
-    <nav className={cx('mk-tabbar', keyboard && 'mk-tabbar-hidden', className)} aria-label={label}>
+    <nav className={cx('mk-tabbar', wide && 'mk-tabbar-wide', keyboard && 'mk-tabbar-hidden', className)} aria-label={label}>
       <ul className="mk-tabbar-list">
         {list.map((it, i) => {
           const current = it.value != null && String(it.value) === String(value);
