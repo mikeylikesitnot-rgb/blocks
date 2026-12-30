@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-30",
+  "type": "fix",
+  "title": "No more rate limiter notice in the server log",
+  "summary": "Apps on the newest express-rate-limit logged a notice at every start, because Blocks loaded it in a way its next major version drops. Blocks now loads it the new way; the limits themselves are the same."
+}
