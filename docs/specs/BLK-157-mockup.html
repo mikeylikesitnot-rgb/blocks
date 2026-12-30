@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ThemeSwitch thumb</title>
+<style>
+:root{--bg:#fff;--surface-2:#eef0f4;--surface:#fff;--text:#4a5262;--heading:#1c2330;--line:#d9dde4;--accent:#2f6fed;--shadow:0 1px 2px rgba(16,24,40,.18)}
+@media (prefers-color-scheme:dark){:root{--bg:#10141b;--surface-2:#1a202b;--surface:#2d3646;--text:#9aa4b5;--heading:#e8ecf3;--line:#2b3342;--accent:#7aa2ff;--shadow:0 1px 2px rgba(0,0,0,.5)}}
+body{margin:0;padding:20px;font:15px system-ui,sans-serif;background:var(--bg);color:var(--heading)}
+h2{font-size:14px;margin:22px 0 8px}
+small{display:block;color:var(--text);margin-top:6px;font-size:13px}
+.sw{position:relative;display:flex;width:100%;max-width:360px;box-sizing:border-box;padding:2px;border-radius:8px;background:var(--surface-2);touch-action:pan-y}
+.sw.compact{display:inline-flex;width:auto}
+.b{position:relative;z-index:1;flex:1;text-align:center;padding:8px 14px;color:var(--text);border-radius:6px}
+.compact .b{flex:none}
+.b.on{color:var(--heading);font-weight:600}
+.thumb{position:absolute;top:2px;bottom:2px;border-radius:6px;background:var(--surface);box-shadow:var(--shadow);cursor:grab}
+.drag .thumb{cursor:grabbing;outline:2px solid var(--accent);outline-offset:-2px;box-shadow:0 4px 10px rgba(0,0,0,.28)}
+/* full width: three equal buttons */
+.full .thumb{width:calc((100% - 4px)/3)}
+.pos1 .thumb{left:2px}.pos2 .thumb{left:calc(2px + (100% - 4px)/3)}.pos3 .thumb{left:calc(2px + 2*(100% - 4px)/3)}
+.drag.full .thumb{left:calc(2px + 1.45*(100% - 4px)/3)}
+</style></head><body>
+<h2>Resting, Light selected (full width, sidebar footer)</h2>
+<div class="sw full pos2" role="group" aria-label="Appearance"><div class="thumb"></div><span class="b">Auto</span><span class="b on">Light</span><span class="b">Dark</span></div>
+<small>One thumb behind the selected option; the pressed button no longer draws its own pill.</small>
+<h2>Dragging: thumb follows the pointer between Light and Dark</h2>
+<div class="sw full drag" role="group" aria-label="Appearance"><div class="thumb"></div><span class="b">Auto</span><span class="b">Light</span><span class="b">Dark</span></div>
+<small>On release it snaps to the nearest button centre (Dark here), then sets the theme.</small>
+<h2>Compact (unequal button widths), Dark selected</h2>
+<div class="sw compact" role="group" aria-label="Appearance"><div class="thumb" style="right:2px;width:62px"></div><span class="b">Auto</span><span class="b">Light</span><span class="b on">Dark</span></div>
+<small>Snap uses each button's measured centre, not equal thirds.</small>
+</body></html>

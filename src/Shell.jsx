@@ -1,6 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { cx } from './cx.js';
-import { Segmented } from './Layout.jsx';
 import { useTheme } from './theme.js';
 import { MenuIcon, XIcon, SunIcon, MoonIcon, PanelLeftIcon } from './icons.jsx';
 
@@ -377,23 +376,153 @@ export function InitialIcon({ name, color = 0, tone, size = 'sm', children, clas
   );
 }
 
+/** Drag further than this (px) and a press becomes a thumb drag instead of a click. */
+const THEME_DRAG_THRESHOLD = 4;
+
 /**
  * Auto / Light / Dark switch. Full width by default, for a sidebar footer or settings page;
  * `compact` makes it only as wide as its buttons, for a header or toolbar.
+ * A thumb sits behind the selected button. Drag it (mouse, pen or touch) and it follows the pointer, then snaps to the
+ * button whose centre is nearest on release (BLK-157). Clicks, Tab, Enter and Space work as before.
  */
 export function ThemeSwitch({ className = '', icons = false, compact = false }) {
   const [theme, setTheme] = useTheme();
+  const items = [
+    { value: 'system', label: 'Auto' },
+    { value: 'light', label: 'Light', icon: icons ? SunIcon : undefined },
+    { value: 'dark', label: 'Dark', icon: icons ? MoonIcon : undefined },
+  ];
+  const trackRef = useRef(null);
+  const [geo, setGeo] = useState(null);     // measured { left, width } per button; null until measured
+  const [dragCx, setDragCx] = useState(null); // thumb centre (px) while dragging, else null
+  const gesture = useRef(null);              // { id, startX, startCx, moved } for the active pointer
+  const swallowClick = useRef(false);
+
+  const measure = () => {
+    const btns = trackRef.current?.querySelectorAll('.mk-seg-btn');
+    if (!btns || !btns.length) return null;
+    const m = [...btns].map((b) => ({ left: b.offsetLeft, width: b.offsetWidth }));
+    return m.every((b) => b.width > 0) ? m : null;
+  };
+  const remeasure = () => {
+    const m = measure();
+    if (!m) { gesture.current = null; setDragCx(null); } // hidden mid-drag: nothing to measure against, drop the gesture
+    setGeo((old) => (JSON.stringify(old) === JSON.stringify(m) ? old : m));
+  };
+  useLayoutEffect(() => {
+    remeasure();
+    const el = trackRef.current;
+    const ro = typeof ResizeObserver === 'function' && el ? new ResizeObserver(remeasure) : null;
+    ro?.observe(el);
+    let live = true;
+    document.fonts?.ready?.then(() => { if (live) remeasure(); });
+    return () => { live = false; ro?.disconnect(); };
+  }, [compact, icons]);
+  useLayoutEffect(remeasure, [theme]);
+
+  const dragging = dragCx !== null;
+  useEffect(() => {
+    if (!dragging) return undefined;
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      const g = gesture.current;
+      if (g?.moved) { swallowClick.current = true; setTimeout(() => { swallowClick.current = false; }, 0); }
+      gesture.current = null;
+      setDragCx(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [dragging]);
+
+  const centres = geo?.map((b) => b.left + b.width / 2);
+  const nearest = (cx) => centres.reduce((best, c, i) => (Math.abs(c - cx) < Math.abs(centres[best] - cx) ? i : best), 0);
+  const selected = Math.max(0, items.findIndex((it) => it.value === theme));
+  const shown = dragging && centres ? nearest(dragCx) : selected;
+  const pointerX = (e) => {
+    const el = trackRef.current;
+    return e.clientX - el.getBoundingClientRect().left - el.clientLeft;
+  };
+
+  const onPointerDown = (e) => {
+    if (!geo || !e.isPrimary || (e.button !== undefined && e.button > 0) || gesture.current?.moved) return;
+    swallowClick.current = false;
+    const x = pointerX(e);
+    const sel = geo[selected];
+    // Pressed on the thumb: keep the grab offset. Pressed elsewhere: the thumb centres on the pointer.
+    const offset = x >= sel.left && x <= sel.left + sel.width ? centres[selected] - x : 0;
+    gesture.current = { id: e.pointerId, startX: x, offset, moved: false, cx: null };
+  };
+  const onPointerMove = (e) => {
+    const g = gesture.current;
+    if (!g || e.pointerId !== g.id) return;
+    if (e.pointerType === 'mouse' && e.buttons === 0) { // released outside the track: this is a hover, not a drag
+      gesture.current = null;
+      if (g.moved) setDragCx(null);
+      return;
+    }
+    const x = pointerX(e);
+    if (!g.moved) {
+      if (Math.abs(x - g.startX) < THEME_DRAG_THRESHOLD) return;
+      g.moved = true;
+      try { trackRef.current.setPointerCapture?.(e.pointerId); } catch { /* pointer already gone */ }
+    }
+    g.cx = Math.min(Math.max(...centres), Math.max(Math.min(...centres), x + g.offset));
+    setDragCx(g.cx);
+  };
+  const finish = (e, commit) => {
+    const g = gesture.current;
+    if (!g || e.pointerId !== g.id) return;
+    gesture.current = null;
+    if (!g.moved) return;
+    swallowClick.current = true; // a drag must not also click the button under the pointer
+    setTimeout(() => { swallowClick.current = false; }, 0);
+    setDragCx(null);
+    try { trackRef.current?.releasePointerCapture?.(e.pointerId); } catch { /* already released */ }
+    const fresh = measure();
+    if (commit && fresh && g.cx !== null) {
+      const cs = fresh.map((b) => b.left + b.width / 2);
+      const i = cs.reduce((best, c, k) => (Math.abs(c - g.cx) < Math.abs(cs[best] - g.cx) ? k : best), 0);
+      setTheme(items[i].value);
+    }
+  };
+  const onClickCapture = (e) => {
+    if (!swallowClick.current) return;
+    swallowClick.current = false;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const thumb = geo ? geo[shown] : null;
+  const style = geo ? {
+    '--mk-thumb-x': `${dragging ? dragCx - thumb.width / 2 : thumb.left}px`,
+    '--mk-thumb-w': `${thumb.width}px`,
+  } : undefined;
+
   return (
-    <Segmented
-      label="Appearance"
-      className={cx('mk-theme-switch', compact && 'mk-theme-switch-compact', className)}
-      value={theme}
-      onChange={setTheme}
-      items={[
-        { value: 'system', label: 'Auto' },
-        { value: 'light', label: 'Light', icon: icons ? SunIcon : undefined },
-        { value: 'dark', label: 'Dark', icon: icons ? MoonIcon : undefined },
-      ]}
-    />
+    <div
+      ref={trackRef}
+      className={cx('mk-segmented mk-theme-switch', compact && 'mk-theme-switch-compact', dragging && 'mk-theme-switch-dragging', className)}
+      role="group"
+      aria-label="Appearance"
+      data-thumb={geo ? '' : undefined}
+      style={style}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={(e) => finish(e, true)}
+      onPointerCancel={(e) => finish(e, false)}
+      // Touch starts out captured by the pressed button; moving capture to the track makes the button lose it, and that
+      // event bubbles up here. Only the track losing it ends the drag.
+      onLostPointerCapture={(e) => { if (e.target === e.currentTarget) finish(e, false); }}
+      onClickCapture={onClickCapture}
+    >
+      <span className="mk-theme-thumb" aria-hidden />
+      {items.map((it) => (
+        <button key={it.value} type="button" className="mk-seg-btn" aria-pressed={it.value === theme}
+          onClick={() => setTheme(it.value)}>
+          {it.icon && <it.icon className="mk-icon" aria-hidden />}
+          {it.label}
+        </button>
+      ))}
+    </div>
   );
 }

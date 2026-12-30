@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { useState } from 'react';
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
 import {
@@ -326,6 +326,251 @@ describe('ThemeSwitch compact (BLK-154)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Light' }));
     expect(screen.getByRole('button', { name: 'Light' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('group', { name: 'Appearance' })).toBeTruthy();
+  });
+});
+
+describe('ThemeSwitch thumb (BLK-157)', () => {
+  const WIDTHS = { Auto: 100, Light: 100, Dark: 100 };
+  const origW = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+  const origL = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetLeft');
+  // jsdom has no layout: give each segment button a width, laid out left to right after 2px of padding.
+  function stubLayout(widths) {
+    const order = ['Auto', 'Light', 'Dark'];
+    const w = (el) => (el.classList?.contains('mk-seg-btn') ? widths[el.textContent] : 0);
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get() { return w(this); } });
+    Object.defineProperty(HTMLElement.prototype, 'offsetLeft', {
+      configurable: true,
+      get() {
+        if (!this.classList?.contains('mk-seg-btn')) return 0;
+        let x = 2;
+        for (const t of order) { if (t === this.textContent) break; x += widths[t]; }
+        return x;
+      },
+    });
+  }
+  beforeEach(() => { localStorage.clear?.(); document.documentElement.removeAttribute('data-theme'); });
+  afterEach(() => {
+    if (origW) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', origW); else delete HTMLElement.prototype.offsetWidth;
+    if (origL) Object.defineProperty(HTMLElement.prototype, 'offsetLeft', origL); else delete HTMLElement.prototype.offsetLeft;
+  });
+  const track = () => screen.getByRole('group', { name: 'Appearance' });
+  // jsdom may lack PointerEvent (and its clientX), so send a MouseEvent named like the pointer event with the extras attached.
+  const fire = (el, type, init) => {
+    const { pointerId = 1, pointerType = 'mouse', isPrimary = true, ...mouse } = init;
+    const e = new MouseEvent(type.toLowerCase(), { bubbles: true, cancelable: true, ...mouse });
+    Object.assign(e, { pointerId, pointerType, isPrimary });
+    return fireEvent(el, e);
+  };
+  const ev = (type, x, pointerType = 'mouse', extra = {}) =>
+    fire(track(), type, { clientX: x, pointerId: 1, pointerType, isPrimary: true, button: 0, buttons: type === 'pointerUp' ? 0 : 1, ...extra });
+  const pressed = () => screen.getAllByRole('button').find((b) => b.getAttribute('aria-pressed') === 'true').textContent;
+  const thumbX = () => track().style.getPropertyValue('--mk-thumb-x');
+
+  it('shows no thumb until measured and keeps the pressed button as the highlight', () => {
+    const { container } = render(<ThemeSwitch />);
+    expect(container.querySelector('.mk-theme-switch').hasAttribute('data-thumb')).toBe(false);
+    expect(container.querySelector('.mk-theme-thumb')).toBeTruthy();
+  });
+
+  it('rests the thumb behind the selected button once measured', () => {
+    stubLayout(WIDTHS);
+    render(<ThemeSwitch />);
+    expect(track().hasAttribute('data-thumb')).toBe(true);
+    expect(thumbX()).toBe('2px'); // Auto is selected first
+    fireEvent.click(screen.getByRole('button', { name: 'Dark' }));
+    expect(thumbX()).toBe('202px');
+    expect(track().style.getPropertyValue('--mk-thumb-w')).toBe('100px');
+  });
+
+  for (const type of ['mouse', 'touch', 'pen']) {
+    it(`follows a ${type} drag and snaps to the nearest button on release`, () => {
+      stubLayout(WIDTHS);
+      render(<ThemeSwitch />);
+      ev('pointerDown', 50, type);
+      ev('pointerMove', 120, type);
+      expect(track().classList.contains('mk-theme-switch-dragging')).toBe(true);
+      expect(thumbX()).toBe('72px'); // centre 52 + 70 = 122, minus half of 100
+      ev('pointerMove', 400, type); // far past the end: clamped to Dark's centre
+      expect(thumbX()).toBe('202px');
+      ev('pointerMove', 160, type); // centre 162: nearer Light (152) than Dark (252)
+      ev('pointerUp', 160, type);
+      expect(pressed()).toBe('Light');
+      expect(track().classList.contains('mk-theme-switch-dragging')).toBe(false);
+      expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+    });
+  }
+
+  it('clamps at the first button too', () => {
+    stubLayout(WIDTHS);
+    render(<ThemeSwitch />);
+    fireEvent.click(screen.getByRole('button', { name: 'Dark' }));
+    ev('pointerDown', 250);
+    ev('pointerMove', -300);
+    expect(thumbX()).toBe('2px');
+    ev('pointerUp', -300);
+    expect(pressed()).toBe('Auto');
+  });
+
+  it('snaps by button centre when compact buttons have unequal widths', () => {
+    stubLayout({ Auto: 40, Light: 100, Dark: 44 }); // centres 22, 92, 164
+    render(<ThemeSwitch compact />);
+    ev('pointerDown', 22);
+    ev('pointerMove', 130); // centre 130: Light (92, 38 away) vs Dark (164, 34 away)
+    ev('pointerUp', 130);
+    expect(pressed()).toBe('Dark');
+    ev('pointerDown', 164);
+    ev('pointerMove', 120); // centre 120: Light (28 away) vs Dark (44 away)
+    ev('pointerUp', 120);
+    expect(pressed()).toBe('Light');
+  });
+
+  it('a click selects once, with or without pointer events first', () => {
+    stubLayout(WIDTHS);
+    const save = vi.spyOn(Storage.prototype, 'setItem');
+    render(<ThemeSwitch />);
+    for (const type of ['mouse', 'touch']) {
+      save.mockClear();
+      ev('pointerDown', 250, type);
+      ev('pointerUp', 250, type);
+      fireEvent.click(screen.getByRole('button', { name: 'Dark' }));
+      expect(pressed()).toBe('Dark');
+      expect(save.mock.calls.filter((c) => c[0] === 'mk-theme').length).toBe(1); // one change, never doubled
+      fireEvent.click(screen.getByRole('button', { name: 'Auto' }));
+    }
+    save.mockRestore();
+  });
+
+  it('a press that moves less than the threshold stays a click, and a stuck press cannot block the next drag', () => {
+    stubLayout(WIDTHS);
+    render(<ThemeSwitch />);
+    ev('pointerDown', 50);
+    ev('pointerMove', 52);
+    expect(track().classList.contains('mk-theme-switch-dragging')).toBe(false);
+    // the pointer left the track without a pointerup reaching it; the next press still works
+    ev('pointerDown', 50);
+    ev('pointerMove', 160);
+    ev('pointerUp', 160);
+    expect(pressed()).toBe('Light');
+  });
+
+  it('a mouse that came back with no button down is hovering, not dragging', () => {
+    stubLayout(WIDTHS);
+    render(<ThemeSwitch />);
+    ev('pointerDown', 50);
+    ev('pointerMove', 52); // left the track and let go elsewhere: no pointerup reached us
+    ev('pointerMove', 250, 'mouse', { buttons: 0 });
+    ev('pointerMove', 252, 'mouse', { buttons: 0 });
+    expect(track().classList.contains('mk-theme-switch-dragging')).toBe(false);
+    ev('pointerUp', 252);
+    expect(pressed()).toBe('Auto');
+  });
+
+  it('pressed away from the thumb, the thumb centres on the pointer; on the thumb, it keeps its grab offset', () => {
+    stubLayout(WIDTHS);
+    render(<ThemeSwitch />); // Auto selected, thumb centre 52
+    ev('pointerDown', 250);
+    ev('pointerMove', 240);
+    expect(thumbX()).toBe('190px'); // centre 240, minus half of 100
+    ev('pointerCancel', 240);
+    ev('pointerDown', 20); // on the thumb, 32px left of its centre
+    ev('pointerMove', 120);
+    expect(thumbX()).toBe('102px'); // centre 152 = 120 + 32
+  });
+
+  it('a drag does not also click the button under the release point', () => {
+    stubLayout(WIDTHS);
+    render(<ThemeSwitch />);
+    ev('pointerDown', 50);
+    ev('pointerMove', 160);
+    ev('pointerUp', 160);
+    expect(pressed()).toBe('Light');
+    fireEvent.click(screen.getByRole('button', { name: 'Dark' })); // the click a browser sends after a drag
+    expect(pressed()).toBe('Light');
+    fireEvent.click(screen.getByRole('button', { name: 'Dark' })); // a later, real click works
+    expect(pressed()).toBe('Dark');
+  });
+
+  it('restores the thumb when the gesture is cancelled', () => {
+    stubLayout(WIDTHS);
+    render(<ThemeSwitch />);
+    for (const cancel of [(x) => ev('pointerCancel', x), (x) => fire(track(), 'lostPointerCapture', { pointerId: 1 })]) {
+      ev('pointerDown', 50);
+      ev('pointerMove', 250);
+      expect(thumbX()).toBe('202px');
+      cancel(250);
+      expect(thumbX()).toBe('2px');
+      expect(pressed()).toBe('Auto');
+    }
+  });
+
+  it('a lostpointercapture bubbling up from a button does not end a touch drag', () => {
+    stubLayout(WIDTHS);
+    render(<ThemeSwitch />);
+    ev('pointerDown', 50, 'touch');
+    ev('pointerMove', 250, 'touch');
+    // on touch the pressed button holds the pointer first; handing it to the track fires this on the button
+    fire(screen.getByRole('button', { name: 'Dark' }), 'lostPointerCapture', { pointerId: 1, pointerType: 'touch' });
+    expect(track().classList.contains('mk-theme-switch-dragging')).toBe(true);
+    expect(thumbX()).toBe('202px');
+    ev('pointerUp', 250, 'touch');
+    expect(pressed()).toBe('Dark');
+  });
+
+  it('Escape cancels a drag and leaves no listener behind', () => {
+    stubLayout(WIDTHS);
+    const add = vi.spyOn(document, 'addEventListener');
+    const remove = vi.spyOn(document, 'removeEventListener');
+    render(<ThemeSwitch />);
+    ev('pointerDown', 50);
+    ev('pointerMove', 250);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(thumbX()).toBe('2px');
+    ev('pointerUp', 250);
+    expect(pressed()).toBe('Auto');
+    const keydownAdds = add.mock.calls.filter((c) => c[0] === 'keydown').length;
+    const keydownRemoves = remove.mock.calls.filter((c) => c[0] === 'keydown').length;
+    expect(keydownAdds).toBeGreaterThan(0);
+    expect(keydownRemoves).toBe(keydownAdds);
+    add.mockRestore(); remove.mockRestore();
+  });
+
+  it('unmounting mid-drag removes the Escape listener and does not warn', () => {
+    stubLayout(WIDTHS);
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const remove = vi.spyOn(document, 'removeEventListener');
+    const { unmount } = render(<ThemeSwitch />);
+    ev('pointerDown', 50);
+    ev('pointerMove', 250);
+    unmount();
+    expect(remove.mock.calls.some((c) => c[0] === 'keydown')).toBe(true);
+    expect(err).not.toHaveBeenCalled();
+    err.mockRestore(); remove.mockRestore();
+  });
+
+  it('ignores a second pointer while one is dragging, and non-primary or right-button presses', () => {
+    stubLayout(WIDTHS);
+    render(<ThemeSwitch />);
+    ev('pointerDown', 50, 'touch');
+    fire(track(), 'pointerDown', { clientX: 250, pointerId: 2, pointerType: 'touch', isPrimary: false });
+    fire(track(), 'pointerMove', { clientX: 250, pointerId: 2, pointerType: 'touch', isPrimary: false });
+    expect(track().classList.contains('mk-theme-switch-dragging')).toBe(false);
+    ev('pointerUp', 50, 'touch');
+    ev('pointerDown', 50, 'mouse', { button: 2 });
+    ev('pointerMove', 250);
+    expect(track().classList.contains('mk-theme-switch-dragging')).toBe(false);
+  });
+
+  it('keeps the group, aria-pressed buttons and keyboard selection', () => {
+    stubLayout(WIDTHS);
+    render(<ThemeSwitch icons />);
+    expect(screen.getByRole('group', { name: 'Appearance' })).toBeTruthy();
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+    const light = screen.getByRole('button', { name: 'Light' });
+    expect(light.tagName).toBe('BUTTON'); // a button: Tab focuses it, Enter and Space click it natively
+    light.focus();
+    expect(document.activeElement).toBe(light);
+    fireEvent.click(light);
+    expect(pressed()).toBe('Light');
   });
 });
 

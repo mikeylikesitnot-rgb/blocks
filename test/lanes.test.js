@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { insideSandbox, sandboxNote } from './sandboxed.js';
 
 // ops/lanes.sh in small scripts, with macOS's own bash 3.2 where there is one.
 const BASH = existsSync('/bin/bash') ? '/bin/bash' : 'bash';
@@ -47,7 +48,8 @@ lanes_finish`);
     expect(existsSync(/dir=(.*)/.exec(r.stdout)[1])).toBe(false);
   });
 
-  it('takes its checks with it when it is stopped', async () => {
+  // ops/lanes.sh finds a lane's children with pgrep -P, which a macOS sandbox refuses ("Cannot get process list").
+  it.skipIf(insideSandbox)(`takes its checks with it when it is stopped${sandboxNote('pgrep is refused')}`, async () => {
     const pidFile = join(mkdtempSync(join(tmpdir(), 'blocks-lanes-')), 'pid');
     const child = spawn(BASH, script(`lane long sh -c 'sleep 60 & echo $! > "${pidFile}"; wait'\nlanes_wait`), { stdio: 'ignore' });
     const ended = new Promise((r) => child.on('exit', r));

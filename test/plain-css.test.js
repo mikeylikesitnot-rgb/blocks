@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { insideSandbox, sandboxNote } from './sandboxed.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const tokens = readFileSync(join(ROOT, 'src/tokens.css'), 'utf8');
@@ -13,7 +14,7 @@ const premium = readFileSync(join(ROOT, 'src/premium.css'), 'utf8');
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 // Runs in its own step (npm run test:browser, part of verify): launching Chrome inside the parallel suite
 // starves the other test files and makes them time out.
-const runBrowser = existsSync(CHROME) && process.env.MK_BROWSER_TESTS === '1';
+const runBrowser = existsSync(CHROME) && process.env.MK_BROWSER_TESTS === '1' && !insideSandbox; // Chrome cannot start inside a sandbox
 
 describe('tokens.css in a shadow root (BLK-106)', () => {
   it('every theme rule matches :host as well as :root', () => {
@@ -23,7 +24,7 @@ describe('tokens.css in a shadow root (BLK-106)', () => {
     expect(tokens).toMatch(/:root\[data-theme='dark'\],\s*:host\(\[data-theme='dark'\]\)\s*\{/);
   });
 
-  it.skipIf(!runBrowser)('a closed shadow root gets light, OS-dark and forced-dark values', async () => {
+  it.skipIf(!runBrowser)(`a closed shadow root gets light, OS-dark and forced-dark values${sandboxNote('Chrome cannot start')}`, async () => {
     const { chromium } = await import('playwright-core');
     const browser = await chromium.launch({ executablePath: CHROME });
     try {
@@ -58,7 +59,7 @@ describe('tokens.css in a shadow root (BLK-106)', () => {
 });
 
 describe('DataTable stickyHeader with a table inside an opened row (BLK-125)', () => {
-  it.skipIf(!runBrowser)('only its own headings stick, group headings above them', async () => {
+  it.skipIf(!runBrowser)(`only its own headings stick, group headings above them${sandboxNote('Chrome cannot start')}`, async () => {
     const { chromium } = await import('playwright-core');
     const browser = await chromium.launch({ executablePath: CHROME });
     try {
@@ -84,7 +85,7 @@ describe('ThemeSwitch compact (BLK-154)', () => {
     expect(kit).toMatch(/\.mk-theme-switch\.mk-theme-switch-compact\s*\{[^}]*width:\s*fit-content/);
   });
 
-  it.skipIf(!runBrowser)('compact is only as wide as its buttons in a grid; the default fills it', async () => {
+  it.skipIf(!runBrowser)(`compact is only as wide as its buttons in a grid; the default fills it${sandboxNote('Chrome cannot start')}`, async () => {
     const { chromium } = await import('playwright-core');
     const browser = await chromium.launch({ executablePath: CHROME });
     try {
@@ -108,7 +109,7 @@ describe('ThemeSwitch compact (BLK-154)', () => {
 });
 
 describe('the shell under the phone\'s own bars (BLK-140)', () => {
-  it.skipIf(!runBrowser)('bar, menu, drawer and page end clear a 40px status bar and 48px Android buttons', async () => {
+  it.skipIf(!runBrowser)(`bar, menu, drawer and page end clear a 40px status bar and 48px Android buttons${sandboxNote('Chrome cannot start')}`, async () => {
     const { chromium } = await import('playwright-core');
     const browser = await chromium.launch({ executablePath: CHROME });
     try {
@@ -161,5 +162,24 @@ describe('demo/plain.html (BLK-106)', () => {
       expect(html, c).toMatch(new RegExp(`class="[^"]*\\b${c}\\b`));
       expect(kit, c).toMatch(new RegExp(`\\.${c}\\b`));
     }
+  });
+});
+
+describe('ThemeSwitch thumb (BLK-157)', () => {
+  it('lets the page scroll vertically but not pan sideways while dragging', () => {
+    expect(kit).toMatch(/\.mk-theme-switch\s*\{[^}]*touch-action:\s*pan-y/);
+  });
+  it('only animates the snap when motion is allowed, and never while dragging', () => {
+    const m = kit.match(/@media \(prefers-reduced-motion: no-preference\)\s*\{\s*\.mk-theme-switch\[data-thumb\]:not\(\.mk-theme-switch-dragging\) \.mk-theme-thumb\s*\{[^}]*transition/);
+    expect(m).toBeTruthy();
+    const thumbRule = kit.match(/\.mk-theme-switch\[data-thumb\] \.mk-theme-thumb\s*\{[^}]*\}/)[0];
+    expect(thumbRule).not.toMatch(/transition/);
+  });
+  it('drops the pressed button pill only once the thumb is measured, and uses tokens', () => {
+    expect(kit).toMatch(/\.mk-theme-switch\[data-thumb\] \.mk-seg-btn\[aria-pressed='true'\]\s*\{[^}]*background:\s*none/);
+    const thumbRule = kit.match(/\.mk-theme-switch\[data-thumb\] \.mk-theme-thumb\s*\{[^}]*\}/)[0];
+    expect(thumbRule).toMatch(/var\(--mk-surface\)/);
+    expect(thumbRule).toMatch(/var\(--mk-shadow\)/);
+    expect(thumbRule).not.toMatch(/#[0-9a-f]{3,6}\b/i);
   });
 });

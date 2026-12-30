@@ -117,7 +117,7 @@ export function HubDemo() {
           <StatCard label="In progress" value={count('progress')} />
           <StatCard label="Planned" value={count('planned')} />
         </StatGrid>
-        {/* ThemeSwitch compact with icons and a className (unstyled on purpose, it only exercises the prop), in a grid parent: it must not stretch to the row */}
+        {/* ThemeSwitch: drag the thumb in any of the three (BLK-157). Compact with icons and a className (unstyled on purpose, it only exercises the prop), in a grid parent: it must not stretch to the row */}
         <div style={{ display: 'grid' }}><ThemeSwitch compact icons className="demo-only-unstyled" /></div>
         <Toolbar right={`${shown.length} of ${inProject.length}`}>
           <div style={{ flex: '1 1 220px', minWidth: 0 }}><SearchInput value={q} onChange={setQ} placeholder="Search by ID or words" /></div>

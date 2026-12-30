@@ -98,6 +98,8 @@ export function InitialIcon({ name, color, tone, size, children, className }?: {
 /**
  * Auto / Light / Dark switch. Full width by default, for a sidebar footer or settings page;
  * `compact` makes it only as wide as its buttons, for a header or toolbar.
+ * A thumb sits behind the selected button. Drag it (mouse, pen or touch) and it follows the pointer, then snaps to the
+ * button whose centre is nearest on release (BLK-157). Clicks, Tab, Enter and Space work as before.
  */
 export function ThemeSwitch({ className, icons, compact }?: {
     className?: string;

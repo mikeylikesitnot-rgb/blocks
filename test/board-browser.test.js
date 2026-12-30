@@ -3,11 +3,12 @@
 // Elsewhere than a Mac: MK_CHROME=/usr/bin/google-chrome MK_BROWSER_TESTS=1 npx vitest run test/board-browser.test.js
 import { existsSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { insideSandbox, sandboxNote } from './sandboxed.js';
 
 const CHROME = process.env.MK_CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const run = existsSync(CHROME) && process.env.MK_BROWSER_TESTS === '1';
+const run = existsSync(CHROME) && process.env.MK_BROWSER_TESTS === '1' && !insideSandbox; // Chrome cannot start inside a sandbox
 
-describe.skipIf(!run)('Board in Chrome (BLK-148)', () => {
+describe.skipIf(!run)(`Board in Chrome (BLK-148)${sandboxNote('Chrome cannot start')}`, () => {
   let server; let browser; let url;
   beforeAll(async () => {
     const { createServer } = await import('vite');

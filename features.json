@@ -1916,6 +1916,28 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-157",
+      "name": "Slide to change theme",
+      "area": "UI",
+      "status": "live",
+      "since": "2026-12-30",
+      "description": "For dfwtechies/DFW-028 (before build): add a draggable thumb to ThemeSwitch (mouse and real touch): it follows the pointer and snaps to Auto, Light or Dark on release. Create it as a Blocks feature and take it through the Project Hub workflow from refining to shipping (before build). It must also:",
+      "branch": "blk-157-30",
+      "spec": null,
+      "mockup": "docs/specs/BLK-157-mockup.html",
+      "fromRequest": null,
+      "priority": "low",
+      "story": "As the owner, I want to drag a thumb along the ThemeSwitch with a mouse or finger and have it snap to Auto, Light or Dark when I let go, so changing the theme feels direct, and dfwtechies/DFW-028 can use it.",
+      "acceptance": [
+        "`ThemeSwitch` shows a thumb behind the selected option. Dragging it with a mouse, pen or real touch makes it follow the pointer, clamped between the first and last button centres.",
+        "On release the thumb snaps to the button whose centre is nearest and sets the theme through `useTheme`. This works in the default and `compact` layouts, where the buttons have unequal widths.",
+        "A click, tap or keyboard press on a button still selects it exactly once. A drag never also fires the click on the button under the release point.",
+        "Touch dragging doesn't scroll the page. A cancelled gesture (pointercancel, lost capture, Escape or unmount) restores the thumb to the current theme.",
+        "The accessibility structure is unchanged: `role=\"group\"` named `Appearance`, `<button aria-pressed>` items, and Tab/Enter/Space. Props `compact`, `icons` and `className` still work, with no prop removed or renamed.",
+        "Demo, catalog and tests are updated and `npm run verify` passes. The demo is checked at 390px and 1280px in light and dark, and touch is checked by hand on a real device."
+      ]
     }
   ]
 }

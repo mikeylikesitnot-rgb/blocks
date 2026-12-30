@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "type": "feature",
+  "feature": "BLK-157",
+  "title": "Slide to change theme",
+  "summary": "ThemeSwitch has a thumb you can drag with a mouse, pen or finger. It follows the pointer and snaps to Auto, Light or Dark when you let go. Clicking and the keyboard work as before."
+}
