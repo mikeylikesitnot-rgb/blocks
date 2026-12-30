@@ -37,8 +37,14 @@
  * inside the closed menu is new; a string says what ("3 new changes") to screen readers.
  * `openMenuLabel` names ☰ in another language.
  * Tabs show even for pages someone hid in their NavMenu; the newest NavMenu on the page feeds them.
+ *
+ * `pinTabs` (instead of `tabs`) lets people choose: `{ defaults, fallback, count = 3, storageKey }`
+ * shows `count` pinned pages, then the page they open most that isn't pinned, then Menu. Any NavMenu
+ * page can be a tab; pins and visit counts stay in this browser (see useTabPins). Put a
+ * TabPinSettings with the same options on your settings page. `tabsWide` keeps the bar on
+ * desktop too (BottomTabBar's `wide`); without it the bar is for phones only.
  */
-export function SidebarLayout({ brand, sidebar, footer, children, label, className, style, collapsible, pinned: pinnedProp, defaultPinned, onPinnedChange, resizable, sidebarWidth: widthProp, defaultSidebarWidth, onSidebarWidthChange, minWidth, maxWidth, skipLabel, rail, tabs, menuTab, menuTabLabel, menuDot, openMenuLabel, }?: {
+export function SidebarLayout({ brand, sidebar, footer, children, label, className, style, collapsible, pinned: pinnedProp, defaultPinned, onPinnedChange, resizable, sidebarWidth: widthProp, defaultSidebarWidth, onSidebarWidthChange, minWidth, maxWidth, skipLabel, rail, tabs, pinTabs, tabsWide, menuTab, menuTabLabel, menuDot, openMenuLabel, }?: {
     brand?: any;
     sidebar?: any;
     footer?: any;
@@ -59,6 +65,8 @@ export function SidebarLayout({ brand, sidebar, footer, children, label, classNa
     skipLabel?: string;
     rail?: boolean;
     tabs?: any;
+    pinTabs?: any;
+    tabsWide?: boolean;
     menuTab?: boolean;
     menuTabLabel?: string;
     menuDot?: boolean;

@@ -729,6 +729,19 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
   .mk-tabbar-wide .mk-tabbar-current, .mk-tabbar-wide .mk-tabbar-current:hover { color: var(--mk-primary); background: var(--mk-sidebar-active, var(--mk-surface-2)); }
   .mk-tabbar-wide .mk-tabbar-current .mk-tabbar-icon::before { content: none; }
 }
+/* SidebarLayout tabsWide: the bar sits under the page column on wider screens too (BLK-158). */
+@media (min-width: 640px) {
+  .mk-shell-tabs-wide > .mk-shell-tabs { display: block; position: sticky; bottom: 0; z-index: 30; grid-column: -2 / -1; }
+  .mk-shell-tabs-wide > .mk-shell-side { grid-row: 1 / span 2; }
+}
+@media (min-width: 640px) and (max-width: 859px) { .mk-shell-tabs-wide { grid-template-rows: auto minmax(0, 1fr) auto; } }
+/* Desktop with the sidebar (or rail) in the grid: the page takes the rest, the bar its own height (an auto row would leave a gap). */
+@media (min-width: 860px) { .mk-shell-tabs-wide:not(.mk-shell-unpinned) { grid-template-rows: minmax(0, 1fr) auto; } }
+/* TabPinSettings: one select per pin, three across from 640px. */
+.mk-tabpins { display: grid; gap: var(--mk-space-3); justify-items: start; max-width: 36rem; }
+.mk-tabpins-grid { display: grid; gap: var(--mk-space-3); width: 100%; }
+.mk-tabpins-grid .mk-select { width: 100%; }
+@media (min-width: 640px) { .mk-tabpins-grid { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); } }
 /* Toasts sit above a wide tab bar at every width (the phone bar is 57px, the wide strip 52px). */
 body:has(.mk-tabbar-wide:not(.mk-tabbar-hidden)) .mk-toasts { bottom: calc(57px + var(--mk-space-4) + env(safe-area-inset-bottom, 0px)); }
 

@@ -5,7 +5,7 @@ import premiumCss from '../src/premium.css?inline';
 import {
   Button, CopyButton, Badge, PageHeader, Panel, StageCards, StatCard, StatGrid, Tabs, Segmented, Toolbar,
   Input, Textarea, SearchInput, Select, Field, EmptyState, SkeletonRows, SkeletonStats, Banner,
-  Breadcrumbs, BottomTabBar, DataTable, Modal, OverlayProvider, useConfirm, useToast, useUrlState, useTheme, matchesQuery, usePageTitle, PageTitleProvider, titleParts,
+  Breadcrumbs, BottomTabBar, TabPinSettings, useTabPins, DataTable, Modal, OverlayProvider, useConfirm, useToast, useUrlState, useTheme, matchesQuery, usePageTitle, PageTitleProvider, titleParts,
   PlusIcon, TrashIcon, XIcon, SunIcon, MoonIcon, LoginPage, NavMenu, InboxIcon, FileTextIcon, MenuIcon, SearchIcon,
 } from '../src/index.js';
 
@@ -142,6 +142,9 @@ function Demo() {
           <Panel title="BottomTabBar wide" subtitle="wide: also on desktop, as a centred strip; phones keep the stacked tabs">
             <BottomTabBar wide value="leads" onChange={(v) => toast(String(v))} onMenu={() => toast('Menu')} menuLabel="More"
               items={[{ value: 'home', label: 'Home', icon: <InboxIcon /> }, { value: 'leads', label: 'Leads', icon: <InboxIcon />, count: 3 }, { value: 'cars', label: 'Inventory', icon: <InboxIcon /> }, { value: 'chat', label: 'Chat', icon: <InboxIcon />, count: 'new', hot: true }]} />
+          </Panel>
+          <Panel title="Pinned tabs" subtitle="useTabPins + TabPinSettings: pin 3, the 4th is the page opened most; SidebarLayout pinTabs does this from the NavMenu">
+            <PinnedTabsDemo />
           </Panel>
           <StatGrid cols={4}>
             <StatCard label="Revenue, Nov" count={revenue} format={(n) => `$${Math.round(n).toLocaleString()}`} delta={12.4} deltaLabel="vs Oct" sub="click: it ticks" onClick={() => setRevenue((r) => r + 1000 + Math.round(Math.random() * 4000))} />
@@ -358,3 +361,19 @@ function Demo() {
 createRoot(document.getElementById('root')).render(
   <StrictMode><PageTitleProvider app="Blocks"><OverlayProvider><Demo /></OverlayProvider></PageTitleProvider></StrictMode>,
 );
+
+/** BLK-158: a bar with pinned tabs and its settings, side by side. Opening a page counts a visit. */
+const PIN_PAGES = [{ value: 'home', label: 'Home' }, { value: 'leads', label: 'Leads' }, { value: 'cars', label: 'Inventory' }, { value: 'tasks', label: 'Tasks' }, { value: 'chat', label: 'Chat' }, { value: 'reports', label: 'Reports' }];
+function PinnedTabsDemo() {
+  const [page, setPage] = useState('home');
+  const opts = { defaults: ['home', 'leads', 'cars'], fallback: ['tasks'], storageKey: 'demo.tabpins' };
+  const { tabs } = useTabPins({ ...opts, pages: PIN_PAGES.map((p) => p.value), current: page });
+  const items = tabs.map((v) => ({ value: v, label: PIN_PAGES.find((p) => p.value === v)?.label, icon: <InboxIcon /> }));
+  return (
+    <div style={{ display: 'grid', gap: 16 }}>
+      <TabPinSettings {...opts} pages={PIN_PAGES} />
+      <BottomTabBar wide value={page} onChange={setPage} items={items} label="Demo pinned tabs" />
+      <p className="mk-muted" style={{ margin: 0 }}>Open a page: <span style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>{PIN_PAGES.map((p) => <Button key={p.value} size="sm" variant="ghost" onClick={() => setPage(p.value)}>{p.label}</Button>)}</span></p>
+    </div>
+  );
+}

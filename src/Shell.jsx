@@ -8,6 +8,8 @@ import { SHELL_OPEN_EVENT as SHELL_OPEN } from './NavMenu.jsx';
 import { NavCount } from './NavCount.jsx';
 import { ShellContext } from './shellContext.js';
 import { BottomTabBar, useNavTabs } from './TabBar.jsx';
+import { usePageSource } from './paletteSources.js';
+import { useTabPins } from './tabPins.js';
 
 /**
  * App frame with a sidebar on the left (desktop) that becomes a slide-out
@@ -47,16 +49,28 @@ import { BottomTabBar, useNavTabs } from './TabBar.jsx';
  * inside the closed menu is new; a string says what ("3 new changes") to screen readers.
  * `openMenuLabel` names ☰ in another language.
  * Tabs show even for pages someone hid in their NavMenu; the newest NavMenu on the page feeds them.
+ *
+ * `pinTabs` (instead of `tabs`) lets people choose: `{ defaults, fallback, count = 3, storageKey }`
+ * shows `count` pinned pages, then the page they open most that isn't pinned, then Menu. Any NavMenu
+ * page can be a tab; pins and visit counts stay in this browser (see useTabPins). Put a
+ * TabPinSettings with the same options on your settings page. `tabsWide` keeps the bar on
+ * desktop too (BottomTabBar's `wide`); without it the bar is for phones only.
  */
 export function SidebarLayout({
   brand, sidebar, footer, children, label = 'Main', className = '', style,
   collapsible = false, pinned: pinnedProp, defaultPinned = true, onPinnedChange,
   resizable = false, sidebarWidth: widthProp, defaultSidebarWidth = null, onSidebarWidthChange,
   minWidth = 200, maxWidth = 400, skipLabel = 'Skip to content', rail = false,
-  tabs, menuTab = true, menuTabLabel = 'Menu', menuDot = false, openMenuLabel = 'Open menu',
+  tabs, pinTabs, tabsWide = false, menuTab = true, menuTabLabel = 'Menu', menuDot = false, openMenuLabel = 'Open menu',
 }) {
-  const navTabs = useNavTabs(tabs);
-  const hasTabs = Array.isArray(tabs) && tabs.length > 0;
+  // pinTabs: the NavMenu's pages (not section headings) are the choices; its current value is counted.
+  const source = usePageSource();
+  const menuPages = (source?.items || []).filter((it) => it && it.section == null && it.value != null).map((it) => String(it.value));
+  const pinState = useTabPins({ ...(pinTabs || {}), pages: menuPages, current: source?.value, enabled: !!pinTabs });
+  const tabValues = pinTabs ? pinState.tabs : tabs;
+  const navTabs = useNavTabs(tabValues);
+  // pinTabs: a bar once there is something to show (the menu loaded, or the Menu tab).
+  const hasTabs = pinTabs ? (menuTab || pinState.tabs.length > 0) : Array.isArray(tabs) && tabs.length > 0;
   const mainId = useId();
   const [widthState, setWidthState] = useState(defaultSidebarWidth);
   const [dragWidth, setDragWidth] = useState(null); // live width while dragging
@@ -215,7 +229,7 @@ export function SidebarLayout({
 
   return (
     <ShellContext.Provider value={railed ? RAILED : NOT_RAILED}>
-    <div className={cx('mk-shell', hasTabs && 'mk-shell-has-tabs', hasTabs && menuTab && 'mk-shell-menu-tab', open && 'mk-shell-open', !pinned && (railMode ? 'mk-shell-rail' : 'mk-shell-unpinned'), railed && 'mk-shell-railed', resizable && 'mk-shell-resizable', className)} style={shellStyle}>
+    <div className={cx('mk-shell', hasTabs && 'mk-shell-has-tabs', hasTabs && tabsWide && 'mk-shell-tabs-wide', hasTabs && menuTab && 'mk-shell-menu-tab', open && 'mk-shell-open', !pinned && (railMode ? 'mk-shell-rail' : 'mk-shell-unpinned'), railed && 'mk-shell-railed', resizable && 'mk-shell-resizable', className)} style={shellStyle}>
       {skipLabel && (
         <a
           href={`#${mainId}`}
@@ -284,6 +298,7 @@ export function SidebarLayout({
             menuControls={sideId}
             menuLabel={menuTabLabel}
             menuDot={menuDot}
+            wide={tabsWide}
           />
         </div>
       )}

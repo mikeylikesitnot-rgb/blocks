@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-30",
+  "type": "feature",
+  "title": "Pinned tabs for the bottom bar",
+  "summary": "People pin 3 pages to the bottom tab bar; the fourth tab is the page they open most that isn't pinned. SidebarLayout pinTabs builds it from the NavMenu, TabPinSettings is the screen to pick them, and tabsWide keeps the bar on desktop. Pins stay in each app on that device."
+}

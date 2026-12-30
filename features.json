@@ -1942,6 +1942,26 @@
       "mockup": null,
       "fromRequest": null,
       "priority": "low"
+    },
+    {
+      "id": "BLK-158",
+      "name": "Pinned tabs for the bottom bar",
+      "area": "UI",
+      "status": "live",
+      "priority": "medium",
+      "since": "2026-12-30",
+      "description": "useTabPins and TabPinSettings: people pin 3 pages, the 4th tab is the page they open most that isn't pinned, then Menu; kept per app in localStorage (storageKey, default tabbar). SidebarLayout pinTabs builds it from the NavMenu; tabsWide keeps the bar on desktop. Moved from Project Hub PH-626 (PH-640).",
+      "branch": "tab-pins",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null,
+      "acceptance": [
+        "SidebarLayout pinTabs shows the pins, the page opened most that isn't pinned (or the fallback), then Menu, with the NavMenu's counts.",
+        "Changing a pin in TabPinSettings updates the bar at once, and other tabs of the app via storage; a repeat swaps; Reset restores the defaults.",
+        "Unknown pins are dropped and topped up from the defaults; separate storage keys keep separate pins.",
+        "tabsWide keeps the bar on wide screens.",
+        "Live: Project Hub's bar works the same after PH-640."
+      ]
     }
   ]
 }

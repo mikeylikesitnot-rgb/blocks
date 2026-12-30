@@ -33,6 +33,8 @@ export { fuzzyMatch } from './fuzzy.js';
 export { Combobox, useOptionSearch } from './Combobox.jsx';
 export { ChipInput, splitText } from './ChipInput.jsx';
 export { BottomTabBar } from './TabBar.jsx';
+export { TabPinSettings } from './TabPinSettings.jsx';
+export { useTabPins, cleanPins, addVisit, pickedPage, tabPages, readTabPins, readTabVisits, saveTabPins, TAB_PINS_EVENT } from './tabPins.js';
 export { Breadcrumbs } from './Breadcrumbs.jsx';
 export { Tooltip } from './Tooltip.jsx';
 export { highlight } from './highlight.jsx';
