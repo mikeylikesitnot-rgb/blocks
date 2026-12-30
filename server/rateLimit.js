@@ -1,4 +1,4 @@
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 
 /*
  * Per-category limiters. Always a factory, never a shared instance: each call

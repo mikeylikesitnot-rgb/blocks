@@ -130,6 +130,15 @@ describe('BottomTabBar on its own', () => {
   });
 });
 
+describe('BottomTabBar wide', () => {
+  it('marks the bar wide only when asked, so it stays on wider screens', () => {
+    const { container, rerender } = render(<BottomTabBar items={[{ value: 'a', label: 'Alpha' }]} />);
+    expect(container.querySelector('nav').className).not.toContain('mk-tabbar-wide');
+    rerender(<BottomTabBar wide items={[{ value: 'a', label: 'Alpha' }]} />);
+    expect(container.querySelector('nav').className).toContain('mk-tabbar-wide');
+  });
+});
+
 describe('badgeOf', () => {
   it('numbers, 99+, a dot for words, nothing for 0 or empty', () => {
     expect(badgeOf(5)).toBe('5');

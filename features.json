@@ -1918,6 +1918,19 @@
       "fromRequest": null
     },
     {
+      "id": "BLK-156",
+      "name": "Bottom tab bar on wide screens too",
+      "area": "UI",
+      "status": "live",
+      "priority": "medium",
+      "since": "2026-12-29",
+      "description": "BottomTabBar wide shows the bar at every width; from 640px it is a slim centred strip with each icon beside its name. For Project Hub PH-612.",
+      "branch": "tabbar-wide",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
+    },
+    {
       "id": "BLK-157",
       "name": "Slide to change theme",
       "area": "UI",

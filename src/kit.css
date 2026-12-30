@@ -734,6 +734,20 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
   .mk-shell-tabs { display: block; position: sticky; bottom: 0; z-index: 30; }
 }
 @media (min-width: 640px) { .mk-tabbar { display: none; } }
+/* wide: the bar stays on wider screens too, as a slim centred strip with each icon beside its name. */
+@media (min-width: 640px) {
+  .mk-tabbar.mk-tabbar-wide { display: block; }
+  .mk-tabbar-wide.mk-tabbar-hidden { display: none; }
+  .mk-tabbar-wide .mk-tabbar-tab { flex-direction: row; gap: var(--mk-space-2, 8px); min-height: 44px; padding: 4px 8px; font-size: var(--mk-text-sm); }
+  .mk-tabbar-wide .mk-tabbar-icon svg { width: 18px; height: 18px; }
+  .mk-tabbar-wide .mk-tabbar-list { max-width: 640px; margin: 0 auto; padding: 4px; gap: 4px; }
+  .mk-tabbar-wide .mk-tabbar-tab { border-radius: var(--mk-radius); }
+  .mk-tabbar-wide .mk-tabbar-tab:hover { color: var(--mk-text); }
+  .mk-tabbar-wide .mk-tabbar-current, .mk-tabbar-wide .mk-tabbar-current:hover { color: var(--mk-primary); background: var(--mk-sidebar-active, var(--mk-surface-2)); }
+  .mk-tabbar-wide .mk-tabbar-current .mk-tabbar-icon::before { content: none; }
+}
+/* Toasts sit above a wide tab bar at every width (the phone bar is 57px, the wide strip 52px). */
+body:has(.mk-tabbar-wide:not(.mk-tabbar-hidden)) .mk-toasts { bottom: calc(57px + var(--mk-space-4) + env(safe-area-inset-bottom, 0px)); }
 
 .mk-crumbs { min-width: 0; font-size: var(--mk-text-sm); }
 .mk-crumbs-list { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0; padding: 0; list-style: none; }
