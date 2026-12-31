@@ -1971,6 +1971,27 @@
         "tabsWide keeps the bar on wide screens.",
         "Live: Project Hub's bar works the same after PH-640."
       ]
+    },
+    {
+      "id": "BLK-159",
+      "name": "Movable toasts",
+      "area": "UI",
+      "status": "live",
+      "priority": "medium",
+      "since": "2026-12-30",
+      "description": "OverlayProvider movableToasts: drag a toast and the whole stack snaps to the nearest of six places (phones: top or bottom), kept per device. ToastDock puts an app's own card in the stack so it moves with the toasts and never sits under one; useToastDrag and useToastPlace move it from that card and read or reset the place. For Project Hub PH-647.",
+      "branch": "toast-spot",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null,
+      "acceptance": [
+        "Off by default: without movableToasts the stack sits where it always has and only the sideways touch swipe drags.",
+        "With movableToasts, dragging a toast with the mouse, or up and down on touch, moves the stack with the pointer and drops it at the nearest of six places; a sideways touch swipe still dismisses.",
+        "The place is kept per device (phone and desktop apart) under toastPlaceKey, and used after a reload.",
+        "A ToastDock card sits nearest the edge in the stack and moves with it; useToastDrag's handlers drag it, its grip moves it with arrow keys and Home puts it back; Alt+arrow keys in a toast do the same.",
+        "Demo, catalog, types and tests are updated and npm run verify passes; checked at 390px and 1280px.",
+        "Live: in Project Hub (PH-647), drag a toast to the top left, reload, and the next toast shows there."
+      ]
     }
   ]
 }

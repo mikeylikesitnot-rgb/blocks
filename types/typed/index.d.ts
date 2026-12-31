@@ -3,7 +3,7 @@
 // (scripts/types.mjs); everything else in the entry is generated from the source.
 // First written in Project Hub (web/src/blocks.d.ts) and moved here (BLK-107).
 
-import type { ComponentType, ReactNode, HTMLAttributes, ButtonHTMLAttributes, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes, ForwardRefExoticComponent, RefAttributes, CSSProperties, SVGProps } from "react";
+import type { ComponentType, ReactNode, HTMLAttributes, ButtonHTMLAttributes, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes, ForwardRefExoticComponent, RefAttributes, CSSProperties, SVGProps, PointerEvent as ReactPointerEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
 
 /** Fired when a block changes the URL itself (useUrlState, patchUrl), so others re-read it. */
 export const URL_EVENT: string;
@@ -147,7 +147,20 @@ export function SplitPane(p: {
 export function SplitPaneToggle(p: { hideLabel?: string; showLabel?: string; size?: "xs" | "sm" | "md" | "lg"; className?: string }): ReactNode;
 export function useSplitPane(): { hidden: boolean; setHidden: (hidden: boolean) => void; width: number; sideId: string } | null;
 export function Modal(p: { open: boolean; onClose?: () => void; title?: ReactNode; subtitle?: ReactNode; children?: ReactNode; footer?: ReactNode; size?: "sm" | "md" | "lg" | "xl" | "full"; side?: "center" | "right"; closeLabel?: string; className?: string }): ReactNode;
-export function OverlayProvider(p: { children?: ReactNode }): ReactNode;
+export type ToastPlace = "top-left" | "top-center" | "top-right" | "bottom-left" | "bottom-center" | "bottom-right";
+/** v0.145.0 movableToasts: drag the toast stack to one of six places, saved per device under toastPlaceKey;
+    defaultToastPlace is where it starts before anyone moves it. */
+export function OverlayProvider(p: {
+  children?: ReactNode; movableToasts?: boolean; toastPlaceKey?: string;
+  defaultToastPlace?: ToastPlace | { phone?: ToastPlace; desktop?: ToastPlace } | null;
+}): ReactNode;
+export const TOAST_PLACES: readonly ToastPlace[];
+export function nearestPlace(x: number, y: number, view: { width: number; height: number }, phone?: boolean): ToastPlace;
+export function stepPlace(place: ToastPlace | null, key: string, phone?: boolean): ToastPlace | null;
+export function useToastPlace(): { movable: boolean; place: ToastPlace | null; setPlace: (p: ToastPlace | null) => void };
+type ToastDragHandlers = { onPointerDown?: (e: ReactPointerEvent<HTMLElement>) => void };
+export function useToastDrag(): { handlers: ToastDragHandlers; grip: { "data-grip"?: true; onKeyDown?: (e: ReactKeyboardEvent<HTMLElement>) => void }; movable: boolean };
+export function ToastDock(p: { children?: ReactNode }): ReactNode;
 export interface ConfirmOptions { title: string; body?: ReactNode; confirmLabel?: string; cancelLabel?: string; danger?: boolean }
 export function useConfirm(): (o: ConfirmOptions | string) => Promise<boolean>;
 export function useAlert(): (o: { title: string; body?: ReactNode } | string) => Promise<boolean>;

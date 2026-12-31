@@ -4,6 +4,7 @@ import { cx } from './cx.js';
 import { Button } from './Button.jsx';
 import { XIcon, CheckCircleIcon, AlertIcon, InfoIcon } from './icons.jsx';
 import { motionOk, isPhone, dragHandlers } from './motion.js';
+import { loadPlace, nearestPlace, parsePlace, savePlace, stepPlace } from './toast-place.js';
 
 const NO_DRAG = 'button, a, input, select, textarea, [contenteditable], [data-no-drag]';
 
@@ -155,12 +156,24 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
      toast('Task created', { action: { label: 'Edit', onClick: openTask } })
      toast.info('Archived', { ms: 0, action: { label: 'Undo', onClick: undo } })   */
 const Ctx = createContext(null);
+// BLK-159: where the toast stack sits and how to move it. Its own context, so a move doesn't
+// re-render every component that only calls useToast.
+const PlaceCtx = createContext(null);
+const ARROWS = ['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp'];
+// Presses that click, type or select text instead of moving the stack; a [data-grip] button does move it.
+const MOVE_NO_DRAG = 'a, button:not([data-grip]), input, select, textarea, pre, [contenteditable], [data-no-drag]';
 const TOAST_ICON = { success: CheckCircleIcon, error: AlertIcon, info: InfoIcon };
 const ACTION_MS = 6000;
 
-export function OverlayProvider({ children }) {
+/* movableToasts (BLK-159): drag a toast (or anything in a ToastDock) and the whole stack snaps to the
+   nearest of six places: top or bottom, left, center or right (phones: top or bottom). Alt+arrow keys
+   with focus in a toast do the same. Saved per device under toastPlaceKey ('mk.toastPlace').
+   defaultToastPlace: where it starts before anyone moves it, a place or { phone, desktop }. Off by
+   default: the stack stays in its usual spot and nothing drags but the sideways swipe on touch. */
+export function OverlayProvider({ children, movableToasts = false, toastPlaceKey, defaultToastPlace }) {
   const [dialog, setDialog] = useState(null);
   const [toasts, setToasts] = useState([]);
+  const place = useToastPlaceState(movableToasts, toastPlaceKey, defaultToastPlace);
 
   const confirm = useCallback((opts) => new Promise((resolve) => {
     setDialog({ ...(typeof opts === 'string' ? { title: opts } : opts), resolve });
@@ -203,7 +216,7 @@ export function OverlayProvider({ children }) {
 
   return (
     <Ctx.Provider value={value}>
-      {children}
+      <PlaceCtx.Provider value={place}>{children}</PlaceCtx.Provider>
       <Modal
         open={!!dialog}
         onClose={() => close(false)}
@@ -220,12 +233,14 @@ export function OverlayProvider({ children }) {
       >
         {dialog?.body && <div className="mk-confirm-body">{dialog.body}</div>}
       </Modal>
-      {createPortal(
-        // One always-mounted live region; the toasts inside carry no role of their own,
-        // so each is announced once.
-        <ToastStack toasts={toasts} dismiss={dismiss} expanded={expanded} setExpanded={setExpanded} />,
-        document.body,
-      )}
+      <PlaceCtx.Provider value={place}>
+        {createPortal(
+          // One always-mounted live region; the toasts inside carry no role of their own,
+          // so each is announced once.
+          <ToastStack toasts={toasts} dismiss={dismiss} expanded={expanded} setExpanded={setExpanded} place={place} />,
+          document.body,
+        )}
+      </PlaceCtx.Provider>
     </Ctx.Provider>
   );
 }
@@ -250,13 +265,142 @@ export function useToast() {
   return c ? c.toast : Object.assign((m) => console.info(m), { success: console.info, error: console.error, info: console.info });
 }
 
+/* The stack's place, and the drag that moves it. The stack element registers itself (stackRef) so a
+   drag can slide it under the pointer; on release it snaps to the place nearest the pointer.
+   defaults: the place before anyone drags it, a place or { phone, desktop } (null = the usual spot). */
+function useToastPlaceState(movable, storeKey, defaults) {
+  const [phone, setPhone] = useState(() => isPhone());
+  const [saved, setSaved] = useState(() => (movable ? loadPlace(isPhone(), storeKey) : null));
+  const [dockEl, setDockEl] = useState(null);
+  const stackRef = useRef(null);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mq = window.matchMedia('(max-width: 639.98px)');
+    const on = () => setPhone(mq.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  // Phone and desktop keep their own place: crossing the width loads the other one.
+  useEffect(() => { setSaved(movable ? loadPlace(phone, storeKey) : null); }, [movable, phone, storeKey]);
+  const fallback = movable ? parsePlace(typeof defaults === 'string' ? defaults : defaults?.[phone ? 'phone' : 'desktop'], phone) : null;
+  const place = saved ?? fallback;
+  const setPlace = useCallback((next) => {
+    if (!movable) return;
+    setSaved(next);
+    savePlace(phone, next, storeKey);
+  }, [movable, phone, storeKey]);
+  const drag = useMemo(() => ({
+    begin() { if (stackRef.current) stackRef.current.style.transition = 'none'; },
+    move(dx, dy) { if (stackRef.current) stackRef.current.style.transform = `translate(${dx}px, ${dy}px)`; },
+    end(x, y, cancelled) {
+      if (stackRef.current) { stackRef.current.style.transform = ''; stackRef.current.style.transition = ''; }
+      if (!cancelled) setPlace(nearestPlace(x, y, { height: window.innerHeight, width: window.innerWidth }, phone));
+    },
+  }), [phone, setPlace]);
+  // plain: a docked card's grip (arrows, Home). Otherwise Alt+arrows on a toast; never in a field, never on a docked card.
+  const onKey = useCallback((e, plain) => {
+    if (!movable) return;
+    if (!plain && (!e.altKey || !e.target.closest('.mk-toasts-list') || e.target.closest('input, textarea, select, [contenteditable]'))) return;
+    if (plain && e.key === 'Home') { e.preventDefault(); setPlace(null); return; }
+    if (!ARROWS.includes(e.key)) return;
+    e.preventDefault();
+    // No place yet: start from where the stack really is (centered below 1024px).
+    const from = place ?? (phone || window.innerWidth < 1024 ? 'bottom-center' : 'bottom-right');
+    const next = stepPlace(from, e.key, phone);
+    if (next) setPlace(next);
+  }, [movable, place, phone, setPlace]);
+  return useMemo(() => ({ dockEl, drag, movable, onKey, phone, place, setDockEl, setPlace, stackRef }),
+    [dockEl, drag, movable, onKey, phone, place, setPlace]);
+}
+
+/* Follows one pointer from its press on the window, not the pressed element: a quick drag that
+   leaves a toast in its first move still counts, and nothing captures the pointer, so clicks and
+   double-clicks still reach what's under it. Past SLOP px it starts: the text selection the press
+   began is cleared and the page can't select (mk-toasts-drag-on). onMove(dx, dy); onEnd(x, y, cancelled). */
+const MOVE_SLOP = 6;
+function windowDrag(e, { onStart, onMove, onEnd }) {
+  const id = e.pointerId, x0 = e.clientX, y0 = e.clientY;
+  let started = false;
+  const root = document.documentElement;
+  const stop = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', cancel);
+  };
+  function move(ev) {
+    if (ev.pointerId !== id) return;
+    const dx = ev.clientX - x0, dy = ev.clientY - y0;
+    if (!started) {
+      if (Math.hypot(dx, dy) < MOVE_SLOP) return;
+      started = true;
+      root.classList.add('mk-toasts-drag-on');
+      window.getSelection?.()?.removeAllRanges();
+      onStart?.(dx, dy, ev);
+    }
+    onMove(dx, dy);
+  }
+  function finish(ev, cancelled) {
+    if (ev.pointerId !== id) return;
+    stop();
+    if (!started) return;
+    root.classList.remove('mk-toasts-drag-on');
+    onEnd(x0 + (ev.clientX - x0), y0 + (ev.clientY - y0), cancelled);
+  }
+  function up(ev) { finish(ev, false); }
+  function cancel(ev) { finish(ev, true); }
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', cancel);
+}
+
+/** A press that may move the whole stack: not from a control, only the main button. */
+const movePress = (ctx, e) => !!ctx?.movable && !(e.button > 0) && !e.target.closest(MOVE_NO_DRAG);
+
+/** Pointer handlers that move the whole stack: shared by toasts and ToastDock items. */
+function stackMove(ctx, hooks = {}) {
+  return {
+    onPointerDown(e) {
+      if (!movePress(ctx, e)) return;
+      windowDrag(e, {
+        onStart: () => { hooks.onStart?.(); ctx.drag.begin(); },
+        onMove: (dx, dy) => ctx.drag.move(dx, dy),
+        onEnd: (x, y, cancelled) => { hooks.onEnd?.(); ctx.drag.end(x, y, cancelled); },
+      });
+    },
+  };
+}
+
+/** The stack's place right now ('bottom-right'…, null = usual spot) and a setter; movable is the provider's option. */
+export function useToastPlace() {
+  const c = useContext(PlaceCtx);
+  return c ? { movable: c.movable, place: c.place, setPlace: c.setPlace } : { movable: false, place: null, setPlace: () => {} };
+}
+
+/** Spread `handlers` on a docked card so dragging it moves the stack; spread `grip` on its grip
+   button for the keyboard (arrow keys move it, Home puts it back). Both are empty when not movable. */
+export function useToastDrag() {
+  const c = useContext(PlaceCtx);
+  const handlers = useMemo(() => (c?.movable ? stackMove(c) : {}), [c]);
+  const grip = useMemo(() => (c?.movable ? { 'data-grip': true, onKeyDown: (e) => c.onKey(e, true) } : {}), [c]);
+  return { grip, handlers, movable: !!c?.movable };
+}
+
+/** Puts its children in the toast stack, nearest the edge, so they sit and move with the toasts
+   (an approval card that must never sit under a toast). Outside an OverlayProvider the children
+   render where they are. */
+export function ToastDock({ children }) {
+  const c = useContext(PlaceCtx);
+  if (!c) return children;
+  return c.dockEl ? createPortal(children, c.dockEl) : null;
+}
+
 /* Toasts, newest at the bottom (nearest the edge). More than TOAST_MAX collapse to
    the newest TOAST_MAX plus a "+N more" chip; pointer over the stack, focus inside it,
    or the chip expands it. Older ones keep their own clocks while hidden.
    The chip stays mounted while there are too many ("Show less" when open), so
    focusing it never pulls it out from under the keyboard. */
 const TOAST_MAX = 3;
-function ToastStack({ toasts, dismiss, expanded, setExpanded }) {
+function ToastStack({ toasts, dismiss, expanded, setExpanded, place: ctx }) {
   const live = toasts.filter((t) => !t.leaving);
   const many = live.length > TOAST_MAX;
   const hidden = expanded ? 0 : Math.max(0, live.length - TOAST_MAX);
@@ -264,9 +408,16 @@ function ToastStack({ toasts, dismiss, expanded, setExpanded }) {
   // ones leaving from back there, so the visible ones never jump.
   const firstShown = hidden ? toasts.indexOf(live[hidden]) : 0;
   useEffect(() => { if (!many && expanded) setExpanded(false); }, [many, expanded, setExpanded]);
+  const [row, column] = ctx.place ? ctx.place.split('-') : [];
   return (
     <div
-      className={cx('mk-toasts', expanded && 'mk-toasts-expanded')}
+      ref={ctx.stackRef}
+      className={cx('mk-toasts', expanded && 'mk-toasts-expanded', ctx.movable && 'mk-toasts-movable',
+        row === 'top' && 'mk-toasts-top', column && `mk-toasts-${column}`)}
+      // Top: inline, so it beats the tab-bar rules that lift a bottom stack.
+      // --mk-toasts-top lets an app clear its own sticky header.
+      style={row === 'top' ? { bottom: 'auto', top: 'calc(var(--mk-toasts-top, var(--mk-space-6)) + env(safe-area-inset-top, 0px))' } : undefined}
+      onKeyDown={(e) => ctx.onKey(e, false)}
       onMouseEnter={() => many && setExpanded(true)}
       onMouseLeave={(e) => { if (!e.currentTarget.contains(document.activeElement)) setExpanded(false); }}
       onFocus={() => many && setExpanded(true)}
@@ -280,8 +431,10 @@ function ToastStack({ toasts, dismiss, expanded, setExpanded }) {
       {/* One always-mounted live region; the toasts inside carry no role of their own,
           so each is announced once. */}
       <div className="mk-toasts-list" role="status" aria-live="polite">
-        {toasts.map((t, i) => <Toast key={t.id} toast={t} hidden={i < firstShown} onDismiss={dismiss} />)}
+        {toasts.map((t, i) => <Toast key={t.id} toast={t} hidden={i < firstShown} onDismiss={dismiss} place={ctx} />)}
       </div>
+      {/* ToastDock's children land here, nearest the edge (column-reverse puts it first at the top). */}
+      <div ref={ctx.setDockEl} className="mk-toasts-dock" />
     </div>
   );
 }
@@ -289,10 +442,13 @@ function ToastStack({ toasts, dismiss, expanded, setExpanded }) {
 /* One toast. Leaves after `ms`, but the clock stops while the pointer is over it or
    focus is inside it (reading it, reaching for Undo), and its × closes it at once.
    On touch screens a sideways swipe past 80px (or a flick) dismisses it. */
-function Toast({ toast, hidden, onDismiss }) {
+function Toast({ toast, hidden, onDismiss, place }) {
   const { id, message, tone, ms, action, leaving } = toast;
   const el = useRef(null);
-  const swipe = useMemo(() => dragHandlers({
+  // Movable stacks: a mouse drag, or a mostly up-and-down drag on touch, moves the stack; a
+  // sideways touch drag still swipes the toast away. The first move past the slop decides.
+  const move = useMemo(() => stackMove(place, { onStart: () => setPaused(true), onEnd: () => setPaused(false) }), [place]);
+  const swipeOnly = useMemo(() => dragHandlers({
     accept: (e) => e.pointerType !== 'mouse' && !e.target.closest(NO_DRAG),
     onStart: () => { setPaused(true); if (el.current) el.current.style.transition = 'none'; },
     onMove: (dx) => {
@@ -315,6 +471,40 @@ function Toast({ toast, hidden, onDismiss }) {
       }
     },
   }), [id, onDismiss]);
+  const swipe = useMemo(() => {
+    if (!place?.movable) return swipeOnly;
+    const style = (dx) => {
+      if (!el.current) return;
+      el.current.style.transform = dx ? `translateX(${dx}px)` : '';
+      el.current.style.opacity = dx ? String(Math.max(0.2, 1 - Math.abs(dx) / 240)) : '';
+    };
+    return {
+      onPointerDown(e) {
+        if (!movePress(place, e)) return;
+        if (e.pointerType === 'mouse') { move.onPointerDown(e); return; }
+        let mode = null, lastDx = 0;
+        windowDrag(e, {
+          onStart: (dx, dy) => {
+            mode = Math.abs(dy) > Math.abs(dx) ? 'move' : 'swipe';
+            setPaused(true);
+            if (mode === 'move') place.drag.begin();
+            else if (el.current) el.current.style.transition = 'none';
+          },
+          onMove: (dx, dy) => {
+            lastDx = dx;
+            if (mode === 'move') place.drag.move(dx, dy); else style(dx);
+          },
+          onEnd: (x, y, cancelled) => {
+            setPaused(false);
+            if (mode === 'move') { place.drag.end(x, y, cancelled); return; }
+            if (el.current) el.current.style.transition = '';
+            style(0);
+            if (!cancelled && Math.abs(lastDx) > 80) onDismiss(id, lastDx < 0 ? 'left' : 'right');
+          },
+        });
+      },
+    };
+  }, [place, move, swipeOnly, id, onDismiss]);
   const [paused, setPaused] = useState(false);
   const left = useRef(ms);
   useEffect(() => {

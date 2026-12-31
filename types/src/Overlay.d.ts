@@ -22,8 +22,11 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size, 
     closeLabel?: string;
     className?: string;
 }): import("react").ReactPortal;
-export function OverlayProvider({ children }?: {
+export function OverlayProvider({ children, movableToasts, toastPlaceKey, defaultToastPlace }?: {
     children?: any;
+    movableToasts?: boolean;
+    toastPlaceKey?: any;
+    defaultToastPlace?: any;
 }): import("react").JSX.Element;
 /** Promise-based confirm. Falls back to window.confirm outside the provider. */
 export function useConfirm(): any;
@@ -31,3 +34,28 @@ export function useConfirm(): any;
 export function useAlert(): (o?: any) => any;
 /** toast('Saved'), toast.error('…'), toast.info('…'); second arg ms or { ms, action: { label, onClick } }. */
 export function useToast(): any;
+/** The stack's place right now ('bottom-right'…, null = usual spot) and a setter; movable is the provider's option. */
+export function useToastPlace(): {
+    movable: any;
+    place: any;
+    setPlace: any;
+};
+/** Spread `handlers` on a docked card so dragging it moves the stack; spread `grip` on its grip
+   button for the keyboard (arrow keys move it, Home puts it back). Both are empty when not movable. */
+export function useToastDrag(): {
+    grip: {
+        'data-grip': boolean;
+        onKeyDown: (e?: any) => any;
+    } | {
+        'data-grip'?: undefined;
+        onKeyDown?: undefined;
+    };
+    handlers: any;
+    movable: boolean;
+};
+/** Puts its children in the toast stack, nearest the edge, so they sit and move with the toasts
+   (an approval card that must never sit under a toast). Outside an OverlayProvider the children
+   render where they are. */
+export function ToastDock({ children }?: {
+    children?: any;
+}): any;

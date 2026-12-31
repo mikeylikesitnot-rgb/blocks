@@ -5,7 +5,8 @@ export { PageHeader, Panel, StageCards, StatCard, StatGrid, Tabs, Segmented, Too
 export { Input, NumberInput, Textarea, SearchInput, Select, Field } from './Inputs.jsx';
 export { EmptyState, Skeleton, SkeletonRows, SkeletonStats, Banner, ErrorBanner } from './States.jsx';
 export { DataTable } from './DataTable.jsx';
-export { Modal, OverlayProvider, useConfirm, useAlert, useToast } from './Overlay.jsx';
+export { Modal, OverlayProvider, ToastDock, useConfirm, useAlert, useToast, useToastDrag, useToastPlace } from './Overlay.jsx';
+export { TOAST_PLACES, nearestPlace, stepPlace } from './toast-place.js';
 export { matchesQuery, useUrlState, useUrlList, patchUrl, URL_EVENT } from './search.js';
 export { fmtMoney, parseMoney, fmtNumber, fmtDate, fmtTime, fmtDateTime, toDate, groupDigits, stripGrouping } from './format.js';
 export { toCsv, downloadCsv, parseCsv } from './csv.js';

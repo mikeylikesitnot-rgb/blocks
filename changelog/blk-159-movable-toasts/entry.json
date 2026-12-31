@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-30",
+  "type": "feature",
+  "title": "Movable toasts",
+  "summary": "OverlayProvider movableToasts lets people drag the toast stack to any corner or the top or bottom middle; it snaps there and stays on that device. ToastDock puts an app's own card (an approval waiting for you) in the stack so it moves with the toasts and never sits under one."
+}

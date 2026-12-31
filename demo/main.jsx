@@ -5,7 +5,7 @@ import premiumCss from '../src/premium.css?inline';
 import {
   Button, CopyButton, Badge, PageHeader, Panel, StageCards, StatCard, StatGrid, Tabs, Segmented, Toolbar,
   Input, Textarea, SearchInput, Select, Field, EmptyState, SkeletonRows, SkeletonStats, Banner,
-  Breadcrumbs, BottomTabBar, TabPinSettings, useTabPins, DataTable, Modal, OverlayProvider, useConfirm, useToast, useUrlState, useTheme, matchesQuery, usePageTitle, PageTitleProvider, titleParts,
+  Breadcrumbs, BottomTabBar, TabPinSettings, useTabPins, DataTable, Modal, OverlayProvider, ToastDock, useConfirm, useToast, useToastDrag, useToastPlace, useUrlState, useTheme, matchesQuery, usePageTitle, PageTitleProvider, titleParts,
   PlusIcon, TrashIcon, XIcon, SunIcon, MoonIcon, LoginPage, NavMenu, InboxIcon, FileTextIcon, MenuIcon, SearchIcon,
 } from '../src/index.js';
 
@@ -208,6 +208,7 @@ function Demo() {
                 <Button variant="secondary" onClick={() => toast.error('Couldn’t reach the server')}>Error toast</Button>
                 <Button variant="secondary" onClick={() => toast('Task created', { action: { label: 'Edit', onClick: () => toast.info('Opening the task') } })}>Toast with action</Button>
                 <Button variant="soft" onClick={() => ['Saved car 37', 'Lead assigned', 'Photo added', 'Price updated', 'Email sent'].forEach((m, i) => setTimeout(() => toast(m, 8000), i * 150))}>5 toasts</Button>
+                <Button variant="secondary" onClick={() => window.dispatchEvent(new Event('demo-dock'))}>Docked card</Button>
               </div>
             </form>
           </Panel>
@@ -358,8 +359,33 @@ function Demo() {
   );
 }
 
+/* BLK-159: a card that sits and moves with the toasts (drag it or a toast; arrows on its grip). */
+function DemoDock() {
+  const move = useToastDrag();
+  const { place } = useToastPlace();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const on = () => setOpen((o) => !o);
+    window.addEventListener('demo-dock', on);
+    return () => window.removeEventListener('demo-dock', on);
+  }, []);
+  if (!open) return null;
+  return (
+    <ToastDock>
+      <Panel {...move.handlers} aria-label="Docked card" style={{ width: 'min(24rem, calc(100vw - 2rem))', cursor: 'grab' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Badge tone="warning">Waiting</Badge>
+          <strong style={{ flex: 1 }}>Approve the deploy?</strong>
+          <Button variant="ghost" size="xs" aria-label="Move with arrow keys" {...move.grip}>Move</Button>
+        </div>
+        <p style={{ margin: '8px 0 0', color: 'var(--mk-muted)', fontSize: 'var(--mk-text-sm)' }}>Drag me or a toast. Now: {place ?? 'usual spot'}.</p>
+      </Panel>
+    </ToastDock>
+  );
+}
+
 createRoot(document.getElementById('root')).render(
-  <StrictMode><PageTitleProvider app="Blocks"><OverlayProvider><Demo /></OverlayProvider></PageTitleProvider></StrictMode>,
+  <StrictMode><PageTitleProvider app="Blocks"><OverlayProvider movableToasts><Demo /><DemoDock /></OverlayProvider></PageTitleProvider></StrictMode>,
 );
 
 /** BLK-158: a bar with pinned tabs and its settings, side by side. Opening a page counts a visit. */

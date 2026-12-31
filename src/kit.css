@@ -343,6 +343,27 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
 .mk-toast-action:hover { background: color-mix(in srgb, currentColor 14%, transparent); text-decoration: none; }
 .mk-toast-action:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 @media (min-width: 1024px) { .mk-toasts { bottom: var(--mk-space-6); align-items: flex-end; padding-right: var(--mk-space-6); } }
+/* BLK-159 movable stack: top places read from the edge down (newest and the dock nearest the top). */
+.mk-toasts-top, .mk-toasts-top .mk-toasts-list { flex-direction: column-reverse; }
+.mk-toasts.mk-toasts-left { align-items: flex-start; }
+.mk-toasts.mk-toasts-center { align-items: center; }
+.mk-toasts.mk-toasts-right { align-items: flex-end; }
+@media (min-width: 1024px) {
+  .mk-toasts.mk-toasts-left { padding-left: var(--mk-space-6); padding-right: var(--mk-space-4); }
+  .mk-toasts.mk-toasts-center { padding: 0 var(--mk-space-4); }
+}
+/* The script decides between a move and a sideways swipe, so the browser must not take the drag as a scroll
+   (a scroll box inside a docked card is its own scroll container and still scrolls). */
+.mk-toasts-movable .mk-toast { cursor: grab; touch-action: none; }
+.mk-toasts-movable .mk-toasts-dock > * { touch-action: none; }
+/* While the stack is dragged (set on <html> by the drag, so a re-render can't drop it). */
+.mk-toasts-drag-on, .mk-toasts-drag-on * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+.mk-toasts-drag-on .mk-toast, .mk-toasts-drag-on .mk-toasts-dock > * { box-shadow: var(--mk-shadow-lg), 0 0 0 2px var(--mk-primary); }
+/* ToastDock: an app's own card that sits and moves with the toasts. Toasts sit above modals; a card that
+   waits for minutes would cover a dialog's buttons, so it steps aside while one is open. */
+.mk-toasts-dock { display: flex; flex-direction: column; align-items: inherit; gap: var(--mk-space-2); width: 100%; }
+.mk-toasts-dock:empty, body:has(.mk-modal-root) .mk-toasts-dock { display: none; }
+.mk-toasts-dock > * { pointer-events: auto; }
 
 /* ───────── Save status (useAutosave) ───────── */
 .mk-save-status { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--mk-space-2); font-size: var(--mk-text-sm); color: var(--mk-muted); }
