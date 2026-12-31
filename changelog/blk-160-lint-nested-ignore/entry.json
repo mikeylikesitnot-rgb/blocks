@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-30",
+  "type": "fix",
+  "title": "Code check skips build folders at any depth",
+  "summary": "The code check skipped a build folder only when its files sat directly inside it, so a built extension's assets were checked as if they were source. Skipped folders now cover everything inside them."
+}

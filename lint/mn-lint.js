@@ -9,6 +9,7 @@ import {
   cloneFinding,
   compareToBaseline,
   countByFileAndRule,
+  globToRegExp,
   lowerBaseline,
   normalizePath,
   renameOldRules,
@@ -42,9 +43,6 @@ const stdoutOf = (command, args) => {
     return error.stdout;
   }
 };
-
-const globToRegExp = (glob) =>
-  new RegExp(`^${glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\//g, '(.*/)?').replace(/\*\*/g, '.*').replace(/\*/g, '[^/]*')}$`);
 
 const oxlintFindings = ({ ignore }) => {
   const args = existsSync('.oxlintrc.json')

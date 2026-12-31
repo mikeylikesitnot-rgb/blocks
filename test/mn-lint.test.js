@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { cloneFinding, compareToBaseline, countByFileAndRule, lowerBaseline, renameOldRules, scanSource } from '../lint/baseline.js';
+import { cloneFinding, compareToBaseline, countByFileAndRule, globToRegExp, lowerBaseline, renameOldRules, scanSource } from '../lint/baseline.js';
 
 const root = join(import.meta.dirname, '..');
 const DISABLE = ['eslint', 'disable-next-line'].join('-');
@@ -28,6 +28,18 @@ describe('source scan', () => {
   it('leaves real handling alone and gives the line', () => {
     expect(codesOf('load().catch((e) => show(e));\ntry { a(); } catch (e) {\n  // retry once\n  a();\n}\n')).toEqual([]);
     expect(scanSource('a.ts', `x;\ny;\nload()${EMPTY_CATCH};\n`)[0].line).toBe(3);
+  });
+});
+
+describe('ignore globs', () => {
+  it('match at any depth, the way oxlint and jscpd read them', () => {
+    const dist = globToRegExp('**/dist/**');
+    for (const path of ['dist/a.js', 'extension/dist/assets/sorter.js', 'a/b/dist/c/d/e.js']) expect(dist.test(path)).toBe(true);
+    for (const path of ['distance.js', 'src/redist/a.js']) expect(dist.test(path)).toBe(false);
+    expect(globToRegExp('hub/**').test('hub/x/y.ts')).toBe(true);
+    expect(globToRegExp('hub/**').test('server/hub/y.ts')).toBe(false);
+    expect(globToRegExp('**/*.d.ts').test('types/src/a/b.d.ts')).toBe(true);
+    expect(globToRegExp('src/*.js').test('src/a/b.js')).toBe(false);
   });
 });
 

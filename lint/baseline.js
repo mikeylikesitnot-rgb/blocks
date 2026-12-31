@@ -111,3 +111,26 @@ export const renameOldRules = (baseline) =>
       Object.fromEntries(Object.entries(rules).map(([rule, n]) => [rule.replace(/^hub\(/, 'mn('), n])),
     ]),
   );
+
+/**
+ * A glob (`**` any folders, `*` within one) as a RegExp over a repo-relative path with / separators.
+ * @param {string} glob
+ */
+export const globToRegExp = (glob) => {
+  let pattern = '';
+  for (let i = 0; i < glob.length; i += 1) {
+    const char = glob[i];
+    if (char === '*' && glob[i + 1] === '*' && glob[i + 2] === '/') {
+      pattern += '(?:.*/)?';
+      i += 2;
+    } else if (char === '*' && glob[i + 1] === '*') {
+      pattern += '.*';
+      i += 1;
+    } else if (char === '*') {
+      pattern += '[^/]*';
+    } else {
+      pattern += char.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+    }
+  }
+  return new RegExp(`^${pattern}$`);
+};
