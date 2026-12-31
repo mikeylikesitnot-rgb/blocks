@@ -659,6 +659,26 @@ app.use(errors.handler());                         // last, after every route
 
 `<ErrorReports />` on an admin page lists them. Why: [docs/decisions/errors.md](docs/decisions/errors.md).
 
+Cleanup that may find its target already gone (browser and server):
+
+```js
+import { ignoreIfGone } from '@mn/blocks/ignore';
+await ignoreIfGone(fs.rm(tmp), 'remove the temp copy');   // ENOENT, a closed tab or socket: dropped; anything else: logged + reportError
+```
+
+## Code check (mn-lint)
+
+```bash
+npm install -D oxlint jscpd
+npx mn-lint --seed          # once: records what the code has today in lint-baseline.json
+# package.json: "lint": "mn-lint", "lint:prune": "mn-lint --prune", and "verify": "npm run lint && ..."
+```
+
+Fails on a new `any`, `@ts-ignore`, empty block or catch, lint disable comment, `.catch` that drops the error,
+comment-only catch, or block copied between two files. Known problems are counted per file; after a fix,
+`mn-lint --prune` lowers the count. Folders to skip: `"mn-lint": { "ignore": ["hub/**"] }` in package.json; a repo's
+own `.oxlintrc.json` or `.jscpd.json` replaces the defaults. Why: [docs/decisions/lint.md](docs/decisions/lint.md).
+
 ## Jobs, health and live updates
 
 ```js

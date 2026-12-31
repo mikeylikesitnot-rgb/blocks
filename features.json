@@ -1992,6 +1992,27 @@
         "Demo, catalog, types and tests are updated and npm run verify passes; checked at 390px and 1280px.",
         "Live: in Project Hub (PH-647), drag a toast to the top left, reload, and the next toast shows there."
       ]
+    },
+    {
+      "id": "BLK-160",
+      "name": "Shared code check (mn-lint) and ignoreIfGone",
+      "area": "Tooling",
+      "status": "live",
+      "priority": "medium",
+      "since": "2026-12-30",
+      "description": "mn-lint: oxlint (any, ts-ignore, empty blocks), jscpd (blocks copied between files) and patterns for lint disable comments, dropped .catch and comment-only catch, against a per-file lint-baseline.json that only shrinks. ignoreIfGone(work, why) at @mn/blocks/ignore drops only already-gone cleanup errors and logs and reports the rest. Moved from Project Hub PH-651; for Project Hub and AutoDealer.",
+      "branch": "shared-lint",
+      "spec": "docs/decisions/lint.md",
+      "mockup": null,
+      "fromRequest": null,
+      "acceptance": [
+        "A new any, ts-ignore, empty catch, disable comment, dropped .catch or copied 30-line block fails mn-lint with file and line",
+        "The code as recorded passes; a fixed problem asks for mn-lint --prune, which only lowers counts",
+        "Works with no config files; package.json mn-lint.ignore skips folders",
+        "ignoreIfGone drops ENOENT, a closed tab, an ended process or an abort, and logs any other error with its reason",
+        "Blocks verify runs mn-lint first",
+        "Live: Project Hub switches to mn-lint on its next Blocks bump and its lint still passes"
+      ]
     }
   ]
 }

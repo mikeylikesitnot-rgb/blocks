@@ -1,0 +1,353 @@
+{
+  "demo/AutosaveDemo.jsx": {
+    "mn(disable-comment)": 1
+  },
+  "demo/ChangelogDemo.jsx": {
+    "mn(disable-comment)": 1
+  },
+  "demo/driveFake.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "ops/android-app.mjs": {
+    "mn(comment-only-catch)": 1
+  },
+  "ops/changelog-shot.mjs": {
+    "mn(comment-only-catch)": 1
+  },
+  "ops/desktop-release.mjs": {
+    "mn(comment-only-catch)": 1
+  },
+  "scripts/catalog.mjs": {
+    "mn(comment-only-catch)": 1
+  },
+  "scripts/pdf-corpus/check.mjs": {
+    "mn(empty-promise-catch)": 1
+  },
+  "server/auth.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "server/browser.js": {
+    "mn(comment-only-catch)": 3,
+    "mn(empty-promise-catch)": 1
+  },
+  "server/capture.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "server/claude.js": {
+    "mn(empty-promise-catch)": 1
+  },
+  "server/desktopUpdate.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "server/drive.js": {
+    "mn(comment-only-catch)": 1,
+    "mn(disable-comment)": 1,
+    "mn(empty-promise-catch)": 2
+  },
+  "server/health.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "server/jobs.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "server/live.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "server/mailBridge.js": {
+    "mn(comment-only-catch)": 3,
+    "mn(empty-promise-catch)": 4
+  },
+  "server/marketplace.js": {
+    "mn(comment-only-catch)": 2,
+    "mn(empty-promise-catch)": 2
+  },
+  "server/pdf-assets.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "server/push.js": {
+    "mn(empty-promise-catch)": 1
+  },
+  "server/qa.js": {
+    "mn(comment-only-catch)": 3
+  },
+  "server/qaStores.js": {
+    "mn(empty-promise-catch)": 1
+  },
+  "server/sharedSignIn.js": {
+    "mn(disable-comment)": 1
+  },
+  "server/siteapi.js": {
+    "mn(comment-only-catch)": 2,
+    "mn(empty-promise-catch)": 4
+  },
+  "server/switchboard.js": {
+    "mn(comment-only-catch)": 1,
+    "mn(empty-promise-catch)": 3
+  },
+  "server/uiPrefs.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/Calendar.jsx": {
+    "mn(disable-comment)": 1
+  },
+  "src/Changelog.jsx": {
+    "mn(disable-comment)": 1
+  },
+  "src/ColumnOrder.jsx": {
+    "mn(disable-comment)": 1,
+    "mn(empty-promise-catch)": 1
+  },
+  "src/Combobox.jsx": {
+    "mn(disable-comment)": 1
+  },
+  "src/CommandPalette.jsx": {
+    "jscpd(copy of src/ShortcutSheet.jsx)": 1
+  },
+  "src/DataTable.jsx": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/DatePicker.jsx": {
+    "mn(disable-comment)": 2
+  },
+  "src/Disclosure.jsx": {
+    "mn(disable-comment)": 1
+  },
+  "src/NavMenu.jsx": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/Popover.jsx": {
+    "mn(comment-only-catch)": 2
+  },
+  "src/Shell.jsx": {
+    "jscpd(copy of src/SidePane.jsx)": 2,
+    "jscpd(copy of src/SplitPane.jsx)": 2,
+    "mn(comment-only-catch)": 2,
+    "mn(disable-comment)": 1
+  },
+  "src/SidePane.jsx": {
+    "jscpd(copy of src/SplitPane.jsx)": 2
+  },
+  "src/TabBar.jsx": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/android/AppUpdateBar.jsx": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/android/PhoneAlerts.jsx": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/android/actions.js": {
+    "mn(empty-promise-catch)": 3
+  },
+  "src/android/alerts.js": {
+    "mn(comment-only-catch)": 3,
+    "mn(empty-promise-catch)": 1
+  },
+  "src/android/camera.js": {
+    "mn(empty-promise-catch)": 1
+  },
+  "src/android/native.js": {
+    "mn(empty-promise-catch)": 2
+  },
+  "src/android/share.js": {
+    "mn(empty-promise-catch)": 3
+  },
+  "src/android/signin.js": {
+    "mn(comment-only-catch)": 2,
+    "mn(empty-promise-catch)": 3
+  },
+  "src/android/updates.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/auth.jsx": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/changelogSeen.js": {
+    "mn(empty-promise-catch)": 1
+  },
+  "src/drive/DriveDoc.jsx": {
+    "mn(disable-comment)": 1
+  },
+  "src/drive/client.js": {
+    "jscpd(copy of src/mail-bridge/client.js)": 1,
+    "jscpd(copy of src/qa/client.js)": 1,
+    "mn(comment-only-catch)": 3
+  },
+  "src/editor/RichText.jsx": {
+    "mn(disable-comment)": 1
+  },
+  "src/editor/RichTextEditor.jsx": {
+    "mn(comment-only-catch)": 1,
+    "mn(disable-comment)": 1
+  },
+  "src/errors/report.js": {
+    "mn(comment-only-catch)": 2
+  },
+  "src/extUpdate.js": {
+    "mn(comment-only-catch)": 2
+  },
+  "src/live.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/mail-bridge/MailBridge.jsx": {
+    "mn(disable-comment)": 1
+  },
+  "src/mail-bridge/client.js": {
+    "jscpd(copy of src/marketplace/client.js)": 1,
+    "mn(comment-only-catch)": 1
+  },
+  "src/marketplace/MarketplaceManager.jsx": {
+    "mn(comment-only-catch)": 1,
+    "mn(disable-comment)": 2,
+    "mn(empty-promise-catch)": 2
+  },
+  "src/marketplace/client.js": {
+    "mn(comment-only-catch)": 1,
+    "mn(empty-promise-catch)": 1
+  },
+  "src/marketplace/extension.js": {
+    "mn(comment-only-catch)": 1,
+    "mn(empty-promise-catch)": 1
+  },
+  "src/marketplace/jobs.js": {
+    "mn(empty-promise-catch)": 4
+  },
+  "src/pdf/EditLayer.jsx": {
+    "mn(comment-only-catch)": 1,
+    "mn(disable-comment)": 1,
+    "mn(empty-promise-catch)": 2
+  },
+  "src/pdf/PdfWorkbench.jsx": {
+    "mn(comment-only-catch)": 4,
+    "mn(empty-promise-catch)": 2
+  },
+  "src/pdf/SmartTools.jsx": {
+    "mn(comment-only-catch)": 2
+  },
+  "src/pdf/TextLines.jsx": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/pdf/content.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/pdf/keep.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/pdf/ocr.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/pdf/ops.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/pdf/render.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/pdf/signatures.js": {
+    "mn(comment-only-catch)": 2
+  },
+  "src/prefs.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/qa/QaBoard.jsx": {
+    "mn(comment-only-catch)": 3,
+    "mn(disable-comment)": 3,
+    "mn(empty-promise-catch)": 2
+  },
+  "src/qa/client.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/savedFilters.js": {
+    "mn(disable-comment)": 1
+  },
+  "src/savedPref.js": {
+    "mn(empty-promise-catch)": 2
+  },
+  "src/search.js": {
+    "mn(disable-comment)": 1
+  },
+  "src/tabPins.js": {
+    "mn(comment-only-catch)": 1,
+    "mn(disable-comment)": 1
+  },
+  "src/theme.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/title.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "src/toast-place.js": {
+    "mn(comment-only-catch)": 1
+  },
+  "test/changelog-news.test.jsx": {
+    "mn(disable-comment)": 1
+  },
+  "test/editor.test.jsx": {
+    "jscpd(copy of test/markdown-editor.test.jsx)": 1
+  },
+  "test/filters.test.jsx": {
+    "mn(comment-only-catch)": 1
+  },
+  "test/hub-ui.test.jsx": {
+    "mn(comment-only-catch)": 1
+  },
+  "test/navmenu.test.jsx": {
+    "mn(comment-only-catch)": 1
+  },
+  "test/pdf-edit.test.jsx": {
+    "jscpd(copy of test/pdf-fields-only.test.jsx)": 1,
+    "jscpd(copy of test/pdf-reading.test.jsx)": 2,
+    "jscpd(copy of test/pdf-select.test.jsx)": 1,
+    "jscpd(copy of test/pdf-shapes.test.jsx)": 1,
+    "jscpd(copy of test/pdf-sign.test.jsx)": 3
+  },
+  "test/pdf-fields-only.test.jsx": {
+    "jscpd(copy of test/pdf-fields.test.jsx)": 1,
+    "jscpd(copy of test/pdf-keep.test.jsx)": 1,
+    "jscpd(copy of test/pdf-nitro.test.jsx)": 1,
+    "jscpd(copy of test/pdf-pages.test.jsx)": 1,
+    "jscpd(copy of test/pdf-reading.test.jsx)": 1,
+    "jscpd(copy of test/pdf-ribbon.test.jsx)": 1,
+    "jscpd(copy of test/pdf-select.test.jsx)": 2,
+    "jscpd(copy of test/pdf-shapes.test.jsx)": 2,
+    "jscpd(copy of test/pdf-sign.test.jsx)": 1
+  },
+  "test/pdf-fields.test.jsx": {
+    "jscpd(copy of test/pdf-shapes.test.jsx)": 1
+  },
+  "test/pdf-keep.test.jsx": {
+    "jscpd(copy of test/pdf-nitro.test.jsx)": 1,
+    "jscpd(copy of test/pdf-pages.test.jsx)": 1,
+    "jscpd(copy of test/pdf-protect.test.jsx)": 3,
+    "jscpd(copy of test/pdf-ribbon.test.jsx)": 2,
+    "jscpd(copy of test/pdf-shapes.test.jsx)": 1,
+    "jscpd(copy of test/pdf-smart.test.jsx)": 2,
+    "jscpd(copy of test/pdf-stamps.test.jsx)": 2,
+    "jscpd(copy of test/pdf.test.jsx)": 2
+  },
+  "test/pdf-nitro.test.jsx": {
+    "jscpd(copy of test/pdf-reading.test.jsx)": 1,
+    "jscpd(copy of test/pdf-shapes.test.jsx)": 1
+  },
+  "test/pdf-pages.test.jsx": {
+    "jscpd(copy of test/pdf-shapes.test.jsx)": 1,
+    "jscpd(copy of test/pdf.test.jsx)": 1
+  },
+  "test/pdf-protect.test.jsx": {
+    "jscpd(copy of test/pdf-stamps.test.jsx)": 1
+  },
+  "test/pdf-ribbon.test.jsx": {
+    "jscpd(copy of test/pdf-smart.test.jsx)": 1
+  },
+  "test/pdf-select.test.jsx": {
+    "jscpd(copy of test/pdf-shapes.test.jsx)": 1
+  },
+  "test/server-claude.test.js": {
+    "mn(empty-promise-catch)": 1
+  },
+  "test/sidepane.test.jsx": {
+    "mn(comment-only-catch)": 1
+  },
+  "test/types/consumer.tsx": {
+    "typescript(no-explicit-any)": 1
+  }
+}

@@ -1,6 +1,6 @@
 {
   "name": "@mn/blocks",
-  "version": "0.145.0",
+  "version": "0.146.0",
   "description": "Blocks: Michael's shared building blocks. React UI (tokens, components, login page, attachments, optional rich text editor), Express server pieces (auth, email, rate limits), mail bridge (any IMAP mailbox into Gmail), siteapi (any website to a JSON API), ops scripts (nightly VPS backup) and a one-line-per-export CATALOG.md.",
   "type": "module",
   "license": "UNLICENSED",
@@ -162,6 +162,10 @@
       "types": "./types/src/errors/index.d.ts",
       "default": "./src/errors/index.js"
     },
+    "./ignore": {
+      "types": "./types/src/errors/ignore.d.ts",
+      "default": "./src/errors/ignore.js"
+    },
     "./board": {
       "types": "./types/src/board/index.d.ts",
       "default": "./src/board/index.js"
@@ -189,6 +193,7 @@
   },
   "files": [
     "src",
+    "lint",
     "server",
     "types",
     "agents",
@@ -207,11 +212,13 @@
     "example": "node examples/server.js",
     "catalog": "node scripts/catalog.mjs",
     "catalog:check": "node scripts/catalog.mjs --check",
-    "verify": "npm run catalog:check && npm run types:check && npm test && npm run test:browser && npm run build:demo",
+    "verify": "npm run lint && npm run catalog:check && npm run types:check && npm test && npm run test:browser && npm run build:demo",
     "test:browser": "MK_BROWSER_TESTS=1 vitest run test/plain-css.test.js test/board-browser.test.js test/theme-switch-browser.test.js",
     "pdf:corpus": "node scripts/pdf-corpus.mjs",
     "types": "node scripts/types.mjs",
-    "types:check": "node scripts/types.mjs --check"
+    "types:check": "node scripts/types.mjs --check",
+    "lint": "node lint/mn-lint.js",
+    "lint:prune": "node lint/mn-lint.js --prune"
   },
   "peerDependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -228,7 +235,9 @@
     "fflate": "^0.8.2",
     "imapflow": "^1.0.0 || ^2.0.0",
     "jose": "^6.2.17",
+    "jscpd": ">=5.5",
     "nodemailer": "^7.0.13 || ^8.0.0 || ^9.0.0 || ^10.0.0",
+    "oxlint": ">=1.100",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.0.0",
     "playwright-core": ">=1.40",
@@ -260,8 +269,10 @@
     "fflate": "^0.8.3",
     "imapflow": "^2.12.2",
     "jose": "^6.2.17",
+    "jscpd": "^5.5.0",
     "jsdom": "^26.1.0",
     "nodemailer": "^10.6.11",
+    "oxlint": "^1.100.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",
@@ -319,7 +330,13 @@
     "jose": {
       "optional": true
     },
+    "jscpd": {
+      "optional": true
+    },
     "nodemailer": {
+      "optional": true
+    },
+    "oxlint": {
       "optional": true
     },
     "pdf-lib": {
@@ -346,5 +363,8 @@
     "zxing-wasm": {
       "optional": true
     }
+  },
+  "bin": {
+    "mn-lint": "./lint/mn-lint.js"
   }
 }

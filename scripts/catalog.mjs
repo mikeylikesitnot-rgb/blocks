@@ -61,6 +61,7 @@ const ENTRIES = [
   { sub: '/server/push', file: 'server/push.js' },
   { sub: '/server/switchboard', file: 'server/switchboard.js' },
   { sub: '/errors', file: 'src/errors/index.js' },
+  { sub: '/ignore', file: 'src/errors/ignore.js' },
   { sub: '/server/errors', file: 'server/errors.js' },
   { sub: '/board', file: 'src/board/index.js' },
   { sub: '/server/jobs', file: 'server/jobs.js' },
@@ -292,6 +293,9 @@ const AREAS = [
     { name: 'startErrorReports', also: ['reportError'], does: 'Sends errors nothing caught, and promises nobody handled, to the app\'s own server. The same one once a minute, 20 a page at most; browser-extension noise left out; the address goes without its ?query. reportError(err, {where}) sends one the app caught.', props: "({url '/api/errors', build, context, ignore(error)}) -> stop; call it first thing in main.jsx" },
     { name: 'ErrorBoundary', does: 'Keeps one broken part from blanking the whole app: a message with Try again and Reload, and a report. One around the app, one around each page; it recovers by itself when resetKey changes.', props: 'where, resetKey (the path), fallback (node or ({error, reset}) => node), title, body, compact, onError' },
     { name: 'ErrorReports', also: ['errorsClient'], does: 'The admin list of what broke: Open, Resolved, Ignored, each error once with how often and when, details and stack on a click. A resolved one comes back if it happens again.', props: "apiBase ('/api/errors'), client; inside OverlayProvider" },
+  ] },
+  { title: 'Cleanup errors (browser and server; the code check is the mn-lint bin, see README "Code check")', sub: '/ignore', items: [
+    { name: 'ignoreIfGone', also: ['isGone'], does: 'The allowed way to ignore a cleanup error: drops only "already gone" ones (ENOENT, an ended process, a closed tab, socket or server, an abort); any other is logged with the reason and sent with reportError. Use instead of an empty .catch handler, which mn-lint fails.', props: '(promise | () => unknown, why) -> Promise<void>' },
   ] },
   { title: 'Board (needs @dnd-kit/core, @dnd-kit/sortable, @dnd-kit/utilities)', sub: '/board', items: [
     { name: 'Board', also: ['planMove'], does: 'Columns of cards to drag between: mouse, hold-and-drag on touch, Space and arrows, or each card\'s ⋯ Move menu; screen readers hear every move. On phones one column at a time under tabs. The card stays where it was dropped while the save runs and goes back if it fails. planMove is the ordering sum alone.', props: 'columns [{key, title, hint, color}], items, getId, getColumn, getLabel, renderCard(item, {column, dragging}), onMove({id, item, from, to, index, beforeId, afterId}) (may return a promise), onOpen(item), onError, canMove(item, to), canDrag(item), reorder, renderFooter(column), empty, label' },

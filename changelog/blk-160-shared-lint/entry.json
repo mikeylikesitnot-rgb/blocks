@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-30",
+  "type": "feature",
+  "title": "One code check for every app",
+  "summary": "Apps can now run the same code check: it stops new `any` types, swallowed errors, lint-off comments and copied code, while problems already in the code are listed and can only go down. A small helper lets cleanup ignore a file or tab that's already gone without hiding real failures."
+}
