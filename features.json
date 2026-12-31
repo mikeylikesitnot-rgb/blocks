@@ -2020,12 +2020,21 @@
       "area": "UI",
       "status": "planned",
       "since": null,
-      "description": "For dfwtechies/DFW-020 (before build): space stacked form fields with `gap` on their container, not a margin on the fields.\n\n**Why:** `.mk-field + .mk-field { margin-top }` in `src/kit.css` pushes side-by-side fields out of line and doubles the spacing when the parent has a gap. dfwtechies, Project Hub, TuroApp (except sign-in) and Blocks' own stamp dialog (`src/pdf/pdf.css`) all cancel it by hand.\n\n**Decided by the owner:** use `gap`. A margin scoped to a wrapper would keep the bug inside it.\n\n**Expected result:**\n- The sibling margin rule is gone; `.mk-field` has no outer margin.\n- New `.mk-form`: `display: flex; flex-direction: column; gap: var(--mk-space-4)`. Side-by-side fields use a grid with its own gap.\n- Every Blocks form that relies on the margin looks the same afterwards. Check every `src` file that uses `Field`, the demos and `demo/plain.html`. Add `.mk-form` or a gap only where the margin did the work.\n- No double spacing around errors, dividers or buttons with their own margins (`.mk-auth-error`, `.mk-auth-divider`, `.mk-auth-actions`).\n- The stamp dialog's override is removed.\n- README and demo show `.mk-form`. Release notes tell apps to wrap stacked fields or give the parent a gap, and to drop their overrides.\n- The plan lists forms in AutoDealer, switchboard, vitals, TuroApp (sign-in) and Project Hub that rely on the margin, to fix when each updates Blocks. Those repos aren't edited here.\n- Tagged as a new release for DFW-020.\n\nBackground only: the unfinished draft `docs/specs/dfw-020-blocks.patch` in the DFW-020 worktree (grid gap, doesn't update the forms).",
+      "description": "For dfwtechies DFW-020, before it's built: stacked form fields should be spaced with `gap` on their container, not with a margin on the fields.\n\n**Why:** the rule that adds a top margin between neighbouring fields pushes side-by-side fields out of line. It also doubles the spacing when the parent already has a gap. dfwtechies, Project Hub, TuroApp (except sign-in) and Blocks' own stamp dialog all cancel it by hand today.\n\n**Decided:** use `gap`. A margin scoped to a wrapper would keep the bug inside the wrapper. This ships as a minor version with migration notes. Nothing changes in an app until it updates Blocks; when it does, any form that relies on the margin loses its spacing unless the migration steps are followed.\n\n**Expected result:**\n- The sibling margin rule is gone, and fields have no outer margin.\n- A new `.mk-form` wrapper stacks fields in a column with the standard spacing gap. Side-by-side fields use a grid with its own gap.\n- Every Blocks form that relied on the margin looks the same afterwards. That covers every component that uses `Field`, the demos and the plain-HTML demo. I add the wrapper or a gap only where the margin did the work.\n- There's no double spacing around errors, dividers or buttons that have their own margins in the sign-in forms.\n- The stamp dialog's override is removed.\n- The README and the demo show `.mk-form`. The release notes tell apps to wrap stacked fields or give the parent a gap, and to drop their overrides.\n- The plan lists the forms in AutoDealer, switchboard, vitals, TuroApp (sign-in) and Project Hub that rely on the margin, to fix when each updates Blocks. Those repos aren't edited here.\n- It's tagged as a new minor release for DFW-020.",
       "branch": null,
       "spec": null,
       "mockup": null,
       "fromRequest": null,
-      "priority": "low"
+      "priority": "low",
+      "story": "As the owner, I want stacked form fields spaced by a container gap instead of a sibling margin, so side-by-side fields line up and apps stop cancelling the spacing by hand.",
+      "acceptance": [
+        "The `.mk-field + .mk-field` margin rule is gone and `.mk-field` has no outer margin.",
+        "`.mk-form` exists (flex column, `--mk-space-4` gap), and side-by-side fields use a grid with its own gap.",
+        "Every Blocks form, the demos and the plain-HTML demo look the same as before at 390px and 1280px, in light and dark, with no doubled spacing around errors, dividers or action buttons.",
+        "The stamp dialog's override is removed, and the protect dialog's `.mk-field { margin: 0 }` override is checked and removed if it's no longer needed.",
+        "The README and demo show `.mk-form`. A test covers the new class, and `npm run catalog` and `npm run verify` pass.",
+        "The release notes carry the migration steps, the plan lists the affected forms in the other apps, and a new minor version is tagged for DFW-020."
+      ]
     }
   ]
 }
