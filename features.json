@@ -2013,6 +2013,19 @@
         "Blocks verify runs mn-lint first",
         "Live: Project Hub switches to mn-lint on its next Blocks bump and its lint still passes"
       ]
+    },
+    {
+      "id": "BLK-161",
+      "name": "Fix .mk-field sibling spacing",
+      "area": "UI",
+      "status": "planned",
+      "since": null,
+      "description": "For dfwtechies/DFW-020 (before build): space stacked form fields with `gap` on their container, not a margin on the fields.\n\n**Why:** `.mk-field + .mk-field { margin-top }` in `src/kit.css` pushes side-by-side fields out of line and doubles the spacing when the parent has a gap. dfwtechies, Project Hub, TuroApp (except sign-in) and Blocks' own stamp dialog (`src/pdf/pdf.css`) all cancel it by hand.\n\n**Decided by the owner:** use `gap`. A margin scoped to a wrapper would keep the bug inside it.\n\n**Expected result:**\n- The sibling margin rule is gone; `.mk-field` has no outer margin.\n- New `.mk-form`: `display: flex; flex-direction: column; gap: var(--mk-space-4)`. Side-by-side fields use a grid with its own gap.\n- Every Blocks form that relies on the margin looks the same afterwards. Check every `src` file that uses `Field`, the demos and `demo/plain.html`. Add `.mk-form` or a gap only where the margin did the work.\n- No double spacing around errors, dividers or buttons with their own margins (`.mk-auth-error`, `.mk-auth-divider`, `.mk-auth-actions`).\n- The stamp dialog's override is removed.\n- README and demo show `.mk-form`. Release notes tell apps to wrap stacked fields or give the parent a gap, and to drop their overrides.\n- The plan lists forms in AutoDealer, switchboard, vitals, TuroApp (sign-in) and Project Hub that rely on the margin, to fix when each updates Blocks. Those repos aren't edited here.\n- Tagged as a new release for DFW-020.\n\nBackground only: the unfinished draft `docs/specs/dfw-020-blocks.patch` in the DFW-020 worktree (grid gap, doesn't update the forms).",
+      "branch": null,
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null,
+      "priority": "low"
     }
   ]
 }
