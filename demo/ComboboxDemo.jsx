@@ -49,46 +49,50 @@ export function ComboboxDemo() {
   return (
     <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))' }}>
       <Panel title="Combobox" subtitle="Type to filter; the value is the picked option">
-        <Field label="Customer" hint="Searches the server after a pause. Type a new name to add one.">
-          <Combobox
-            value={customer}
-            onChange={(v) => setCustomer(v)}
-            search={findCustomers}
-            selected={[...CUSTOMERS, ...made].find((c) => c.value === customer)}
-            onCreate={async (name) => {
-              await wait(500);
-              if (/test/i.test(name)) throw new Error('names with “test” are refused (demo)');
-              const c = { value: `n${Date.now()}`, label: name, detail: 'New customer' };
-              setMade((m) => [...m, c]);
-              return c;
-            }}
-            placeholder="Name or phone"
-          />
-        </Field>
-        <Field label="Vehicle" hint="Filtered on the device: year, model, stock number or VIN digits.">
-          <Combobox value={vehicle} onChange={setVehicle} options={VEHICLES} placeholder="None, type to search" />
-        </Field>
+        <div className="mk-form">
+          <Field label="Customer" hint="Searches the server after a pause. Type a new name to add one.">
+            <Combobox
+              value={customer}
+              onChange={(v) => setCustomer(v)}
+              search={findCustomers}
+              selected={[...CUSTOMERS, ...made].find((c) => c.value === customer)}
+              onCreate={async (name) => {
+                await wait(500);
+                if (/test/i.test(name)) throw new Error('names with “test” are refused (demo)');
+                const c = { value: `n${Date.now()}`, label: name, detail: 'New customer' };
+                setMade((m) => [...m, c]);
+                return c;
+              }}
+              placeholder="Name or phone"
+            />
+          </Field>
+          <Field label="Vehicle" hint="Filtered on the device: year, model, stock number or VIN digits.">
+            <Combobox value={vehicle} onChange={setVehicle} options={VEHICLES} placeholder="None, type to search" />
+          </Field>
+        </div>
         <p style={{ margin: 0, fontSize: 14, color: 'var(--mk-muted)' }}>
           Picked: <Badge>{customer ?? 'none'}</Badge> <Badge>{vehicle ?? 'none'}</Badge>
         </p>
       </Panel>
 
       <Panel title="ChipInput" subtitle="Several values as chips; Backspace removes the last">
-        <Field label="Labels" hint="Pick from the list or add a new label.">
-          <ChipInput
-            value={labels}
-            onChange={setLabels}
-            options={labelOptions}
-            onCreate={async (t) => { const o = { value: t.toLowerCase(), label: t }; setLabelOptions((l) => [...l, o]); return o; }}
-            placeholder="Add a label"
-          />
-        </Field>
-        <Field label="To" hint="Pick a person, or type or paste addresses separated by commas.">
-          <ChipInput value={to} onChange={setTo} search={findPeople} selected={PEOPLE} validate={EMAIL} placeholder="Name or email" />
-        </Field>
-        <Field label="Tags" hint="Free text: comma or Enter makes a chip. At most 5.">
-          <ChipInput value={tags} onChange={setTags} max={5} placeholder="Add a tag" />
-        </Field>
+        <div className="mk-form">
+          <Field label="Labels" hint="Pick from the list or add a new label.">
+            <ChipInput
+              value={labels}
+              onChange={setLabels}
+              options={labelOptions}
+              onCreate={async (t) => { const o = { value: t.toLowerCase(), label: t }; setLabelOptions((l) => [...l, o]); return o; }}
+              placeholder="Add a label"
+            />
+          </Field>
+          <Field label="To" hint="Pick a person, or type or paste addresses separated by commas.">
+            <ChipInput value={to} onChange={setTo} search={findPeople} selected={PEOPLE} validate={EMAIL} placeholder="Name or email" />
+          </Field>
+          <Field label="Tags" hint="Free text: comma or Enter makes a chip. At most 5.">
+            <ChipInput value={tags} onChange={setTags} max={5} placeholder="Add a tag" />
+          </Field>
+        </div>
       </Panel>
     </div>
   );

@@ -60,7 +60,7 @@
 
 .mk-drive-share { display: grid; gap: var(--mk-space-4); }
 .mk-drive-share-new { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--mk-space-3); }
-.mk-drive-share-new .mk-field { flex: 1 1 160px; margin: 0; }
+.mk-drive-share-new .mk-field { flex: 1 1 160px; }
 .mk-drive-links { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--mk-space-3); }
 .mk-drive-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--mk-space-1) var(--mk-space-2); align-items: center; }
 .mk-drive-link .mk-input { grid-column: 1 / -1; font-size: var(--mk-text-sm); }

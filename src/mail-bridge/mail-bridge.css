@@ -26,6 +26,10 @@
 
 .mk-mail-bridge-form { display: flex; flex-direction: column; gap: var(--mk-space-3); }
 .mk-mail-bridge-advanced { display: flex; flex-direction: column; gap: var(--mk-space-3); padding-left: var(--mk-space-3); border-left: 2px solid var(--mk-border); }
+/* Fields sat 12px (the form's gap) plus the 16px field margin the kit used to add apart. */
+.mk-form.mk-mail-bridge-stack { gap: calc(var(--mk-space-3) + var(--mk-space-4)); }
+/* The banner between two fields sat 12px from each; take the extra 16px of the stack's gap back. */
+.mk-mail-bridge-stack > .mk-mail-bridge-note { margin-block: calc(-1 * var(--mk-space-4)); }
 .mk-mail-bridge-row { display: grid; grid-template-columns: minmax(0, 1fr) 6.5rem; gap: var(--mk-space-3); }
 .mk-mail-bridge-check { display: flex; align-items: center; gap: var(--mk-space-2); font-size: var(--mk-text-sm); color: var(--mk-text); min-height: 32px; }
 .mk-mail-bridge-footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mk-space-2); width: 100%; }

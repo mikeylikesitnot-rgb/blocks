@@ -26,12 +26,14 @@ export function DateDemo() {
   return (
     <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))' }}>
       <Panel title="DatePicker" subtitle="Type a date (3/14, 3/14/26, today) or pick it">
-        <Field label="Due date" hint="Any day. ↓ opens the calendar.">
-          <DatePicker value={due} onChange={setDue} />
-        </Field>
-        <Field label="Delivery date" hint="Weekdays from today on; weekends can't be picked.">
-          <DatePicker value={delivery} onChange={setDelivery} min={today} isDisabled={weekend} />
-        </Field>
+        <div className="mk-form">
+          <Field label="Due date" hint="Any day. ↓ opens the calendar.">
+            <DatePicker value={due} onChange={setDue} />
+          </Field>
+          <Field label="Delivery date" hint="Weekdays from today on; weekends can't be picked.">
+            <DatePicker value={delivery} onChange={setDelivery} min={today} isDisabled={weekend} />
+          </Field>
+        </div>
         <p style={{ margin: 0, fontSize: 14, color: 'var(--mk-muted)' }}>
           Value: <Badge>{String(due)}</Badge> <Badge>{String(delivery)}</Badge>
         </p>

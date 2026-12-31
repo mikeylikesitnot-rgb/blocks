@@ -157,9 +157,10 @@ describe('demo/plain.html (BLK-106)', () => {
   });
   it('shows every class the README lists as working without JS', () => {
     for (const c of ['mk-btn', 'mk-btn-primary', 'mk-btn-secondary', 'mk-btn-ghost', 'mk-btn-danger', 'mk-btn-sm', 'mk-btn-xs',
-      'mk-input', 'mk-select', 'mk-label', 'mk-field', 'mk-switch', 'mk-badge', 'mk-panel', 'mk-panel-head', 'mk-panel-body',
+      'mk-input', 'mk-select', 'mk-label', 'mk-field', 'mk-form', 'mk-switch', 'mk-badge', 'mk-panel', 'mk-panel-head', 'mk-panel-body',
       'mk-banner', 'mk-empty', 'mk-toast']) {
       expect(html, c).toMatch(new RegExp(`class="[^"]*\\b${c}\\b`));
+      if (c === 'mk-field') continue; // BLK-161: a field has no style of its own (no margin); .mk-form spaces it
       expect(kit, c).toMatch(new RegExp(`\\.${c}\\b`));
     }
   });

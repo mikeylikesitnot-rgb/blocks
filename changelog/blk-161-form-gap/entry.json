@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-30",
+  "type": "improvement",
+  "title": "Form fields are spaced by a gap",
+  "summary": "Stacked form fields are now spaced by a gap on their container instead of a margin on each field, so side-by-side fields line up and apps no longer cancel the spacing by hand. The new `.mk-form` stacks fields and `.mk-form-row` puts them side by side. An app that relied on the old margin loses that spacing when it updates Blocks: wrap its stacked fields in `.mk-form` or give the parent a gap, and drop its overrides. The steps and a list of the affected forms are in the README under v0.147.0."
+}

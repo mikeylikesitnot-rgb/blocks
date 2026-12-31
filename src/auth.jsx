@@ -316,14 +316,16 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
               </>
             )}
             {hasForm && <form onSubmit={signInPassword} noValidate>
-              <Field label="Email">
-                <Input {...errProps} type="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-              </Field>
-              {config.password !== false && (
-                <Field label="Password">
-                  <Input {...errProps} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <div className="mk-form">
+                <Field label="Email">
+                  <Input {...errProps} type="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
                 </Field>
-              )}
+                {config.password !== false && (
+                  <Field label="Password">
+                    <Input {...errProps} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                  </Field>
+                )}
+              </div>
               <div className="mk-auth-actions">
                 {config.password !== false && (
                   <Button type="submit" block loading={busy === 'password'} disabled={!email || !password || !!busy}>Sign in</Button>
@@ -346,12 +348,14 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
           </>
         ) : step === 'signup' && canSignup ? (
           <form onSubmit={sendSignupCode} noValidate>
-            <Field label="Name">
-              <Input {...errProps} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required autoFocus />
-            </Field>
-            <Field label="Email">
-              <Input {...errProps} type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            </Field>
+            <div className="mk-form">
+              <Field label="Name">
+                <Input {...errProps} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required autoFocus />
+              </Field>
+              <Field label="Email">
+                <Input {...errProps} type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              </Field>
+            </div>
             <div className="mk-auth-actions">
               <Button type="submit" block loading={busy === 'signup'} disabled={!name.trim() || !email.trim() || !!busy}>Email me a code</Button>
             </div>
@@ -362,18 +366,20 @@ export function LoginPage({ appName, logo, subtitle, apiBase: apiProp, onSignedI
           </form>
         ) : (
           <form onSubmit={verifyCode} noValidate>
-            <Field label="6-digit code">
-              <Input
-                {...errProps}
-                className="mk-code-input"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                autoFocus
-              />
-            </Field>
+            <div className="mk-form">
+              <Field label="6-digit code">
+                <Input
+                  {...errProps}
+                  className="mk-code-input"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  autoFocus
+                />
+              </Field>
+            </div>
             <div className="mk-auth-actions">
               <Button type="submit" block loading={busy === 'verify'} disabled={code.length !== 6 || !!busy}>{signingUp ? 'Create account' : 'Sign in'}</Button>
               <div className="mk-auth-row">

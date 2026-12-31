@@ -21,19 +21,21 @@ const validate = (p) => ('vin' in p && p.vin && !/^[A-HJ-NPR-Z0-9]{17}$/i.test(p
 
 function Fields({ a }) {
   return (
-    <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }} onBlur={() => a.flush()}>
-      <Field label="Name" htmlFor="as-name"><Input id="as-name" value={a.form.name ?? ''} onChange={(e) => a.setField('name', e.target.value)} /></Field>
-      <Field label="VIN" htmlFor="as-vin" error={a.errors.vin}><Input id="as-vin" value={a.form.vin ?? ''} onChange={(e) => a.setField('vin', e.target.value)} /></Field>
-      <Field label="Status (saves at once)" htmlFor="as-status">
-        <Select id="as-status" value={a.form.status ?? ''} onChange={(e) => a.setField('status', e.target.value, 0)}>
-          {['Active', 'Paused', 'Sold'].map((s) => <option key={s}>{s}</option>)}
-        </Select>
-      </Field>
-      <div style={{ gridColumn: '1 / -1' }}>
-        <Field label="Notes (saves 2s after typing)" htmlFor="as-notes">
-          <Textarea id="as-notes" value={a.form.notes ?? ''} onChange={(e) => a.setField('notes', e.target.value, 2000)} />
+    <div className="mk-form" onBlur={() => a.flush()}>
+      {/* Rows sat 16px apart plus the old 16px field margin: 32px. */}
+      {/* auto-fill, not auto-fit: empty tracks keep their width, so the three fields stay as wide as they were. */}
+      <div style={{ display: 'grid', columnGap: 16, rowGap: 32, gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
+        <Field label="Name" htmlFor="as-name"><Input id="as-name" value={a.form.name ?? ''} onChange={(e) => a.setField('name', e.target.value)} /></Field>
+        <Field label="VIN" htmlFor="as-vin" error={a.errors.vin}><Input id="as-vin" value={a.form.vin ?? ''} onChange={(e) => a.setField('vin', e.target.value)} /></Field>
+        <Field label="Status (saves at once)" htmlFor="as-status">
+          <Select id="as-status" value={a.form.status ?? ''} onChange={(e) => a.setField('status', e.target.value, 0)}>
+            {['Active', 'Paused', 'Sold'].map((s) => <option key={s}>{s}</option>)}
+          </Select>
         </Field>
       </div>
+      <Field label="Notes (saves 2s after typing)" htmlFor="as-notes">
+        <Textarea id="as-notes" value={a.form.notes ?? ''} onChange={(e) => a.setField('notes', e.target.value, 2000)} />
+      </Field>
     </div>
   );
 }

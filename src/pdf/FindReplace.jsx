@@ -72,8 +72,10 @@ export function FindReplace({ open, onClose, pages, getLines, onJump, onReplaceA
       subtitle="Searches the text of every page. Replaced lines become edits you can undo."
       footer={<Button onClick={replaceAll} loading={busy} disabled={!hits.length}>Replace all</Button>}>
       <div className="mk-pdf-find">
-        <Field label="Find" htmlFor="mk-pdf-find"><Input id="mk-pdf-find" value={find} autoFocus onChange={(e) => setFind(e.target.value)} /></Field>
-        <Field label="Replace with" htmlFor="mk-pdf-repl"><Input id="mk-pdf-repl" value={repl} onChange={(e) => setRepl(e.target.value)} /></Field>
+        <div className="mk-form mk-pdf-find-fields">
+          <Field label="Find" htmlFor="mk-pdf-find"><Input id="mk-pdf-find" value={find} autoFocus onChange={(e) => setFind(e.target.value)} /></Field>
+          <Field label="Replace with" htmlFor="mk-pdf-repl"><Input id="mk-pdf-repl" value={repl} onChange={(e) => setRepl(e.target.value)} /></Field>
+        </div>
         <div className="mk-pdf-find-opts">
           <label><input type="checkbox" checked={matchCase} onChange={(e) => setMatchCase(e.target.checked)} /> Match case</label>
           <label><input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.target.checked)} /> Whole word</label>

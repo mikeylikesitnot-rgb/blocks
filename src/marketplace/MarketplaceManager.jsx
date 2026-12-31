@@ -465,24 +465,26 @@ function ItemForm({ open, item, client, owners, label, onClose, onSaved }) {
           <Field label="Condition" htmlFor="mp-condition"><Select id="mp-condition" value={draft.condition} onChange={(e) => set('condition', e.target.value)}><option value="">Not set</option>{ITEM_CONDITIONS.map((c) => <option key={c}>{c}</option>)}</Select></Field>
           {owners.length > 0 && <Field label="Owner" htmlFor="mp-owner"><Select id="mp-owner" value={draft.owner ?? owners[0]} onChange={(e) => set('owner', e.target.value)}>{owners.map((o) => <option key={o} value={o}>{o[0].toUpperCase() + o.slice(1)}</option>)}</Select></Field>}
         </div>
-        <Field label={`Photos (${draft.images.length}/${MAX_PHOTOS})`} hint="The first is the cover. Facebook takes at most 20.">
-          <div className="mk-mp-photos">
-            {draft.images.map((name, i) => (
-              <div key={name} className="mk-mp-photo">
-                <img src={client.photoUrl(name)} alt={`Photo ${i + 1}`} />
-                <div className="mk-mp-photo-bar">
-                  <Button size="xs" variant="ghost" icon={ArrowUpIcon} label={`Move photo ${i + 1} earlier`} disabled={i === 0} onClick={() => move(i, -1)} />
-                  <Button size="xs" variant="ghost" icon={ArrowDownIcon} label={`Move photo ${i + 1} later`} disabled={i === draft.images.length - 1} onClick={() => move(i, 1)} />
-                  <Button size="xs" variant="ghost" icon={XIcon} label={`Remove photo ${i + 1}`} onClick={() => set('images', draft.images.filter((n) => n !== name))} />
+        <div className="mk-form mk-mp-stack">
+          <Field label={`Photos (${draft.images.length}/${MAX_PHOTOS})`} hint="The first is the cover. Facebook takes at most 20.">
+            <div className="mk-mp-photos">
+              {draft.images.map((name, i) => (
+                <div key={name} className="mk-mp-photo">
+                  <img src={client.photoUrl(name)} alt={`Photo ${i + 1}`} />
+                  <div className="mk-mp-photo-bar">
+                    <Button size="xs" variant="ghost" icon={ArrowUpIcon} label={`Move photo ${i + 1} earlier`} disabled={i === 0} onClick={() => move(i, -1)} />
+                    <Button size="xs" variant="ghost" icon={ArrowDownIcon} label={`Move photo ${i + 1} later`} disabled={i === draft.images.length - 1} onClick={() => move(i, 1)} />
+                    <Button size="xs" variant="ghost" icon={XIcon} label={`Remove photo ${i + 1}`} onClick={() => set('images', draft.images.filter((n) => n !== name))} />
+                  </div>
                 </div>
-              </div>
-            ))}
-            {draft.images.length < MAX_PHOTOS && <Button variant="secondary" icon={PlusIcon} loading={uploading} onClick={() => file.current?.click()}>Add photos</Button>}
-          </div>
-          <input ref={file} type="file" multiple accept="image/jpeg,image/png,image/webp" className="mk-sr-only" aria-label="Add photos" onChange={(e) => void addPhotos(e.target.files)} />
-        </Field>
-        <Field label="Description" htmlFor="mp-description"><Textarea id="mp-description" rows={5} maxLength={5000} value={draft.description} onChange={(e) => set('description', e.target.value)} /></Field>
-        <Field label="Notes (only you see these)" htmlFor="mp-notes"><Textarea id="mp-notes" rows={2} maxLength={5000} value={draft.notes} onChange={(e) => set('notes', e.target.value)} /></Field>
+              ))}
+              {draft.images.length < MAX_PHOTOS && <Button variant="secondary" icon={PlusIcon} loading={uploading} onClick={() => file.current?.click()}>Add photos</Button>}
+            </div>
+            <input ref={file} type="file" multiple accept="image/jpeg,image/png,image/webp" className="mk-sr-only" aria-label="Add photos" onChange={(e) => void addPhotos(e.target.files)} />
+          </Field>
+          <Field label="Description" htmlFor="mp-description"><Textarea id="mp-description" rows={5} maxLength={5000} value={draft.description} onChange={(e) => set('description', e.target.value)} /></Field>
+          <Field label="Notes (only you see these)" htmlFor="mp-notes"><Textarea id="mp-notes" rows={2} maxLength={5000} value={draft.notes} onChange={(e) => set('notes', e.target.value)} /></Field>
+        </div>
       </div>
     </Modal>
   );
@@ -511,7 +513,7 @@ function PostedModal({ target, client, profileId, onClose, onDone }) {
   return (
     <Modal open onClose={onClose} size="sm" title={reuse ? 'Is it live on Facebook?' : 'Posted by hand'} subtitle={row.title}
       footer={<div className="mk-mp-foot"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={price.trim() === '' || !Number.isFinite(Number(price))} onClick={() => void save()}>Yes, it's live</Button></div>}>
-      <div className="mk-mp-form">
+      <div className="mk-mp-form mk-form mk-mp-stack">
         <Field label="Facebook link" htmlFor="mp-post-url" hint="From the listing's page. Take-down and sync find the post by it."><Input id="mp-post-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.facebook.com/marketplace/item/…" data-autofocus /></Field>
         <Field label="Price it is listed at" htmlFor="mp-post-price"><Input id="mp-post-price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ''))} /></Field>
       </div>

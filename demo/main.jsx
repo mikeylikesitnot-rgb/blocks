@@ -198,11 +198,13 @@ function Demo() {
 
           <Panel title="Form">
             <form onSubmit={(e) => { e.preventDefault(); toast('Saved'); }} style={{ maxWidth: 420 }}>
-              <Field label="Email" hint="We only use it for receipts." error={email && !email.includes('@') ? 'Enter a valid email' : null}>
-                <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
-              </Field>
-              <Field label="Plan"><Select defaultValue="pro"><option value="free">Free</option><option value="pro">Pro</option></Select></Field>
-              <Field label="Notes"><Textarea placeholder="Anything else?" /></Field>
+              <div className="mk-form">
+                <Field label="Email" hint="We only use it for receipts." error={email && !email.includes('@') ? 'Enter a valid email' : null}>
+                  <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+                </Field>
+                <Field label="Plan"><Select defaultValue="pro"><option value="free">Free</option><option value="pro">Pro</option></Select></Field>
+                <Field label="Notes"><Textarea placeholder="Anything else?" /></Field>
+              </div>
               <div style={{ marginTop: 16, display: 'flex', gap: 8 }}>
                 <Button type="submit">Save</Button>
                 <Button variant="secondary" onClick={() => toast.error('Couldn’t reach the server')}>Error toast</Button>
@@ -211,6 +213,18 @@ function Demo() {
                 <Button variant="secondary" onClick={() => window.dispatchEvent(new Event('demo-dock'))}>Docked card</Button>
               </div>
             </form>
+          </Panel>
+
+          <Panel title="Form layout" subtitle=".mk-form stacks fields with a gap; .mk-form-row puts them side by side from 640px">
+            <div className="mk-form" style={{ maxWidth: 560 }}>
+              <Field label="Company"><Input defaultValue="Lopez Auto" /></Field>
+              <div className="mk-form-row">
+                <Field label="City"><Input defaultValue="Dallas" /></Field>
+                <Field label="State"><Select defaultValue="TX"><option value="TX">Texas</option><option value="OK">Oklahoma</option></Select></Field>
+                <Field label="ZIP" hint="Five digits."><Input defaultValue="75201" inputMode="numeric" /></Field>
+              </div>
+              <Field label="Notes"><Textarea placeholder="Anything else?" /></Field>
+            </div>
           </Panel>
         </div>
       )}
@@ -342,8 +356,10 @@ function Demo() {
 
       <Modal open={open} onClose={() => setOpen(false)} title="Edit customer" subtitle="Bottom sheet on phones"
         footer={<><Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button onClick={() => { setOpen(false); toast('Saved'); }}>Save</Button></>}>
-        <Field label="Name"><Input defaultValue="Ana Lopez" /></Field>
-        <Field label="Phone"><Input defaultValue="(214) 555-2415" /></Field>
+        <div className="mk-form">
+          <Field label="Name"><Input defaultValue="Ana Lopez" /></Field>
+          <Field label="Phone"><Input defaultValue="(214) 555-2415" /></Field>
+        </div>
         <Button variant="ghost" size="sm" onClick={() => setInnerOpen(true)}>Edit options… (a modal on top; Esc closes only it)</Button>
       </Modal>
       <Modal open={drawerOpen} onClose={() => setDrawerOpen(false)} title="2015 Volkswagen Jetta" subtitle="A drawer: full screen on phones" side="right" size="full"

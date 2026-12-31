@@ -208,6 +208,8 @@ textarea.mk-pdf-field { resize: none; padding-top: 2px; }
 .mk-pdf-line-meta { font-size: var(--mk-text-xs); color: var(--mk-muted); font-variant-numeric: tabular-nums; }
 .mk-pdf-warn-inline { font-size: var(--mk-text-xs); padding: 2px 6px; border-radius: var(--mk-radius-sm); background: var(--mk-tint-warning-bg); color: var(--mk-tint-warning-fg); }
 .mk-pdf-find { display: flex; flex-direction: column; gap: var(--mk-space-3); }
+/* Find and Replace sat 12px (the dialog's gap) plus the 16px field margin the kit used to add apart. */
+.mk-form.mk-pdf-find-fields { gap: calc(var(--mk-space-3) + var(--mk-space-4)); }
 .mk-pdf-find-opts { display: flex; flex-wrap: wrap; gap: var(--mk-space-4); font-size: var(--mk-text-sm); color: var(--mk-muted); }
 .mk-pdf-find-opts label { display: inline-flex; align-items: center; gap: var(--mk-space-2); }
 .mk-pdf-hits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -344,7 +346,6 @@ textarea.mk-pdf-field { resize: none; padding-top: 2px; }
 .mk-pdf-stampdlg .mk-tabs { margin-bottom: 0; }
 .mk-pdf-stampgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--mk-space-3); }
 .mk-pdf-stampgrid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.mk-pdf-stampdlg .mk-field + .mk-field { margin-top: 0; } /* the dialog's gap spaces them */
 .mk-pdf-stamprow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mk-space-2); }
 .mk-pdf-stamplist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--mk-space-1); }
 .mk-pdf-stamplist li { display: flex; align-items: center; gap: var(--mk-space-2); padding: var(--mk-space-2); border: 1px solid var(--mk-border); border-radius: var(--mk-radius); }
@@ -424,7 +425,6 @@ textarea.mk-pdf-field { resize: none; padding-top: 2px; }
 .mk-pdf-pw .mk-input { flex: 1; min-width: 0; }
 .mk-btn.mk-pdf-pw-eye { flex: none; min-width: 40px; min-height: 40px; }
 .mk-pdf-protect { display: flex; flex-direction: column; gap: var(--mk-space-3); }
-.mk-pdf-protect .mk-field { margin: 0; }
 .mk-pdf-protect-now { margin: 0 0 var(--mk-space-2); color: var(--mk-text); font-size: var(--mk-text-sm); line-height: 1.5; }
 .mk-pdf-strength { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: calc(-1 * var(--mk-space-2)); }
 .mk-pdf-strength span { height: 4px; border-radius: 2px; background: var(--mk-border); }

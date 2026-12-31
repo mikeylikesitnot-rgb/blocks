@@ -112,7 +112,8 @@ site can look like the React apps without a rewrite (BLK-106). See `demo/plain.h
   the tokens and the page around it gets nothing. A constructed stylesheet ignores `@import`, so inline both
   files when you build it (Tailwind or Vite does this for `@import`). Force a theme with `data-theme` on the host.
 - **Classes that need no JS:** `mk-btn` + `mk-btn-primary|secondary|ghost|danger|soft|accent` +
-  `mk-btn-sm|xs|lg|icon|block`; `mk-input`, `mk-select`, `textarea.mk-input`; `mk-field` + `mk-label`;
+  `mk-btn-sm|xs|lg|icon|block`; `mk-input`, `mk-select`, `textarea.mk-input`; `mk-field` + `mk-label`, stacked in a
+  `mk-form` (side by side in `mk-form-row`);
   `mk-switch` on a checkbox inside `mk-switch-row` (`mk-switch-text`, `-label`, `-hint`); `mk-badge` +
   `mk-tone-*` (`mk-badge-plain` + `mk-badge-dot`); `mk-panel` (`-head`, `-title`, `-subtitle`, `-body`);
   `mk-banner mk-tone-*` + `mk-banner-body`; `mk-empty` (`-title`, `-body`, `-actions`, `mk-empty-compact`); the
@@ -148,6 +149,27 @@ const [status, setStatus] = useUrlList('status');           // ?status=live,plan
 
 A row passes when it matches any value ticked in a menu, and every menu together.
 See the demo's **Project hub** tab for a full page.
+
+## Form layout (`.mk-form`)
+
+`Field` (`.mk-field`) has no margin of its own. Space stacked fields with a `gap` on their container (BLK-161):
+
+```jsx
+<div className="mk-form">                 {/* flex column, gap --mk-space-4 */}
+  <Field label="Company"><Input /></Field>
+  <div className="mk-form-row">           {/* side by side from 640px, one column below */}
+    <Field label="City"><Input /></Field>
+    <Field label="State"><Select>…</Select></Field>
+  </div>
+  <Field label="Notes"><Textarea /></Field>
+</div>
+```
+
+Put only the fields in the `.mk-form`. Keep buttons, banners, dividers and hints that carry their own margin outside it
+(as `AuthGate` does with `.mk-auth-actions`), or the form's gap adds to their margin. If a container already has a
+`gap`, put the fields in a `.mk-form`. Adding the old 16px to that gap (gap + 16px) is only for keeping the old look
+exactly; accept 16px if you don't need to. The demo's **Components** tab shows both
+classes, in its **Form** and **Form layout** panels, and `demo/plain.html` uses `.mk-form` with no JS.
 
 ## Popover and Tooltip
 
@@ -1145,6 +1167,22 @@ Tests run on Node 22 to 26. Node 25+ has its own global `localStorage` that hide
 that Node knows the flag); keep vitest on the `forks` pool.
 
 Rules for changes are in [docs/decisions/style-guide.md](docs/decisions/style-guide.md).
+
+**v0.147.0 Form spacing (BLK-161, DFW-020).** Breaking CSS, a minor bump: `.mk-field + .mk-field { margin-top }` is gone, so `.mk-field` has no outer margin and a form that relied on it loses its spacing the day an app updates Blocks. New: `.mk-form` (flex column, `--mk-space-4` gap) and `.mk-form-row` (side-by-side grid, one column below 640px). To migrate an app:
+1. Find the forms: `grep -rn "mk-field\|<Field" src` (use `client/src`, `web/src` or `app` where the app has one; dfwtechies keeps its form in `app/components`), and your own CSS for `.mk-field + .mk-field` and `mk-field {` with a margin.
+2. Wrap adjacent fields in `<div className="mk-form">`, or give the parent a `gap`. Where the parent already had a gap *g*, the old spacing was *g* + 16px, so use that sum to keep the look, or accept 16px.
+3. Where a heading, hint or other element sat between fields, the old margin never applied there: leave that spacing alone.
+4. Drop your overrides that cancelled the margin (`.mk-field + .mk-field { margin-top: 0 }`, `.mk-field { margin: 0 }`, Tailwind `[&_.mk-field]:m-0` and the like). They do nothing now.
+5. Fields in a grid or flex row stop being pushed down 16px; check them.
+
+Found by scanning each app's pushed code on 2026-12-30 for two or more `Field` siblings next to each other (it can miss fields split across components, so run the grep):
+- **AutoDealer:** `src/components/SendForSignature.jsx:161` (`.sig-send`) and `:196` (`.sig-send-cobuyer`), `src/pages/admin/Countersign.jsx:39` (`.sig-send`). Flex columns with their own gap, so they had gap + 16px and get 16px tighter: raise the gap by 16px or accept it.
+- **switchboard:** `src/Apps.jsx:104` and `src/Services.jsx:71` (`.stack`, a 16px grid gap, so 32px before): same choice.
+- **vitals:** `src/pages/Settings.jsx:16` (a Panel with no gap) loses its spacing and needs `.mk-form`. `:151` and `:226` (`.v-runaway`, a grid with a 12px gap) line up better.
+- **TuroApp:** nothing to fix. Its sign-in is Blocks' `AuthGate`, so this release covers it. Drop the override at `client/src/index.css:134`.
+- **Project Hub:** the main web app and the extension share an override at `web/src/styles.css:65`: drop it. The smaller apps have no override and need a look: `keys/web/src/Dns.tsx:87`, `keys/web/src/KeyList.tsx:64`, `signin/web/src/Apps.tsx:73`, `signin/web/src/Google.tsx:64`, `updates/web/src/People.tsx:43` (all `grid gap-3`) and `portal/web/src/ProjectScreen.tsx:200` (`space-y-3`).
+- **dfwtechies:** only `ContactForm.tsx`, handled by DFW-020. It keeps its own 20px layout and does not use `.mk-form`.
+- **AppShelf, BigLoveInstall, SnagIt, Tock and edge-workspace-switcher:** scanned on 2026-12-30, no forms to change.
 
 **v0.124.0 Switchboard client.** No breaking changes. `@mn/blocks/server/switchboard`: `createSwitchboard({ url, token, secret, store })` sends email, Slack, alerts, texts and push through Switchboard, and keeps what it can't deliver in your database until it can. `pushSender` takes `deliver` in place of `serviceAccount`. Why: docs/decisions/switchboard.md.
 

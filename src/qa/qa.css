@@ -182,6 +182,8 @@
 
 /* ── forms ── */
 .mk-qa-form { display: flex; flex-direction: column; gap: var(--mk-space-4); max-width: 820px; }
+/* Fields sat 16px (the form's gap) plus the 16px field margin the kit used to add apart. */
+.mk-form.mk-qa-stack { gap: var(--mk-space-8); }
 .mk-qa-form-actions { display: flex; flex-wrap: wrap; gap: var(--mk-space-2); }
 .mk-qa-answer-form { display: flex; flex-direction: column; gap: var(--mk-space-3); margin-top: var(--mk-space-2); }
 .mk-qa-answer-form-inline { margin-top: 0; }

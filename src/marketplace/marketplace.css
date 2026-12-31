@@ -60,7 +60,10 @@
 
 .mk-mp-form { display: flex; flex-direction: column; gap: var(--mk-space-4); }
 .mk-mp-form .mk-select-wrap, .mk-mp-form .mk-select { width: 100%; }
-.mk-mp-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mk-space-3); }
+/* Rows sat 12px apart plus the 16px field margin the kit used to add, so the row gap keeps that 28px. */
+.mk-mp-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--mk-space-3) + var(--mk-space-4)) var(--mk-space-3); }
+/* Photos, Description and Notes sat 16px (gap) plus 16px (field margin) apart. */
+.mk-form.mk-mp-stack { gap: var(--mk-space-8); }
 .mk-mp-foot { display: flex; justify-content: flex-end; gap: var(--mk-space-2); width: 100%; }
 .mk-mp-photos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mk-space-2); }
 .mk-mp-photo { position: relative; width: 88px; height: 88px; overflow: hidden; border-radius: var(--mk-radius); background: var(--mk-surface-2); }

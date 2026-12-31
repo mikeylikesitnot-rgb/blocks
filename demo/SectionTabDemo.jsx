@@ -23,7 +23,7 @@ export function SectionTabDemo() {
         <Panel key={s.id} id={s.id} title={s.label} style={{ scrollMarginTop: 'var(--mk-space-4)' }}
           actions={<Button size="sm" variant="ghost" onClick={() => setFolded((f) => ({ ...f, [s.id]: !f[s.id] }))}>{folded[s.id] ? 'Open' : 'Fold'}</Button>}>
           {!folded[s.id] && (
-            <div style={{ display: 'grid', gap: 'var(--mk-space-3)' }}>
+            <div className="mk-form" style={{ gap: 'calc(var(--mk-space-3) + var(--mk-space-4))' }}>
               {s.fields.map((f) => <Field key={f} label={f}><Input defaultValue="" placeholder={f} /></Field>)}
             </div>
           )}

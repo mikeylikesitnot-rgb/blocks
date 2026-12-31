@@ -399,17 +399,19 @@ function QuestionForm({ initial, tags, onSubmit, onCancel, submitLabel }) {
   return (
     <form className="mk-qa-form" onSubmit={submit} noValidate>
       {formError && <Banner>{formError}</Banner>}
-      <Field label="Title" hint="One specific sentence, like you would say it to a colleague." error={errors.title}>
-        <Input value={title} maxLength={150} onChange={(e) => setTitle(e.target.value)} placeholder="How do I…?" />
-      </Field>
-      <Field label="Details" hint="What you tried, what happened, what you expected." error={errors.body}>
-        <div className={cx(errors.body && 'mk-qa-invalid')}>
-          <RichTextField value={body} onChange={setBody} disable={EDITOR_DISABLE} minRows={8} ariaLabel="Details" />
-        </div>
-      </Field>
-      <Field label="Tags" hint="Up to 5. Press Enter or comma after each." error={errors.tags} htmlFor={tagsId}>
-        <TagInput id={tagsId} value={tagList} onChange={setTagList} suggestions={tags} invalid={Boolean(errors.tags)} />
-      </Field>
+      <div className="mk-form mk-qa-stack">
+        <Field label="Title" hint="One specific sentence, like you would say it to a colleague." error={errors.title}>
+          <Input value={title} maxLength={150} onChange={(e) => setTitle(e.target.value)} placeholder="How do I…?" />
+        </Field>
+        <Field label="Details" hint="What you tried, what happened, what you expected." error={errors.body}>
+          <div className={cx(errors.body && 'mk-qa-invalid')}>
+            <RichTextField value={body} onChange={setBody} disable={EDITOR_DISABLE} minRows={8} ariaLabel="Details" />
+          </div>
+        </Field>
+        <Field label="Tags" hint="Up to 5. Press Enter or comma after each." error={errors.tags} htmlFor={tagsId}>
+          <TagInput id={tagsId} value={tagList} onChange={setTagList} suggestions={tags} invalid={Boolean(errors.tags)} />
+        </Field>
+      </div>
       <div className="mk-qa-form-actions">
         <Button type="submit" loading={saving}>{submitLabel}</Button>
         <Button variant="secondary" onClick={onCancel} disabled={saving}>Cancel</Button>

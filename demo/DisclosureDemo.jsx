@@ -61,7 +61,7 @@ export function DisclosureDemo() {
             </Disclosure>
           </div>
           <Disclosure summary="Server settings">
-            <div style={{ display: 'grid', gap: 12, maxWidth: 420 }}>
+            <div className="mk-form" style={{ gap: 'calc(var(--mk-space-3) + var(--mk-space-4))', maxWidth: 420 }}>
               <Field label="IMAP server" htmlFor="dd-host"><Input id="dd-host" placeholder="imap.example.com" /></Field>
               <Field label="Port" htmlFor="dd-port"><Input id="dd-port" inputMode="numeric" defaultValue="993" /></Field>
             </div>

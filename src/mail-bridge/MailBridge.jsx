@@ -113,6 +113,57 @@ function AccountForm({ open, account, data, client, onClose, onSaved }) {
   };
 
   const showAdvanced = advanced || form.provider === 'custom';
+  const whoFields = (
+    <>
+      <Field label="Email address" htmlFor="mb-email" error={errors.email}>
+        <Input id="mb-email" type="email" autoComplete="off" value={form.email} onChange={set('email')} invalid={!!errors.email} placeholder="support@example.com" />
+      </Field>
+      <Field label="Provider" htmlFor="mb-provider" error={errors.provider} hint={preset && !preset.blocked ? providerHint(preset) : undefined}>
+        <Select id="mb-provider" value={form.provider} onChange={set('provider')}>
+          {providers.map((p) => <option key={p.id} value={p.id}>{p.name}{p.blocked ? ' (not supported)' : ''}</option>)}
+        </Select>
+      </Field>
+    </>
+  );
+  const copyFields = (
+    <>
+      <Field label={preset?.appPassword === 'always' ? 'App password' : 'Password'} htmlFor="mb-password" error={errors.password}
+        hint={account ? 'Leave blank to keep the saved password.' : preset?.appPassword === '2fa' ? 'With 2-step sign-in on, use an app password.' : 'Stored encrypted on the server.'}>
+        <Input id="mb-password" type="password" autoComplete="new-password" value={form.password} onChange={set('password')} invalid={!!errors.password} />
+      </Field>
+      <Field label="Copy into Gmail account" htmlFor="mb-dest" error={errors.destinationId}>
+        <Select id="mb-dest" value={form.destinationId} onChange={set('destinationId')}>
+          <option value="">Pick a Gmail account…</option>
+          {destinations.map((d) => <option key={d.id} value={d.id}>{d.email}</option>)}
+        </Select>
+      </Field>
+      <Field label="Gmail label" htmlFor="mb-label" error={errors.label} hint="Added to every copied message. Leave blank for none.">
+        <Input id="mb-label" value={form.label} onChange={set('label')} invalid={!!errors.label} />
+      </Field>
+      <Field label="After a message is copied" htmlFor="mb-after" error={errors.moveTo}>
+        <Select id="mb-after" value={form.afterImport} onChange={set('afterImport')}>
+          {Object.entries(AFTER_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </Select>
+      </Field>
+      {form.afterImport === 'move' && (
+        <Field label="Folder to move it to" htmlFor="mb-move" error={errors.moveTo} hint="Created if it doesn't exist. Some hosts want INBOX.Name.">
+          <Input id="mb-move" value={form.moveTo} onChange={set('moveTo')} invalid={!!errors.moveTo} placeholder="Copied to Gmail" />
+        </Field>
+      )}
+      {!account && (
+        <Field label="On the first check, copy" htmlFor="mb-initial">
+          <Select id="mb-initial" value={form.initial} onChange={set('initial')}>
+            {Object.entries(INITIAL_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </Select>
+        </Field>
+      )}
+      {!account && form.initial === 'days' && (
+        <Field label="Days back" htmlFor="mb-days">
+          <Input id="mb-days" type="number" min="1" max="3650" value={form.initialDays} onChange={set('initialDays')} />
+        </Field>
+      )}
+    </>
+  );
   return (
     <Modal open={open} onClose={onClose} title={account ? `Edit ${account.name}` : 'Add a mailbox'} subtitle="New mail in this mailbox is copied into Gmail every few minutes."
       footer={(
@@ -124,62 +175,26 @@ function AccountForm({ open, account, data, client, onClose, onSaved }) {
         </div>
       )}>
       <form className="mk-mail-bridge-form" onSubmit={save} noValidate>
-        <Field label="Email address" htmlFor="mb-email" error={errors.email}>
-          <Input id="mb-email" type="email" autoComplete="off" value={form.email} onChange={set('email')} invalid={!!errors.email} placeholder="support@example.com" />
-        </Field>
-        <Field label="Provider" htmlFor="mb-provider" error={errors.provider} hint={preset && !preset.blocked ? providerHint(preset) : undefined}>
-          <Select id="mb-provider" value={form.provider} onChange={set('provider')}>
-            {providers.map((p) => <option key={p.id} value={p.id}>{p.name}{p.blocked ? ' (not supported)' : ''}</option>)}
-          </Select>
-        </Field>
-        {preset?.blocked && <Banner tone="warning">{preset.blocked}</Banner>}
-        <Field label={preset?.appPassword === 'always' ? 'App password' : 'Password'} htmlFor="mb-password" error={errors.password}
-          hint={account ? 'Leave blank to keep the saved password.' : preset?.appPassword === '2fa' ? 'With 2-step sign-in on, use an app password.' : 'Stored encrypted on the server.'}>
-          <Input id="mb-password" type="password" autoComplete="new-password" value={form.password} onChange={set('password')} invalid={!!errors.password} />
-        </Field>
-        <Field label="Copy into Gmail account" htmlFor="mb-dest" error={errors.destinationId}>
-          <Select id="mb-dest" value={form.destinationId} onChange={set('destinationId')}>
-            <option value="">Pick a Gmail account…</option>
-            {destinations.map((d) => <option key={d.id} value={d.id}>{d.email}</option>)}
-          </Select>
-        </Field>
-        <Field label="Gmail label" htmlFor="mb-label" error={errors.label} hint="Added to every copied message. Leave blank for none.">
-          <Input id="mb-label" value={form.label} onChange={set('label')} invalid={!!errors.label} />
-        </Field>
-        <Field label="After a message is copied" htmlFor="mb-after" error={errors.moveTo}>
-          <Select id="mb-after" value={form.afterImport} onChange={set('afterImport')}>
-            {Object.entries(AFTER_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </Select>
-        </Field>
-        {form.afterImport === 'move' && (
-          <Field label="Folder to move it to" htmlFor="mb-move" error={errors.moveTo} hint="Created if it doesn't exist. Some hosts want INBOX.Name.">
-            <Input id="mb-move" value={form.moveTo} onChange={set('moveTo')} invalid={!!errors.moveTo} placeholder="Copied to Gmail" />
-          </Field>
-        )}
-        {!account && (
-          <Field label="On the first check, copy" htmlFor="mb-initial">
-            <Select id="mb-initial" value={form.initial} onChange={set('initial')}>
-              {Object.entries(INITIAL_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </Select>
-          </Field>
-        )}
-        {!account && form.initial === 'days' && (
-          <Field label="Days back" htmlFor="mb-days">
-            <Input id="mb-days" type="number" min="1" max="3650" value={form.initialDays} onChange={set('initialDays')} />
-          </Field>
-        )}
+        {/* One stack, so a blocked provider's banner appearing never remounts the fields (and the Provider select keeps focus). */}
+        <div className="mk-form mk-mail-bridge-stack">
+          {whoFields}
+          {preset?.blocked && <Banner tone="warning" className="mk-mail-bridge-note">{preset.blocked}</Banner>}
+          {copyFields}
+        </div>
         <label className="mk-mail-bridge-check">
           <input type="checkbox" checked={form.neverSpam} onChange={set('neverSpam')} /> Never send copied mail to Gmail's Spam folder
         </label>
 
         <Disclosure summary="Server settings" open={showAdvanced} onToggle={setAdvanced}>
           <div className="mk-mail-bridge-advanced">
-            <Field label="Name" htmlFor="mb-name" hint="Shown in this list. Defaults to the address.">
-              <Input id="mb-name" value={form.name} onChange={set('name')} />
-            </Field>
-            <Field label="Username" htmlFor="mb-user" error={errors.username} hint="Usually the full email address.">
-              <Input id="mb-user" autoComplete="off" value={form.username} onChange={set('username')} placeholder={form.email} />
-            </Field>
+            <div className="mk-form mk-mail-bridge-stack">
+              <Field label="Name" htmlFor="mb-name" hint="Shown in this list. Defaults to the address.">
+                <Input id="mb-name" value={form.name} onChange={set('name')} />
+              </Field>
+              <Field label="Username" htmlFor="mb-user" error={errors.username} hint="Usually the full email address.">
+                <Input id="mb-user" autoComplete="off" value={form.username} onChange={set('username')} placeholder={form.email} />
+              </Field>
+            </div>
             <div className="mk-mail-bridge-row">
               <Field label="IMAP server" htmlFor="mb-host" error={errors.host}>
                 <Input id="mb-host" autoComplete="off" value={form.host} onChange={set('host')} invalid={!!errors.host} placeholder="imap.example.com" />

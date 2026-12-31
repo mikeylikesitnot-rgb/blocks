@@ -97,13 +97,15 @@ export function SetupStep({ setup, needCurrent = false, needPassword = false, bu
       </div>
       {copied === false && <p className="mk-2step-text">Couldn’t copy. Type this key into your app: <code className="mk-2step-key">{setup.secret}</code></p>}
       <p className="mk-hint mk-2step-center">On this phone? Use “Open in my app” instead of scanning.</p>
-      {needCurrent && (
-        <Field label="Code from your current app, or a recovery code"><CodeInput mode="either" value={current} onChange={setCurrent} /></Field>
-      )}
-      {needPassword && (
-        <Field label="Your password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
-      )}
-      <Field label={needCurrent ? 'Code from the new app' : 'Then type the code it shows'}><CodeInput value={code} onChange={setCode} /></Field>
+      <div className="mk-form">
+        {needCurrent && (
+          <Field label="Code from your current app, or a recovery code"><CodeInput mode="either" value={current} onChange={setCurrent} /></Field>
+        )}
+        {needPassword && (
+          <Field label="Your password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+        )}
+        <Field label={needCurrent ? 'Code from the new app' : 'Then type the code it shows'}><CodeInput value={code} onChange={setCode} /></Field>
+      </div>
       <div className="mk-2step-actions">
         <Button type="submit" loading={busy} disabled={busy || !ready}>{submitLabel || (needCurrent ? 'Move it' : 'Turn it on')}</Button>
         {onCancel && <Button variant="secondary" onClick={onCancel}>{cancelLabel}</Button>}
