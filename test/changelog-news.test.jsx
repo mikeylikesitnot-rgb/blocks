@@ -188,6 +188,7 @@ describe('Changelog grouped by week', () => {
     focus.mockRestore();
   });
   it('Spanish words, the Staff label only when asked, and undated entries last', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 28, 12), toFake: ['Date'] });
     render(<Changelog entries={LIST} group="week" toolbar={false} locale="es" showAudience />);
     expect(screen.getByText('Semana del 21 de dic')).toBeTruthy();
     expect(screen.getByText('Equipo')).toBeTruthy();
