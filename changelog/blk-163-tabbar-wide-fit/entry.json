@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-31",
+  "type": "fix",
+  "title": "Wide tab bar: page names show whole",
+  "summary": "On wide screens each tab in the bottom bar is as wide as its name and count, so names like Vehicles no longer get cut short."
+}

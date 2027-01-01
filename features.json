@@ -2053,6 +2053,24 @@
         "Under 640px the count stays on the icon as before.",
         "A Chrome test measures both (npm run test:browser)."
       ]
+    },
+    {
+      "id": "BLK-163",
+      "name": "Wide tab bar: whole page names",
+      "area": "UI",
+      "status": "live",
+      "priority": "medium",
+      "since": "2026-12-31",
+      "description": "In the wide tab bar each tab is as wide as its icon, name and count (strip up to 760px), so Vehicles 20 no longer shows as Vehi…. Found in AutoDealer AD-163.",
+      "branch": "tabbar-wide-fit",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null,
+      "acceptance": [
+        "At 1280px five tabs with names up to Appointments and counts up to 99+ show every name whole.",
+        "Tabs still shrink (and then shorten names) rather than scroll sideways when the strip is narrower than they need.",
+        "The Chrome test in test/tabbar-wide-browser.test.js measures it."
+      ]
     }
   ]
 }

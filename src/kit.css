@@ -774,6 +774,9 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
   .mk-tabbar-wide .mk-tabbar-icon { display: contents; }
   .mk-tabbar-wide .mk-tabbar-badge { position: static; order: 2; flex: none; }
   .mk-tabbar-wide .mk-tabbar-label { order: 1; }
+  /* Each tab as wide as its icon, name and count; equal shares cut "Vehicles 20" to "Vehi…" (BLK-163). */
+  .mk-tabbar-wide .mk-tabbar-list { max-width: 760px; }
+  .mk-tabbar-wide .mk-tabbar-list > li { flex: 1 1 auto; }
 }
 /* SidebarLayout tabsWide: the bar sits under the page column on wider screens too (BLK-158). */
 @media (min-width: 640px) {
