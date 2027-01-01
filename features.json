@@ -2035,6 +2035,24 @@
         "The README and demo show `.mk-form`. Tests cover the new classes and the migration. `npm run catalog` and `npm run verify` pass.",
         "The release notes carry the migration steps, the per-app list and the grep recipe. v0.147.0 is tagged for DFW-020."
       ]
+    },
+    {
+      "id": "BLK-162",
+      "name": "Wide tab bar: counts after the name",
+      "area": "UI",
+      "status": "live",
+      "priority": "medium",
+      "since": "2026-12-31",
+      "description": "In BottomTabBar wide (and SidebarLayout tabsWide) a count sits after the page name; on the icon a 2-digit count covered the name. Phones unchanged. Found in AutoDealer AD-163.",
+      "branch": "tabbar-badge-wide",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null,
+      "acceptance": [
+        "At 1280px a 1- to 3-character count (3, 20, 99+) sits after the page name, clear of the icon and the name.",
+        "Under 640px the count stays on the icon as before.",
+        "A Chrome test measures both (npm run test:browser)."
+      ]
     }
   ]
 }

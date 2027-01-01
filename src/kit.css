@@ -770,6 +770,10 @@ textarea.mk-input { height: auto; min-height: 96px; padding: var(--mk-space-2) v
   .mk-tabbar-wide .mk-tabbar-tab:hover { color: var(--mk-text); }
   .mk-tabbar-wide .mk-tabbar-current, .mk-tabbar-wide .mk-tabbar-current:hover { color: var(--mk-primary); background: var(--mk-sidebar-active, var(--mk-surface-2)); }
   .mk-tabbar-wide .mk-tabbar-current .mk-tabbar-icon::before { content: none; }
+  /* The count goes after the name, in line: on the icon a 2-digit count covered the name (BLK-162). */
+  .mk-tabbar-wide .mk-tabbar-icon { display: contents; }
+  .mk-tabbar-wide .mk-tabbar-badge { position: static; order: 2; flex: none; }
+  .mk-tabbar-wide .mk-tabbar-label { order: 1; }
 }
 /* SidebarLayout tabsWide: the bar sits under the page column on wider screens too (BLK-158). */
 @media (min-width: 640px) {

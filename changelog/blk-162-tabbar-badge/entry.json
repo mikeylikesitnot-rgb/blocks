@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-31",
+  "type": "fix",
+  "title": "Wide tab bar: counts no longer cover the page name",
+  "summary": "On wide screens the bottom tab bar shows a count after the page name (Vehicles 20) instead of on the icon, where a 2-digit count covered the name. Phones look the same."
+}

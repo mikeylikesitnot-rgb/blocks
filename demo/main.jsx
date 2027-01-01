@@ -141,7 +141,7 @@ function Demo() {
           </Panel>
           <Panel title="BottomTabBar wide" subtitle="wide: also on desktop, as a centred strip; phones keep the stacked tabs">
             <BottomTabBar wide value="leads" onChange={(v) => toast(String(v))} onMenu={() => toast('Menu')} menuLabel="More"
-              items={[{ value: 'home', label: 'Home', icon: <InboxIcon /> }, { value: 'leads', label: 'Leads', icon: <InboxIcon />, count: 3 }, { value: 'cars', label: 'Inventory', icon: <InboxIcon /> }, { value: 'chat', label: 'Chat', icon: <InboxIcon />, count: 'new', hot: true }]} />
+              items={[{ value: 'home', label: 'Home', icon: <InboxIcon /> }, { value: 'leads', label: 'Leads', icon: <InboxIcon />, count: 3 }, { value: 'cars', label: 'Inventory', icon: <InboxIcon />, count: 20 }, { value: 'chat', label: 'Chat', icon: <InboxIcon />, count: 'new', hot: true }]} />
           </Panel>
           <Panel title="Pinned tabs" subtitle="useTabPins + TabPinSettings: pin 3, the 4th is the page opened most; SidebarLayout pinTabs does this from the NavMenu">
             <PinnedTabsDemo />
