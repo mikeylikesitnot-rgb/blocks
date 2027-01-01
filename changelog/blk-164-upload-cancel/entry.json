@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-31",
+  "type": "improvement",
+  "title": "Attachments: cancel an upload, retry a failed one",
+  "summary": "A file that is still uploading can be removed with its X, and an upload that failed can be tried again with Retry."
+}

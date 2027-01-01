@@ -172,10 +172,10 @@ export type Theme = "system" | "light" | "dark";
 export function useTheme(): [Theme, (t: Theme) => void];
 export function ThemeSwitch(p: { className?: string; icons?: boolean; compact?: boolean }): ReactNode;
 
-export interface AttachmentItem { id: number | string; name: string; mime: string; size: number; url?: string; thumbUrl?: string; pending?: boolean; error?: string; preview?: boolean }
+export interface AttachmentItem { id: number | string; name: string; mime: string; size: number; url?: string; thumbUrl?: string; pending?: boolean; error?: string; retry?: boolean; preview?: boolean }
 export interface RejectedFile { file: File; reason: string }
 export function FileDrop(p: { onFiles: (files: File[]) => void; onReject?: (r: RejectedFile[]) => void; accept?: string[]; maxSize?: number; multiple?: boolean; disabled?: boolean; label?: string; hint?: string; compact?: boolean; className?: string }): ReactNode;
-export function AttachmentGrid<T extends AttachmentItem>(p: { items: T[]; onRemove?: (item: T) => void; removeLabel?: string; className?: string }): ReactNode;
+export function AttachmentGrid<T extends AttachmentItem>(p: { items: T[]; onRemove?: (item: T) => void; onRetry?: (item: T) => void; removeLabel?: string; className?: string }): ReactNode;
 export function checkFiles(files: File[], o?: { accept?: string[]; maxSize?: number }): { ok: File[]; rejected: RejectedFile[] };
 export function formatBytes(n: number): string;
 export function Lightbox(p: { open: boolean; onClose: () => void; src?: string; alt?: string; title?: ReactNode; footer?: ReactNode }): ReactNode;

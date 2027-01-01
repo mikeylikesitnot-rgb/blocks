@@ -2071,6 +2071,24 @@
         "Tabs still shrink (and then shorten names) rather than scroll sideways when the strip is narrower than they need.",
         "The Chrome test in test/tabbar-wide-browser.test.js measures it."
       ]
+    },
+    {
+      "id": "BLK-164",
+      "name": "AttachmentGrid: cancel an upload, Retry a failed one",
+      "area": "UI",
+      "status": "live",
+      "priority": "high",
+      "since": "2026-12-31",
+      "description": "An uploading file now shows its X (Cancel upload of <name>), so a hung one can be removed. A failed item marked retry: true shows Retry with onRetry. Found in Project Hub PH-690: a stuck screenshot upload kept Send on Uploading… with no way out.",
+      "branch": "upload-cancel",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null,
+      "acceptance": [
+        "With onRemove, an item still uploading shows a full-strength X named Cancel upload of <name>, as a thumbnail or a file row.",
+        "With onRetry, a failed item marked retry shows Retry, named Retry <name>; a refused item without retry, or a grid without onRetry, shows none.",
+        "The Attachments demo shows both: a file named hang.* fails after 3 s and Retry brings it back."
+      ]
     }
   ]
 }

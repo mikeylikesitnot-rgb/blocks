@@ -10,7 +10,8 @@ import { XIcon, PaperclipIcon, FileIcon, SpinnerIcon, AlertIcon } from './icons.
      usePasteFiles(panelRef, add);                   // ⌘V a screenshot anywhere in the panel
      <FileDrop onFiles={add} accept={ACCEPT} maxSize={20e6} onReject={(r) => toast.error(r[0].reason)} />
      <AttachmentGrid items={files} onRemove={remove} />
-   Item shape: { id, name, size, mime, url, thumbUrl?, pending?, error?, preview? }.
+   Item shape: { id, name, size, mime, url, thumbUrl?, pending?, error?, retry?, preview? }.
+   retry: true on a failed item shows Retry (with onRetry), e.g. an upload that timed out; not for a refused file.
    preview: false keeps an image the browser can't show (HEIC in Chrome) as a download row. */
 
 /** "1.4 MB", "820 KB", "12 B". */
@@ -163,9 +164,10 @@ export function Lightbox({ open, onClose, src, alt = '', title, footer }) {
 
 /**
  * Images as thumbnails (click → Lightbox), other files as rows that download.
- * onRemove(item) shows a remove button on each; the app confirms.
+ * onRemove(item) shows a remove button on each, also on one still uploading (the app cancels it); the app confirms.
+ * onRetry(item) shows Retry on a failed item marked `retry`.
  */
-export function AttachmentGrid({ items = [], onRemove, removeLabel = 'Remove', className = '' }) {
+export function AttachmentGrid({ items = [], onRemove, onRetry, removeLabel = 'Remove', className = '' }) {
   const [open, setOpen] = useState(null);
   if (!items.length) return null;
   const thumb = (a) => !a.error && (a.preview ?? isImage(a.mime));
@@ -173,8 +175,11 @@ export function AttachmentGrid({ items = [], onRemove, removeLabel = 'Remove', c
   const files = items.filter((a) => !thumb(a));
   const shown = open && items.find((a) => a.id === open);
 
-  const remove = (a) => onRemove && !a.pending && (
-    <Button variant="ghost" size="xs" icon={XIcon} label={`${removeLabel} ${a.name}`} className="mk-att-remove" onClick={() => onRemove(a)} />
+  const remove = (a) => onRemove && (
+    <Button variant="ghost" size="xs" icon={XIcon} label={a.pending ? `Cancel upload of ${a.name}` : `${removeLabel} ${a.name}`} className="mk-att-remove" onClick={() => onRemove(a)} />
+  );
+  const retry = (a) => onRetry && a.error && a.retry && (
+    <Button variant="ghost" size="xs" aria-label={`Retry ${a.name}`} className="mk-att-retry" onClick={() => onRetry(a)}>Retry</Button>
   );
 
   return (
@@ -201,6 +206,7 @@ export function AttachmentGrid({ items = [], onRemove, removeLabel = 'Remove', c
                 ? <a className="mk-att-name" href={a.url} download={a.name}>{a.name}</a>
                 : <span className="mk-att-name">{a.name}</span>}
               <span className="mk-att-meta">{a.error || formatBytes(a.size)}</span>
+              {retry(a)}
               {remove(a)}
             </li>
           ))}

@@ -124,12 +124,29 @@ describe('AttachmentGrid', () => {
     const dlg = screen.getByRole('dialog');
     expect(dlg.querySelector('img').getAttribute('src')).toBe('/f/1');
   });
-  it('remove calls back with the item; none while pending', () => {
+  it('remove calls back with the item', () => {
     const onRemove = vi.fn();
-    render(<AttachmentGrid items={[...items, { id: 3, name: 'up.png', mime: 'image/png', size: 1, pending: true }]} onRemove={onRemove} />);
+    render(<AttachmentGrid items={items} onRemove={onRemove} />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove server.log' }));
     expect(onRemove).toHaveBeenCalledWith(items[1]);
-    expect(screen.queryByRole('button', { name: 'Remove up.png' })).toBeNull();
+  });
+  it('an upload still going can be cancelled, as an image or a file row', () => {
+    const onRemove = vi.fn();
+    const up = [{ id: 3, name: 'up.png', mime: 'image/png', size: 1, pending: true }, { id: 4, name: 'up.log', mime: 'text/plain', size: 1, pending: true }];
+    render(<AttachmentGrid items={up} onRemove={onRemove} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel upload of up.png' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel upload of up.log' }));
+    expect(onRemove.mock.calls).toEqual([[up[0]], [up[1]]]);
+  });
+  it('Retry shows only on a failed file marked retry, with onRetry', () => {
+    const onRetry = vi.fn();
+    const failed = [{ id: 5, name: 'hung.png', mime: 'image/png', size: 1, error: 'Upload timed out', retry: true }, { id: 6, name: 'big.zip', mime: 'application/zip', size: 1, error: 'Too big' }];
+    const { rerender } = render(<AttachmentGrid items={failed} onRetry={onRetry} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry hung.png' }));
+    expect(onRetry).toHaveBeenCalledWith(failed[0]);
+    expect(screen.queryByRole('button', { name: 'Retry big.zip' })).toBeNull();
+    rerender(<AttachmentGrid items={failed} />);
+    expect(screen.queryByRole('button', { name: 'Retry hung.png' })).toBeNull();
   });
   it('preview: false shows an image as a download row (HEIC outside Safari)', () => {
     render(<AttachmentGrid items={[{ id: 9, name: 'IMG_1.HEIC', mime: 'image/heic', size: 10, url: '/f/9', preview: false }]} />);

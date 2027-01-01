@@ -171,7 +171,7 @@ const AREAS = [
   { title: 'Attachments', sub: '', items: [
     { name: 'FileDrop', does: 'Drop zone with an "Add files" button; rejected files (type or size) go to onReject. UI only: the app uploads.', props: 'onFiles(files), onReject([{file,reason}]), accept [\'image/*\', \'.log\'], maxSize, multiple, disabled, label, hint, compact' },
     { name: 'usePasteFiles', also: ['filesFromPaste', 'nameClipboardFile'], does: 'Paste a screenshot or file anywhere inside a panel; text fields keep pasted text; clipboard images get a dated name; onText gets pasted plain text (no files, not into a text field).', props: '(ref | null, onFiles, {enabled, onText(text)})' },
-    { name: 'AttachmentGrid', does: 'Images as thumbnails that open a Lightbox, other files as download rows; optional remove button.', props: 'items [{id,name,size,mime,url,thumbUrl,pending,error,preview}], onRemove(item), removeLabel' },
+    { name: 'AttachmentGrid', does: 'Images as thumbnails that open a Lightbox, other files as download rows; optional remove button (also cancels one still uploading) and Retry.', props: 'items [{id,name,size,mime,url,thumbUrl,pending,error,retry,preview}], onRemove(item), onRetry(item) (on a failed item marked retry), removeLabel' },
     { name: 'Lightbox', does: 'Full-size image in a modal (bottom sheet on phones).', props: 'open, onClose, src, alt, title, footer' },
     { name: 'checkFiles', also: ['fileAccepted', 'formatBytes', 'isImage'], does: 'File helpers: split into ok/rejected by type and size, match an accept list, "1.4 MB" sizes, image mime check.', props: '(files, {accept, maxSize}) -> {ok, rejected}' },
   ] },

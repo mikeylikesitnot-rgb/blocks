@@ -17,9 +17,16 @@ export function AttachmentsDemo() {
   const add = (files) => {
     const fresh = files.map((f, i) => ({ id: `${Date.now()}-${i}`, name: f.name, mime: f.type, size: f.size, url: URL.createObjectURL(f), pending: true }));
     setItems((xs) => [...xs, ...fresh]);
-    setTimeout(() => setItems((xs) => xs.map((x) => (fresh.some((n) => n.id === x.id) ? { ...x, pending: false } : x))), 700);
+    // A file named like "hang.png" never finishes, to show Cancel and then Retry.
+    const finish = (x) => (/hang/i.test(x.name) ? { ...x, pending: false, error: 'Upload timed out', retry: true } : { ...x, pending: false });
+    setTimeout(() => setItems((xs) => xs.map((x) => (fresh.some((n) => n.id === x.id) ? finish(x) : x))), 3000);
+  };
+  const retry = (a) => {
+    setItems((xs) => xs.map((x) => (x.id === a.id ? { ...x, error: undefined, retry: false, pending: true } : x)));
+    setTimeout(() => setItems((xs) => xs.map((x) => (x.id === a.id ? { ...x, pending: false } : x))), 1500);
   };
   const remove = async (a) => {
+    if (a.pending || a.error) return setItems((xs) => xs.filter((x) => x.id !== a.id));
     if (await confirm({ title: `Remove ${a.name}?`, confirmLabel: 'Remove', danger: true })) setItems((xs) => xs.filter((x) => x.id !== a.id));
   };
 
@@ -28,7 +35,7 @@ export function AttachmentsDemo() {
       <Panel title="Attachments" subtitle="Drop files, pick them, or paste a screenshot (⌘V) anywhere in this panel — even while typing below.">
         <div style={{ display: 'grid', gap: 12 }}>
           <Field label="Steps, expected, actual"><Textarea rows={3} placeholder="Paste a screenshot here too" /></Field>
-          <AttachmentGrid items={items} onRemove={remove} />
+          <AttachmentGrid items={items} onRemove={remove} onRetry={retry} />
           <FileDrop onFiles={add} onReject={(r) => toast.error(r[0].reason)} accept={ACCEPT} maxSize={20e6} />
           <PasteHook target={panel} onFiles={add} />
         </div>

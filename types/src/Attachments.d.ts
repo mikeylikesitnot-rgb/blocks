@@ -55,11 +55,13 @@ export function Lightbox({ open, onClose, src, alt, title, footer }?: {
 }): import("react").JSX.Element;
 /**
  * Images as thumbnails (click → Lightbox), other files as rows that download.
- * onRemove(item) shows a remove button on each; the app confirms.
+ * onRemove(item) shows a remove button on each, also on one still uploading (the app cancels it); the app confirms.
+ * onRetry(item) shows Retry on a failed item marked `retry`.
  */
-export function AttachmentGrid({ items, onRemove, removeLabel, className }?: {
+export function AttachmentGrid({ items, onRemove, onRetry, removeLabel, className }?: {
     items?: any[];
     onRemove?: any;
+    onRetry?: any;
     removeLabel?: string;
     className?: string;
 }): import("react").JSX.Element;
