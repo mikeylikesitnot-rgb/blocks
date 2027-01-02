@@ -1,0 +1,6 @@
+{
+  "date": "2027-01-01",
+  "type": "improvement",
+  "title": "Menus: a shortcut letter runs its item",
+  "summary": "In an open menu, pressing the letter shown next to an item (like E for Archive) now runs it instead of only moving to it."
+}

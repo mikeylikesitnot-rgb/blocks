@@ -4,7 +4,8 @@
  * items: [{ label, onClick, danger?, disabled?, hidden?, icon? }] and 'sep' for a divider, plus
  * everything Menu takes: shortcut, checked/radio, keepOpen, { heading }, and items (a submenu).
  * Closes on a pick, Esc (handled here, so a Modal around it stays open), Tab
- * or a click outside. Opening focuses the first item; ↑ ↓ Home End move, letters jump, → and ← open
+ * or a click outside. Opening focuses the first item; ↑ ↓ Home End move, a one-letter
+ * shortcut runs its item, other letters jump, → and ← open
  * and close submenus. `pages` as on Menu.
  * An icon-only `label` needs `ariaLabel` and usually `caret={false}`.
  * The menu is a Popover: never clipped by a scrolling parent, flipped above the button near the

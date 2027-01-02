@@ -112,8 +112,12 @@ function MenuLevel({
     if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const now = Date.now();
       const t = typed.current;
-      t.text = now - t.at > TYPE_RESET ? e.key.toLowerCase() : t.text + e.key.toLowerCase();
+      const fresh = now - t.at > TYPE_RESET;
+      t.text = fresh ? e.key.toLowerCase() : t.text + e.key.toLowerCase();
       t.at = now;
+      // A one-key shortcut hint runs its item, unless the key carries on a word being typed ("de" for Delete).
+      const hinted = fresh && shown.find((it) => isAction(it) && !it.disabled && it.shortcut?.length === 1 && it.shortcut.toLowerCase() === t.text);
+      if (hinted) { e.preventDefault(); e.stopPropagation(); t.at = 0; pick(hinted, shown.indexOf(hinted)); return; }
       const name = (el) => (el.querySelector('.mk-menu-label')?.textContent || '').trim().toLowerCase();
       // "ddd" cycles through the D items; "de" narrows to the item starting "de".
       const q = /^(.)\1+$/.test(t.text) ? t.text[0] : t.text;
@@ -222,7 +226,7 @@ function MenuLevel({
  *   items: [{ label, onClick, icon?, danger?, disabled?, hidden?, shortcut?, keepOpen?,
  *             checked? (a check item), radio? (with checked: a radio item),
  *             items? (a submenu: same shape) } | { heading } | 'sep']
- * Keys: ↑ ↓ Home End, letters jump, → opens a submenu, ← or Esc closes one level, Tab closes all.
+ * Keys: ↑ ↓ Home End, a one-letter `shortcut` runs its item, other letters jump, → opens a submenu, ← or Esc closes one level, Tab closes all.
  * Submenus fly out to the side, or open as a page with a Back row on touch screens and under
  * 640px (`pages`: 'auto' | true | false). Picking an item closes the menu (onClose('pick')) then
  * runs its onClick; `keepOpen` items stay open (ticking several boxes).

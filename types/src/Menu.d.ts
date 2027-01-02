@@ -10,7 +10,7 @@ export function inTriangle(q?: any, a?: any, b?: any, c?: any): boolean;
  *   items: [{ label, onClick, icon?, danger?, disabled?, hidden?, shortcut?, keepOpen?,
  *             checked? (a check item), radio? (with checked: a radio item),
  *             items? (a submenu: same shape) } | { heading } | 'sep']
- * Keys: ↑ ↓ Home End, letters jump, → opens a submenu, ← or Esc closes one level, Tab closes all.
+ * Keys: ↑ ↓ Home End, a one-letter `shortcut` runs its item, other letters jump, → opens a submenu, ← or Esc closes one level, Tab closes all.
  * Submenus fly out to the side, or open as a page with a Back row on touch screens and under
  * 640px (`pages`: 'auto' | true | false). Picking an item closes the menu (onClose('pick')) then
  * runs its onClick; `keepOpen` items stay open (ticking several boxes).

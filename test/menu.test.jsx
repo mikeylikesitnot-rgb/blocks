@@ -123,6 +123,29 @@ describe('MenuButton items', () => {
     expect(screen.getAllByRole('menu')).toHaveLength(2);
   });
 
+  it("an item's one-letter shortcut runs it and closes the menu; a letter continuing a typed word still jumps", () => {
+    const spy = { archive: vi.fn() };
+    const btn = open({ spy });
+    key('E');
+    expect(spy.archive).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(focused()).toBe(btn);
+    fireEvent.click(btn);
+    key('d'); key('e');
+    expect(focused().textContent).toBe('Delete');
+    expect(spy.archive).toHaveBeenCalledTimes(1);
+  });
+
+  it('a shortcut on a disabled item or in a folded submenu does nothing', () => {
+    const spy = { a: vi.fn(), b: vi.fn() };
+    render(<MenuButton label="Actions" items={[{ label: 'Pin', shortcut: 'P', disabled: true, onClick: spy.a }, { label: 'More', items: [{ label: 'Rename', shortcut: 'R', onClick: spy.b }] }]} />);
+    fireEvent.click(screen.getByRole('button', { name: /Actions/ }));
+    key('p'); key('r');
+    expect(spy.a).not.toHaveBeenCalled();
+    expect(spy.b).not.toHaveBeenCalled();
+    expect(screen.getByRole('menu')).toBeTruthy();
+  });
+
   it('pressing the same letter again cycles through the items starting with it', () => {
     open();
     key('d'); expect(focused().textContent).toBe('Duplicate');

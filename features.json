@@ -2258,6 +2258,19 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-178",
+      "name": "Menu: a one-letter shortcut runs its item",
+      "area": "UI",
+      "status": "building",
+      "priority": "medium",
+      "since": null,
+      "description": "In an open Menu (MenuButton, ContextMenu), pressing an item's one-letter `shortcut` (E, P, R) runs it and closes the menu, as the hint promises. Other letters still jump (typeahead), and a letter that continues a word being typed (\"de\" for Delete) still jumps. Disabled items and items inside a closed submenu don't run. For Project Hub's chat row ⋯ (Rename R, Pin P, Archive E).",
+      "branch": "menu-shortcut-keys",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }
