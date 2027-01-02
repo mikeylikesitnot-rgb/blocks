@@ -2299,6 +2299,19 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-180",
+      "name": "apps.mjs health: computer health checks",
+      "area": "Ops",
+      "status": "live",
+      "priority": "high",
+      "since": "2027-01-02",
+      "description": "ops/health.mjs and `apps.mjs health --json` for Project Hub's Apps page (PH-755): one short read-only script per check (exit 0 ok, 3 not installed, else attention) for macOS and Windows, run side by side, each in its own process group with a timeout. Checks with a Fix are TOOLS entries; Homebrew's Fix upgrades formulae except node and tailscale (the runner's runtime and its link to the Hub). macOS 27 no longer writes LastRecommendedUpdatesAvailable, so system updates count RecommendedUpdates.",
+      "branch": "computer-health",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

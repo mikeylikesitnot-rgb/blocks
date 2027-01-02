@@ -3,6 +3,7 @@
  * Install and update Michael's own apps on this computer (Mac or Windows) from one list.
  *
  *   node ops/apps.mjs status  [name|all] [--json]
+ *   node ops/apps.mjs health  [--json]   (computer health: updates, Xcode, SSH, toolchain; see health.mjs)
  *   node ops/apps.mjs install <name|all> [--force] [--json]
  *   node ops/apps.mjs update  [name|all] [--force] [--json]
  *   options: --manifest <file> (default ops/apps.json next to this script), --apps-dir <dir>,
@@ -40,11 +41,12 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareVersions, pickAsset } from '../server/desktopUpdate.js';
+import { capture, checkHealth, HEALTH_TOOLS } from './health.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** Env for anything we start: ELECTRON_RUN_AS_NODE (set by VS Code's terminal) makes Electron apps quit silently. */
 export function launchEnv(env = process.env) { const { ELECTRON_RUN_AS_NODE, ...rest } = env; return rest; }
-export const COMMANDS = ['status', 'install', 'update', 'check-folder', 'open', 'fix'];
+export const COMMANDS = ['status', 'install', 'update', 'check-folder', 'open', 'fix', 'health'];
 export const KINDS = ['electron-release', 'script-repo', 'code-repo'];
 
 export function loadManifest(file = join(HERE, 'apps.json')) {
@@ -157,6 +159,7 @@ export const TOOLS = {
   msvc: { label: 'VS C++ Build Tools',
     check: { win32: ['C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe', ['-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath']] },
     fix: { win32: 'winget install Microsoft.VisualStudio.2022.BuildTools --override "--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --quiet"' } },
+  ...HEALTH_TOOLS,
 };
 /** Folders a tool installed by `fix` lands in, added to PATH (after what's there) for checks and fix steps. */
 export function toolPath(path = '', platform = process.platform, home = homedir(), has = existsSync, env = process.env) {
@@ -233,6 +236,7 @@ export function createApps({
   // show it live and keep it as the run's log. Off, it is captured and only its error line is kept.
   stream = false,
   folders = {},
+  check = capture,
 } = {}) {
   // Each tool is looked up at most once per run. vswhere prints the install path; empty means not there.
   const seen = new Map();
@@ -240,7 +244,7 @@ export function createApps({
     if (!seen.has(id)) {
       const c = TOOLS[id]?.check?.[platform];
       let ok = false;
-      if (c) { try { const out = sh(c[0], c[1], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000, env: { ...process.env, PATH: toolPath(process.env.PATH, platform) } }); ok = id !== 'msvc' || String(out ?? '').trim() !== ''; } catch { ok = false; } }
+      if (c) { try { const out = sh(c[0], c[1], { stdio: ['ignore', 'pipe', 'pipe'], timeout: TOOLS[id].timeout ?? 15_000, env: { ...process.env, PATH: toolPath(process.env.PATH, platform) } }); ok = id !== 'msvc' || String(out ?? '').trim() !== ''; } catch { ok = false; } }
       if (ok && id === 'gh-auth') ok = tokenWorks();
       seen.set(id, ok);
     }
@@ -513,11 +517,17 @@ export function createApps({
       if (r.code !== 0) return { ...base, ok: false, action: 'failed', note: firstLine({ stderr: r.lines.join('\n') }) };
     }
     seen.delete(id);
-    if (!hasTool(id)) return { ...base, ok: false, action: 'failed', note: `${tool.label} still isn't found after the fix; restart the apps agent, then Check now` };
+    if (!hasTool(id)) {
+      const note = Object.hasOwn(HEALTH_TOOLS, id) ? `${tool.label} still needs attention after the fix; Check now shows what's left` : `${tool.label} still isn't found after the fix; restart the apps agent, then Check now`;
+      return { ...base, ok: false, action: 'failed', note };
+    }
     return { ...base, ok: true, action: 'fixed', note: null };
   }
 
-  return { status, act, checkFolder, openFolder, computer, fix, dir };
+  /** health: every check in HEALTH_CHECKS for this OS, with what it printed (health.mjs). */
+  const health = () => checkHealth({ platform, tools: TOOLS, run: (cmd, args, { timeout }) => check(cmd, args, { timeout, env: { ...launchEnv(), PATH: toolPath(process.env.PATH, platform) } }) });
+
+  return { status, act, checkFolder, openFolder, computer, fix, health, dir };
 }
 
 /** The line that says what went wrong: the first one that looks like an error, else the last real one. Never
@@ -569,6 +579,14 @@ export function main(argv = process.argv.slice(2)) {
       if (json) console.log(JSON.stringify({ platform: process.platform, apps: [row] }, null, 2));
       else console.log(`${r.about}: ${r.ok ? (r.action === 'skipped' ? 'already there' : 'fixed') : `failed: ${r.note}`}`);
       return r.ok ? 0 : 1;
+    });
+  }
+  if (command === 'health') {
+    if (words.length !== 1) return bad('health takes no app name');
+    return createApps({ log: () => {} }).health().then((checks) => {
+      if (json) console.log(JSON.stringify({ platform: process.platform, health: checks }, null, 2));
+      else for (const c of checks) console.log(`${c.state === 'ok' ? 'ok ' : c.state === 'absent' ? ' - ' : ' ! '} ${c.label}: ${c.detail ?? ''}${c.state === 'attention' && c.fix ? `  (${c.fix})` : ''}`);
+      return 0;
     });
   }
   if (command === 'install' && !name) return bad('install <name|all>');

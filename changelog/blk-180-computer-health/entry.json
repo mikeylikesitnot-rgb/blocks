@@ -1,0 +1,6 @@
+{
+  "date": "2027-01-02",
+  "type": "feature",
+  "title": "Computer health checks for the Apps page",
+  "summary": "apps.mjs health lists what a Mac or Windows PC needs for work: system and package updates, Xcode, an SSH key that GitHub accepts, Node, Docker, Tailscale, disk space and more, with how to fix each."
+}
