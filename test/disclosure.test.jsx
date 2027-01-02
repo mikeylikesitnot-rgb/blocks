@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
 import { useState } from 'react';
 import { Accordion, Disclosure } from '../src/index.js';
 
@@ -160,3 +161,21 @@ describe('Accordion', () => {
     expect(details('Financing').open).toBe(false);
   });
 });
+
+describe('Disclosure styles', () => {
+  const chevronOrder = (title) => getComputedStyle(screen.getByText(title).closest('summary').querySelector('.mk-disclosure-chevron')).order;
+  it('an inline Disclosure inside a plain or card one keeps its chevron first; the outer row keeps it last', () => {
+    const style = document.createElement('style');
+    style.textContent = readFileSync('src/kit.css', 'utf8');
+    document.head.appendChild(style);
+    try {
+      for (const look of ['plain', 'card']) {
+        render(<Disclosure look={look} defaultOpen summary={`Outer ${look}`}><Disclosure summary={`Inner ${look}`}>x</Disclosure></Disclosure>);
+        expect(chevronOrder(`Outer ${look}`)).toBe('3');
+        expect(chevronOrder(`Inner ${look}`)).not.toBe('3');
+        cleanup();
+      }
+    } finally { style.remove(); }
+  });
+});
+

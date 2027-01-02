@@ -1,0 +1,6 @@
+{
+  "date": "2027-01-02",
+  "type": "fix",
+  "title": "Folding rows: a toggle inside another keeps its arrow in front",
+  "summary": "A small fold-out inside a card or plain row, like \"› 2 done\", now shows its arrow before its words instead of after them."
+}

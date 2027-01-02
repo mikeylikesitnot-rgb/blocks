@@ -43,6 +43,7 @@ Before the review:
 
 ## Done
 
+- 2027-01-02: v0.150.1 Disclosure (BLK-179): an inline Disclosure inside a card or plain one keeps its chevron before its title; the card and plain rows keep theirs at the end.
 - 2026-12-30: v0.147.0 Form spacing (BLK-161, DFW-020): fields have no margin; `.mk-form` stacks them with a gap and `.mk-form-row` puts them side by side. An app that relied on the old `.mk-field + .mk-field` margin wraps its stacked fields or gives the parent a gap; the steps and per-app list are in the README.
 - 2026-12-30: v0.143.0 ThemeSwitch thumb (BLK-157): drag it with a mouse, pen or finger; it follows the pointer and snaps to Auto, Light or Dark on release. Clicks and keys work as before.
 - 2026-12-30: v0.142.1 the rate limiter uses express-rate-limit's named import; its default export goes in the next major version, and 8.7.6 logs a notice about it

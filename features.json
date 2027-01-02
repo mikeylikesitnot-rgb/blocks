@@ -2286,6 +2286,19 @@
       "spec": null,
       "mockup": null,
       "fromRequest": null
+    },
+    {
+      "id": "BLK-179",
+      "name": "Disclosure: a nested inline toggle keeps its chevron first",
+      "area": "UI",
+      "status": "live",
+      "priority": "low",
+      "since": "2027-01-02",
+      "description": "The card and plain looks put their chevron at the row's end with a descendant selector, so an inline Disclosure inside one also got its chevron after its title (\"2 done \u203a\" in Project Hub's summary card). The rule now reaches only the row's own summary.",
+      "branch": "disclosure-chevron",
+      "spec": null,
+      "mockup": null,
+      "fromRequest": null
     }
   ]
 }

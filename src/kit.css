@@ -1041,7 +1041,7 @@ body:has(.mk-tabbar-wide:not(.mk-tabbar-hidden)) .mk-toasts { bottom: calc(57px 
 /* card / plain: full-width rows, chevron at the far end */
 .mk-disclosure-card > .mk-disclosure-summary, .mk-disclosure-plain > .mk-disclosure-summary { min-height: 48px; padding: var(--mk-space-3) var(--mk-space-4); }
 .mk-disclosure-plain > .mk-disclosure-summary { padding-inline: 0; }
-.mk-disclosure-card .mk-disclosure-chevron, .mk-disclosure-plain .mk-disclosure-chevron { order: 3; }
+.mk-disclosure-card > .mk-disclosure-summary > .mk-disclosure-chevron, .mk-disclosure-plain > .mk-disclosure-summary > .mk-disclosure-chevron { order: 3; }
 .mk-disclosure-card > .mk-disclosure-summary:hover { background: var(--mk-surface-2); }
 .mk-disclosure-card > .mk-disclosure-summary:focus-visible { outline: none; border-radius: 0; box-shadow: inset 0 0 0 2px var(--mk-focus); }
 .mk-disclosure-card > .mk-disclosure-body { padding: 0 var(--mk-space-4) var(--mk-space-4); }

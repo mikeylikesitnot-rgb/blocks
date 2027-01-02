@@ -44,7 +44,7 @@ export function DisclosureDemo() {
         <Accordion look="plain" items={filters} saveKey="demo.accordion.filters" defaultOpen={['make']} />
       </Panel>
 
-      <Panel title="Settings" subtitle="Single Disclosure rows in a card, and an inline toggle for rarely used fields.">
+      <Panel title="Settings" subtitle="Single Disclosure rows in a card (one with an inline toggle inside), and an inline toggle for rarely used fields.">
         <div style={{ display: 'grid', gap: 16 }}>
           <div className="mk-accordion mk-accordion-card">
             <Disclosure look="card" summary="Notifications" meta={notify === 'off' ? 'Off' : notify === 'daily' ? 'Daily digest' : 'Right away'}>
@@ -55,6 +55,11 @@ export function DisclosureDemo() {
                   <option value="off">Never</option>
                 </Select>
               </Field>
+            </Disclosure>
+            <Disclosure look="card" summary="Activity" meta="2 done">
+              <Disclosure summary="Show the finished steps">
+                <p style={{ margin: 0, color: 'var(--mk-muted)' }}>Picture zoom shipped. Deploy live.</p>
+              </Disclosure>
             </Disclosure>
             <Disclosure look="card" summary="Danger zone">
               <p style={{ margin: 0, color: 'var(--mk-muted)' }}>Deleting the account removes every listing and lead. This can't be undone.</p>
