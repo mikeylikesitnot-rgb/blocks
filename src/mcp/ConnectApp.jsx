@@ -12,18 +12,22 @@ import './mcp.css';
 
 const requestFromPage = () => (typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('request') || '');
 const go = (url) => window.location.assign(url);
+// The server's no-framing headers only hold when its router is mounted before the app's static files; this is the page's own check.
+const framed = () => typeof window !== 'undefined' && window.top !== window.self;
 
 /**
  * api: mcpClient() (or a fake with consentInfo, answerConsent). loginHref: where to sign in when there's no session;
  * come back to this same address afterwards. appName: this app's name ("Use Acme as you?").
  */
 export function ConnectApp({ api, loginHref, appName = 'this app', request = requestFromPage(), onRedirect = go, className }) {
-  const [state, setState] = useState(request ? { status: 'loading' } : { status: 'error', message: 'This page is opened by an app asking to connect. Start from that app.' });
+  const [state, setState] = useState(() => (framed()
+    ? { status: 'error', message: 'This page can’t be shown inside another page. Open it in its own tab.' }
+    : request ? { status: 'loading' } : { status: 'error', message: 'This page is opened by an app asking to connect. Start from that app.' }));
   const [scope, setScope] = useState('read');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!request) return;
+    if (!request || framed()) return;
     api.consentInfo(request).then(
       (info) => { setState({ status: 'ready', info }); setScope(info.scope); },
       (err) => setState(err.status === 401 ? { status: 'signin' } : { status: 'error', message: err.message }),

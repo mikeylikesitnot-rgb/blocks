@@ -29,8 +29,9 @@ in the create response and nowhere else. Stores take hashes in and never give on
   `Authorization` header: a token that could mint tokens or approve connections could outlive its own revocation.
 - Each person manages their own tokens; `isAdmin` sees and revokes everyone's. Someone else's token is "not found".
 - `revokeAllFor(userId)` revokes every token and connection and spends unused sign-in codes. createAuth's
-  `onPasswordChange` hook is where an app calls it, so a password reset locks out a stolen token as well as a
-  stolen cookie. The hook is opt-in: createAuth's behaviour without it is unchanged.
+  `onSignOutEverywhere(user, {why})` hook is where an app calls it; it runs after a password change and after an
+  admin's Reset code, so either locks out a stolen token as well as a stolen cookie. A plain logout doesn't call
+  it. The hook is opt-in: createAuth's behaviour without it is unchanged.
 
 ## Last used, and from where
 
@@ -38,8 +39,9 @@ in the create response and nowhere else. Stores take hashes in and never give on
 token turning up somewhere new is what's worth seeing. Private, loopback and carrier-grade NAT addresses never
 replace a real one (the loopback API forwards the caller's address in `X-Forwarded-For`; set `trust proxy` so
 `req.ip` reads it). The place comes from `locate(ip)`, off by default; `ipinfoLocate()` asks ipinfo.io in the
-background, so a request never waits. That sends the address (never the token) to ipinfo. A failed lookup is a
-warning in the log and leaves the address showing alone. It is a hint, not a security control.
+background, so a request never waits, and keeps the last 500 places in memory. That sends the address (never the
+token) to ipinfo. A failed lookup goes to `onEvent('locate-failed', {tokenId, ip, error})`, not the log, and leaves
+the address showing alone. It is a hint, not a security control.
 
 ## /mcp: stateless, and tools call the app's own API
 
@@ -47,7 +49,9 @@ Streamable HTTP with no sessions and JSON responses: a fresh `McpServer` per POS
 GET and DELETE answer 405 with `Allow: POST`. Tools get `ctx.api`, a call into the app's own `/api` over a
 loopback listener (127.0.0.1, a free port, `unref()`), with the caller's own token. Every check the routes make
 (roles, filters, the change log) then holds for a tool too; a tool that went to the database would have to restate
-them and would drift. An `ApiError` (or any error with a 4xx status) reaches the model as the tool's error text and
+them and would drift. It also skips everything outside Express: a forward-auth gate, a proxy's IP allowlist or rate
+limit in front of the app never sees a tool's call, so a rule that lives there (and not in a route) doesn't hold
+for tools. An `ApiError` (or any error with a 4xx status) reaches the model as the tool's error text and
 isn't logged; anything else is logged, then reported the same way.
 
 ## Untrusted text
@@ -65,8 +69,9 @@ provider behind them.
 
 - **Discovery.** A 401 from `/mcp` carries `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/mcp"`
   (plus `error="invalid_token"` when a token was sent, so the client refreshes). Both that path form and the bare
-  one are served, with CORS and a five-minute cache. URLs come from `publicOrigin`, which is required: an issuer
-  taken from the Host header would let a request describe the server however it likes.
+  one are served, with CORS and a five-minute cache. URLs come from `publicOrigin`, which is required and must be an
+  exact origin (`new URL(o).origin === o`): an issuer taken from the Host header would let a request describe the
+  server however it likes.
 - **Only Claude may register.** Registration refuses (400 `invalid_client_metadata`, nothing stored) unless every
   redirect URI is one of `CLAUDE_CALLBACKS`, plain `http` on `localhost` / `127.0.0.1` at any port (Claude Code),
   or in `allowRedirects`. Without this, anyone could register "Claude" with their own callback and mail someone a
@@ -78,13 +83,17 @@ provider behind them.
   S256 is the only PKCE method.
 - **Consent needs a browser session and is never framed.** `consentRouter` sits behind the app's session auth and
   refuses tokens; it and the consent page send `X-Frame-Options: DENY` and `frame-ancestors 'none'`, so Allow
-  can't be clicked for you in a hidden frame. The person picks read or read & write (defaulting to what the app
+  can't be clicked for you in a hidden frame. The page's headers come from `oauth.router`, so it must be mounted
+  before static/SPA middleware; `<ConnectApp>` also refuses to render inside a frame, in case it isn't. The person picks read or read & write (defaulting to what the app
   asked for).
 - **Codes are single use.** Ten minutes, hash only, bound to the app and the redirect URI, claimed with one
-  atomic `UPDATE … WHERE used_at IS NULL AND expires_at > now` so two exchanges at once get one connection.
+  atomic `UPDATE … WHERE used_at IS NULL AND expires_at > now` so two exchanges at once get one connection. The
+  code row records the connection it bought; using the code again ends that connection (`onEvent('code-reused')`),
+  until the code is pruned after its ten minutes.
 - **A connection is a token row.** `client_id` is set; the token is a one-hour access token and `refresh_hash` a
-  refresh token (`mkr_`). Every refresh rotates both in place and moves the lapse to 30 days from now, so a
-  replayed refresh token finds nothing. Revoking either (RFC 7009) ends both. Being a token row is the point: the
+  refresh token (`mkr_`). Every refresh rotates both in place and moves the lapse to 30 days from now. The previous
+  refresh hash is kept: a refresh token used again after its rotation means a copy is out there, so the connection
+  ends (RFC 9700 §4.14.2, `onEvent('refresh-reused')`). Only the last rotation is remembered; an older one just fails. Revoking either (RFC 7009) ends both. Being a token row is the point: the
   owner reload, the read-only scope, last use and the card's Revoke all apply with no new code. The card shows it
   as "Connected app", with the refresh's lapse as its expiry.
 - `rateLimitKey(req)` keys the SDK's rate limits behind a proxy, as in createAuth.
@@ -92,7 +101,6 @@ provider behind them.
 ## Not done
 
 - SSE streams, sessions, prompts and resources: nothing needs them yet.
-- A reused code doesn't revoke the connection it bought (OAuth 2.1 suggests it); the reuse is refused.
 - No audit table: `onEvent(kind, row)` (`create`, `revoke`, `revoke-all`, `connect`) is for the app's own log.
 - The SDK compares client secrets with `!==`, not in constant time; Claude registers as a public client
   (`token_endpoint_auth_method: none`), so there is usually no secret.

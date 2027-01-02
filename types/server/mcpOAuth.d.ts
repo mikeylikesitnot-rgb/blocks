@@ -3,7 +3,8 @@
  * OAuth for the MCP endpoint.
  *
  *   const oauth = mcpOAuth({ tokens, secret: process.env.SESSION_SECRET, publicOrigin: 'https://app.example.com' });
- *   app.use(oauth.router);                                                   // /.well-known/*, /oauth/*, the consent page's headers
+ *   app.use(oauth.router);      // /.well-known/*, /oauth/*, the consent page's no-framing headers: mount BEFORE static/SPA
+ *                               // middleware, or the page that holds Allow is served without them and can be framed
  *   app.use('/api/oauth/consent', auth.requireAuth, oauth.consentRouter);    // what <ConnectApp> talks to
  *
  * tokens: apiTokens(). store: defaults to tokens.store. consentPath: the page that renders <ConnectApp>.

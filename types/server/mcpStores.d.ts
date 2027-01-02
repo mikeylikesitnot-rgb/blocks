@@ -59,6 +59,21 @@ export function sqliteMcpStore(db?: any, opts?: any): {
         revokedAt: number;
         createdAt: number;
     }>;
+    tokenByPrevRefresh: (hash?: any) => Promise<{
+        id: any;
+        userId: any;
+        name: any;
+        prefix: any;
+        scope: any;
+        clientId: any;
+        expiresAt: number;
+        refreshExpiresAt: number;
+        lastUsedAt: number;
+        lastUsedIp: any;
+        lastUsedLocation: any;
+        revokedAt: number;
+        createdAt: number;
+    }>;
     getToken: (id?: any) => Promise<{
         id: any;
         userId: any;
@@ -94,8 +109,10 @@ export function sqliteMcpStore(db?: any, opts?: any): {
         redirectUri: any;
         expiresAt: number;
         usedAt: number;
+        tokenId: any;
     }>;
     claimCode(hash?: any, now?: any): Promise<boolean>;
+    setCodeToken(hash?: any, tokenId?: any): Promise<void>;
     pruneCodes(now?: any): Promise<void>;
 };
 /** In-memory store, for tests, the demo and `npm run example`. */
@@ -114,6 +131,7 @@ export function memoryMcpStore(): {
     }): Promise<any>;
     tokenByHash: (hash?: any) => Promise<any>;
     tokenByRefresh: (hash?: any) => Promise<any>;
+    tokenByPrevRefresh: (hash?: any) => Promise<any>;
     getToken: (id?: any) => Promise<any>;
     listTokens(userId?: any): Promise<any[]>;
     revokeToken(id?: any, now?: any): Promise<boolean>;
@@ -132,6 +150,7 @@ export function memoryMcpStore(): {
     }): Promise<void>;
     getCode(hash?: any): Promise<any>;
     claimCode(hash?: any, now?: any): Promise<boolean>;
+    setCodeToken(hash?: any, tokenId?: any): Promise<void>;
     pruneCodes(now?: any): Promise<void>;
 };
 export function pgMcpStore(pool?: any, opts?: any): {
@@ -191,6 +210,21 @@ export function pgMcpStore(pool?: any, opts?: any): {
         revokedAt: number;
         createdAt: number;
     }>;
+    tokenByPrevRefresh: (hash?: any) => Promise<{
+        id: any;
+        userId: any;
+        name: any;
+        prefix: any;
+        scope: any;
+        clientId: any;
+        expiresAt: number;
+        refreshExpiresAt: number;
+        lastUsedAt: number;
+        lastUsedIp: any;
+        lastUsedLocation: any;
+        revokedAt: number;
+        createdAt: number;
+    }>;
     getToken: (id?: any) => Promise<{
         id: any;
         userId: any;
@@ -226,7 +260,9 @@ export function pgMcpStore(pool?: any, opts?: any): {
         redirectUri: any;
         expiresAt: number;
         usedAt: number;
+        tokenId: any;
     }>;
     claimCode(hash?: any, now?: any): Promise<boolean>;
+    setCodeToken(hash?: any, tokenId?: any): Promise<void>;
     pruneCodes(now?: any): Promise<void>;
 };

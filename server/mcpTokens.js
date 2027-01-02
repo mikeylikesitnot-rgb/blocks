@@ -51,10 +51,15 @@ const IpInfo = z.object({ bogon: z.boolean().optional(), city: z.string().option
  * Sends the address only, never the token. A hint for spotting a token used somewhere odd, never a security
  * decision: a VPN or a phone carrier can put Dallas anywhere.
  */
-export function ipinfoLocate({ token = null, timeoutMs = 3000, fetch: fetchFn = globalThis.fetch } = {}) {
-  const cache = new Map();
+export function ipinfoLocate({ token = null, timeoutMs = 3000, cacheSize = 500, fetch: fetchFn = globalThis.fetch } = {}) {
+  const cache = new Map(); // insertion order = least recently used first
+  const remember = (ip, place) => {
+    cache.delete(ip);
+    cache.set(ip, place);
+    if (cache.size > cacheSize) cache.delete(cache.keys().next().value);
+  };
   return async (ip) => {
-    if (cache.has(ip)) return cache.get(ip);
+    if (cache.has(ip)) { const place = cache.get(ip); remember(ip, place); return place; }
     const url = new URL(`https://ipinfo.io/${encodeURIComponent(ip)}/json`);
     if (token) url.searchParams.set('token', token);
     const res = await fetchFn(url, { signal: AbortSignal.timeout(timeoutMs) });
@@ -62,7 +67,7 @@ export function ipinfoLocate({ token = null, timeoutMs = 3000, fetch: fetchFn = 
     const info = IpInfo.parse(await res.json());
     const parts = info.bogon ? [] : [info.city, info.region, info.country && info.country !== 'US' ? info.country : null].filter(Boolean);
     const place = parts.length ? parts.join(', ').slice(0, 120) : null;
-    cache.set(ip, place);
+    remember(ip, place);
     return place;
   };
 }
@@ -93,12 +98,13 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
  * `email` or `name` labels their tokens in an admin's list. isAdmin(user): sees and revokes everyone's.
  * scopes: what the card offers; 'read' and 'write' are built in, any other is held to reaches(scope, req).
  * lifetimes: days offered (null = never). locate(ip) -> place | null, e.g. ipinfoLocate(); off by default.
- * onEvent(kind, row): 'create' | 'revoke' | 'revoke-all' | 'connect', for an app's audit log.
+ * onEvent(kind, data): 'create' | 'revoke' | 'connect' (a token row), 'revoke-all' {userId, count}, 'refresh-reused' and
+ * 'code-reused' (the connection row, now revoked), 'locate-failed' {tokenId, ip, error}: for an app's audit log.
  */
 export function apiTokens({
   store, loadUser, isAdmin = () => false, prefix = 'mk_', refreshPrefix = 'mkr_', scopes = ['read', 'write'],
   lifetimes = [30, 90, 365, null], defaultDays = 90, reaches = () => false, locate = null, onEvent = () => {},
-  logger = console, now = () => Date.now(),
+  now = () => Date.now(),
 } = {}) {
   if (!store?.tokenByHash) throw new Error('apiTokens: `store` is required (memoryMcpStore, pgMcpStore or sqliteMcpStore)');
   if (typeof loadUser !== 'function') throw new Error('apiTokens: `loadUser(userId)` is required');
@@ -130,10 +136,11 @@ export function apiTokens({
     }
     await store.touchToken(row.id, { at, ip });
     if (!locate) return;
-    // A place is a hint: a failed lookup leaves the address showing alone, and must not fail or slow a request.
+    // A place is a hint: a failed lookup leaves the address showing alone, must not fail or slow a request, and is the
+    // app's to record (onEvent), not a log line.
     Promise.resolve().then(() => locate(ip))
       .then((place) => (place ? store.setLocation(row.id, ip, place) : null))
-      .catch((err) => logger.warn?.(`api token ${row.id}: no place for ${ip}: ${err.message}`));
+      .catch((err) => onEvent('locate-failed', { tokenId: row.id, ip, error: String(err?.message || err) }));
   }
 
   /** {user, token} for a request's Bearer token, or null. Touches its last use. */
@@ -231,14 +238,22 @@ export function apiTokens({
         clientId, refreshHash: p.refresh.hash, refreshExpiresAt: p.at + REFRESH_TTL, now: p.at,
       });
       onEvent('connect', row);
-      return grant(p, scope);
+      return { grant: grant(p, scope), tokenId: row.id };
     },
-    /** New access and refresh tokens in place of the old pair, or null (unknown, replayed, revoked, lapsed, another app's). */
+    /**
+     * New access and refresh tokens in place of the old pair, or null (unknown, replayed, revoked, lapsed, another app's).
+     * A refresh token used again after it was rotated means a copy is out there: the connection ends (RFC 9700 4.14.2).
+     */
     async rotate(refreshToken, clientId) {
       if (!String(refreshToken || '').startsWith(refreshPrefix)) return null;
       const oldHash = hashToken(refreshToken);
       const row = await store.tokenByRefresh(oldHash);
-      if (!row || row.revokedAt != null || row.clientId !== clientId || !(row.refreshExpiresAt > now())) return null;
+      if (!row) {
+        const rotated = await store.tokenByPrevRefresh(oldHash);
+        if (rotated && rotated.clientId === clientId) await connections.end(rotated, 'refresh-reused');
+        return null;
+      }
+      if (row.revokedAt != null || row.clientId !== clientId || !(row.refreshExpiresAt > now())) return null;
       const p = pair();
       const ok = await store.rotateToken(row.id, oldHash, {
         tokenHash: p.access.hash, prefix: p.access.prefix, expiresAt: p.at + ACCESS_TTL, refreshHash: p.refresh.hash, refreshExpiresAt: p.at + REFRESH_TTL,
@@ -249,7 +264,11 @@ export function apiTokens({
     async revoke(token, clientId) {
       const s = String(token || '');
       const row = s.startsWith(refreshPrefix) ? await store.tokenByRefresh(hashToken(s)) : await store.tokenByHash(hashToken(s));
-      if (row && row.clientId === clientId && (await store.revokeToken(row.id, now()))) onEvent('revoke', row);
+      if (row && row.clientId === clientId) await connections.end(row, 'revoke');
+    },
+    /** Revokes a connection (a token row) and tells onEvent why. */
+    async end(row, kind) {
+      if (await store.revokeToken(row.id, now())) onEvent(kind, row);
     },
   };
 

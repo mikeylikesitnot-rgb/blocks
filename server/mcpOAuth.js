@@ -45,7 +45,8 @@ const ConsentBody = z.object({ request: z.string().max(4000), approve: z.boolean
  * OAuth for the MCP endpoint.
  *
  *   const oauth = mcpOAuth({ tokens, secret: process.env.SESSION_SECRET, publicOrigin: 'https://app.example.com' });
- *   app.use(oauth.router);                                                   // /.well-known/*, /oauth/*, the consent page's headers
+ *   app.use(oauth.router);      // /.well-known/*, /oauth/*, the consent page's no-framing headers: mount BEFORE static/SPA
+ *                               // middleware, or the page that holds Allow is served without them and can be framed
  *   app.use('/api/oauth/consent', auth.requireAuth, oauth.consentRouter);    // what <ConnectApp> talks to
  *
  * tokens: apiTokens(). store: defaults to tokens.store. consentPath: the page that renders <ConnectApp>.
@@ -58,7 +59,10 @@ export function mcpOAuth({
 } = {}) {
   if (!tokens?.connections) throw new Error('mcpOAuth: `tokens` (from apiTokens) is required');
   if (!secret || String(secret).length < 32) throw new Error('mcpOAuth: `secret` must be at least 32 characters');
-  if (!/^https?:\/\/[^/]+$/.test(String(publicOrigin || ''))) throw new Error('mcpOAuth: `publicOrigin` is the site\'s origin, e.g. https://app.example.com');
+  const origin = URL.canParse(String(publicOrigin || '')) ? new URL(String(publicOrigin)) : null;
+  if (!origin || !['http:', 'https:'].includes(origin.protocol) || origin.origin !== publicOrigin) {
+    throw new Error('mcpOAuth: `publicOrigin` is the site\'s origin exactly as the browser shows it, e.g. https://app.example.com (no path or trailing /)');
+  }
   if (!consentPath.startsWith('/')) throw new Error('mcpOAuth: `consentPath` starts with /');
   const now = tokens.now;
   // Its own key, so a consent request can never pass for a session cookie or the other way round.
@@ -99,6 +103,11 @@ export function mcpOAuth({
 
   async function liveCode(client, code) {
     const row = await store.getCode(hashToken(code));
+    // A code used again means someone else has it: the connection it bought ends (OAuth 2.1 4.1.3).
+    if (row?.usedAt != null && row.tokenId && row.clientId === client.client_id) {
+      const bought = await store.getToken(row.tokenId);
+      if (bought) await tokens.connections.end(bought, 'code-reused');
+    }
     if (!row || row.usedAt != null || row.clientId !== client.client_id || row.expiresAt <= now()) throw new InvalidGrantError('Invalid or expired authorization code');
     return row;
   }
@@ -125,7 +134,9 @@ export function mcpOAuth({
       if (redirectUri !== undefined && redirectUri !== found.redirectUri) throw new InvalidGrantError('redirect_uri does not match the authorization request');
       // Of two exchanges at once, only one claims the code.
       if (!(await store.claimCode(hashToken(code), now()))) throw new InvalidGrantError('Invalid or expired authorization code');
-      return tokens.connections.create({ userId: found.userId, clientId: client.client_id, name: clientName(client), scope: found.scope });
+      const made = await tokens.connections.create({ userId: found.userId, clientId: client.client_id, name: clientName(client), scope: found.scope });
+      await store.setCodeToken(hashToken(code), made.tokenId);
+      return made.grant;
     },
     async exchangeRefreshToken(client, refreshToken) {
       const grant = await tokens.connections.rotate(refreshToken, client.client_id);
@@ -172,6 +183,7 @@ export function mcpOAuth({
   // Secrets never expire: an expiring one would break refresh for a connection approved last week.
   router.use('/oauth/register', clientRegistrationHandler({ clientsStore: provider.clientsStore, clientSecretExpirySeconds: 0, rateLimit }));
   router.use('/oauth/revoke', revocationHandler({ provider, rateLimit }));
+  // Sets the headers and passes on to the app's page; only effective when this router is mounted before static/SPA middleware.
   router.get(consentPath, noFrame, (_req, _res, next) => next());
 
   // The consent page's API. A signed-in person, never a token: a token that could approve connections could mint its own successors.

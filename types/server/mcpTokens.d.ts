@@ -8,9 +8,10 @@ export function isPrivateIp(ip?: any): boolean;
  * Sends the address only, never the token. A hint for spotting a token used somewhere odd, never a security
  * decision: a VPN or a phone carrier can put Dallas anywhere.
  */
-export function ipinfoLocate({ token, timeoutMs, fetch: fetchFn }?: {
+export function ipinfoLocate({ token, timeoutMs, cacheSize, fetch: fetchFn }?: {
     token?: any;
     timeoutMs?: number;
+    cacheSize?: number;
     fetch?: typeof fetch;
 }): (ip?: any) => Promise<any>;
 /**
@@ -24,9 +25,10 @@ export function ipinfoLocate({ token, timeoutMs, fetch: fetchFn }?: {
  * `email` or `name` labels their tokens in an admin's list. isAdmin(user): sees and revokes everyone's.
  * scopes: what the card offers; 'read' and 'write' are built in, any other is held to reaches(scope, req).
  * lifetimes: days offered (null = never). locate(ip) -> place | null, e.g. ipinfoLocate(); off by default.
- * onEvent(kind, row): 'create' | 'revoke' | 'revoke-all' | 'connect', for an app's audit log.
+ * onEvent(kind, data): 'create' | 'revoke' | 'connect' (a token row), 'revoke-all' {userId, count}, 'refresh-reused' and
+ * 'code-reused' (the connection row, now revoked), 'locate-failed' {tokenId, ip, error}: for an app's audit log.
  */
-export function apiTokens({ store, loadUser, isAdmin, prefix, refreshPrefix, scopes, lifetimes, defaultDays, reaches, locate, onEvent, logger, now, }?: {
+export function apiTokens({ store, loadUser, isAdmin, prefix, refreshPrefix, scopes, lifetimes, defaultDays, reaches, locate, onEvent, now, }?: {
     isAdmin?: () => boolean;
     prefix?: string;
     refreshPrefix?: string;
@@ -36,7 +38,6 @@ export function apiTokens({ store, loadUser, isAdmin, prefix, refreshPrefix, sco
     reaches?: () => boolean;
     locate?: any;
     onEvent?: () => void;
-    logger?: Console;
     now?: () => number;
     store?: any;
     loadUser?: any;
@@ -57,13 +58,19 @@ export function apiTokens({ store, loadUser, isAdmin, prefix, refreshPrefix, sco
             name?: any;
             scope?: any;
         }): Promise<{
-            access_token: any;
-            token_type: string;
-            expires_in: number;
-            refresh_token: any;
-            scope: any;
+            grant: {
+                access_token: any;
+                token_type: string;
+                expires_in: number;
+                refresh_token: any;
+                scope: any;
+            };
+            tokenId: any;
         }>;
-        /** New access and refresh tokens in place of the old pair, or null (unknown, replayed, revoked, lapsed, another app's). */
+        /**
+         * New access and refresh tokens in place of the old pair, or null (unknown, replayed, revoked, lapsed, another app's).
+         * A refresh token used again after it was rotated means a copy is out there: the connection ends (RFC 9700 4.14.2).
+         */
         rotate(refreshToken?: any, clientId?: any): Promise<{
             access_token: any;
             token_type: string;
@@ -73,6 +80,8 @@ export function apiTokens({ store, loadUser, isAdmin, prefix, refreshPrefix, sco
         }>;
         /** RFC 7009: either token of a pair ends the connection. Unknown tokens, and another app's, change nothing. */
         revoke(token?: any, clientId?: any): Promise<void>;
+        /** Revokes a connection (a token row) and tells onEvent why. */
+        end(row?: any, kind?: any): Promise<void>;
     };
     findLive: (token?: any) => Promise<any>;
     requireToken: (req?: any, res?: any, next?: any) => Promise<any>;

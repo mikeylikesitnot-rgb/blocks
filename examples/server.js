@@ -35,7 +35,7 @@ const tokens = apiTokens({
   onEvent: (kind, row) => console.log(`[mcp] ${kind}`, row.name ?? row.userId),
 });
 const auth = createAuth({
-  onPasswordChange: (u) => tokens.revokeAllFor(u.id),
+  onSignOutEverywhere: (u) => tokens.revokeAllFor(u.id),
   secret,
   users,
   mailer,

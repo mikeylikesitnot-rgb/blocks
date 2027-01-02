@@ -90,8 +90,9 @@ export function createAuth(options) {
     // proxy sets. Null/empty falls back to the socket's address.
     rateLimitKey = null,
     publicUser = (u) => ({ id: u.id, email: u.email, name: u.name ?? null, role: u.role ?? 'user' }),
-    // (user) => after a password change, e.g. apiTokens' revokeAllFor(user.id), so a stolen token dies with the old password.
-    onPasswordChange = null,
+    // (user, { why: 'password' | 'reset-code' }) => after a password change or an admin's Reset code, both of which sign
+    // the person out everywhere. Wire apiTokens' revokeAllFor(user.id) here so tokens and Claude connections end too.
+    onSignOutEverywhere = null,
     logger = console,
   } = options || {};
 
@@ -331,7 +332,7 @@ export function createAuth(options) {
     await users.setPassword(user.email, await hashPassword(password));
     await users.bumpTokenVersion(user.email, Number(user.tokenVersion ?? 0));
     await second?.afterPasswordChange(user);
-    await onPasswordChange?.(publicUser(user));
+    await onSignOutEverywhere?.(publicUser(user), { why: 'password' });
     const fresh = await users.findUser(user.email);
     // The same sign-in goes on: its time limit doesn't start over, and the reset it allowed is used up.
     const out = await startSession(res, fresh, req.session.via === 'code' ? 'password' : req.session.via, { two: req.session.two, loginAt: req.session.loginAt });
@@ -361,7 +362,11 @@ export function createAuth(options) {
   return {
     router, requireAuth, optionalAuth, requireRole, readSession, startSession, hashPassword,
     /** An admin's "Reset code": forgets the person's code and signs them out everywhere. false: no such user, or no second step. */
-    resetSecondStep: async (email, options) => (second ? second.reset(email, options) : false),
+    resetSecondStep: async (email, options) => {
+      if (!second || !(await second.reset(email, options))) return false;
+      await onSignOutEverywhere?.(publicUser(await users.findUser(email)), { why: 'reset-code' });
+      return true;
+    },
     /** { on, required, hasPassword, recoveryLeft, … } for a staff list; null without a second step. */
     secondStepStatus: async (email) => { const u = second && await users.findUser(email); return u ? second.status(u) : null; },
   };

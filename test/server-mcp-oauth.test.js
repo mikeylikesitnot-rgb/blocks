@@ -89,7 +89,7 @@ describe('mcpOAuth', () => {
     }
   });
 
-  it('the full PKCE flow: consent, code, token, refresh that rotates, replay refused, revoke ends the pair', async () => {
+  it('the full PKCE flow: consent, code, token, refresh that rotates, revoke ends the pair', async () => {
     const { app, clock } = setup();
     const page = await request(app).get('/connect');
     expect(page.headers['x-frame-options']).toBe('DENY');
@@ -107,7 +107,6 @@ describe('mcpOAuth', () => {
     expect(grant.refresh_token).toMatch(/^mkr_/);
     expect((await use(app, grant.access_token)).body).toEqual({ user: '1', scope: 'write' });
     expect((await use(app, grant.refresh_token)).status).toBe(401);
-    expect((await exchange(app, flow)).status).toBe(400);
 
     const list = (await request(app).get('/api/api-tokens').set('x-user', '1')).body.tokens;
     expect(list).toMatchObject([{ name: 'Claude', oauth: true, expiresAt: new Date(clock.t + 30 * 86400000).toISOString() }]);
@@ -117,7 +116,6 @@ describe('mcpOAuth', () => {
     const next = (await refresh(app, flow.client, grant.refresh_token)).body;
     expect(next.access_token).toBeTruthy();
     expect((await use(app, next.access_token)).status).toBe(200);
-    expect((await refresh(app, flow.client, grant.refresh_token)).status).toBe(400);
     expect((await request(app).get('/api/api-tokens').set('x-user', '1')).body.tokens.length).toBe(1);
 
     const other = (await register(app)).body;
@@ -127,6 +125,29 @@ describe('mcpOAuth', () => {
     expect((await request(app).post('/oauth/revoke').type('form').send({ client_id: flow.client.client_id, token: next.refresh_token })).status).toBe(200);
     expect((await use(app, next.access_token)).status).toBe(401);
     expect((await refresh(app, flow.client, next.refresh_token)).status).toBe(400);
+  });
+
+  it('a refresh token used again after it was rotated ends the connection (RFC 9700 4.14.2)', async () => {
+    const { app, store } = setup();
+    const flow = await approved(app);
+    const grant = (await exchange(app, flow)).body;
+    const next = (await refresh(app, flow.client, grant.refresh_token)).body;
+    expect((await use(app, next.access_token)).status).toBe(200);
+    const replay = await refresh(app, flow.client, grant.refresh_token);
+    expect(replay.status).toBe(400);
+    expect((await use(app, next.access_token)).status).toBe(401);
+    expect((await refresh(app, flow.client, next.refresh_token)).status).toBe(400);
+    expect((await store.listTokens(null))[0].revokedAt).not.toBe(null);
+  });
+
+  it('a code used a second time ends the connection it bought', async () => {
+    const { app } = setup();
+    const flow = await approved(app);
+    const grant = (await exchange(app, flow)).body;
+    expect((await use(app, grant.access_token)).status).toBe(200);
+    expect((await exchange(app, flow)).status).toBe(400);
+    expect((await use(app, grant.access_token)).status).toBe(401);
+    expect((await refresh(app, flow.client, grant.refresh_token)).status).toBe(400);
   });
 
   it('a code claimed twice at once gives one connection', async () => {
@@ -177,5 +198,9 @@ describe('mcpOAuth', () => {
     expect(() => mcpOAuth({ tokens, secret: 'short', publicOrigin: ORIGIN })).toThrow(/secret/);
     expect(() => mcpOAuth({ tokens, secret: 's'.repeat(40), publicOrigin: 'app.example.com' })).toThrow(/publicOrigin/);
     expect(() => mcpOAuth({ secret: 's'.repeat(40), publicOrigin: ORIGIN })).toThrow(/tokens/);
+    for (const bad of ['https://app.example.com/', 'https://app.example.com/path', 'HTTPS://App.Example.com', 'https://app.example.com:443', 'ftp://app.example.com', 'https://u:p@app.example.com']) {
+      expect(() => mcpOAuth({ tokens, secret: 's'.repeat(40), publicOrigin: bad }), bad).toThrow(/publicOrigin/);
+    }
+    expect(() => mcpOAuth({ tokens, secret: 's'.repeat(40), publicOrigin: 'http://localhost:3009' })).not.toThrow();
   });
 });

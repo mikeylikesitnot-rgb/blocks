@@ -36,5 +36,8 @@ describe.skipIf(!URL)('pgMcpStore (real Postgres)', () => {
       tokenHash: `a${i}`, prefix: 'mk_x', expiresAt: 20, refreshHash: `r${i + 1}`, refreshExpiresAt: 20,
     })));
     expect(rotations.filter(Boolean).length).toBe(1);
+    expect((await store.tokenByPrevRefresh('r0')).id).toBe(row.id);
+    await store.setCodeToken('k', row.id);
+    expect((await store.getCode('k')).tokenId).toBe(row.id);
   });
 });

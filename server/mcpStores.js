@@ -4,22 +4,25 @@
  *
  *   token {id, userId, name, prefix, scope, clientId, expiresAt, refreshExpiresAt, lastUsedAt, lastUsedIp,
  *          lastUsedLocation, revokedAt, createdAt}     clientId set = an OAuth connection (a connected app)
- *   code  {clientId, userId, scope, codeChallenge, redirectUri, expiresAt, usedAt}
+ *   code  {clientId, userId, scope, codeChallenge, redirectUri, expiresAt, usedAt, tokenId}   tokenId: the connection it bought
  *
  * Hashes go in, never out: a token is found by its hash, and no read returns one.
  *
  * Methods (all async):
  *   addToken({userId, name, tokenHash, prefix, scope, expiresAt, clientId?, refreshHash?, refreshExpiresAt?, now}) -> token
  *   tokenByHash(hash) -> token | null          tokenByRefresh(hash) -> token | null       getToken(id) -> token | null
+ *   tokenByPrevRefresh(hash) -> token | null   the connection whose refresh token was this one before its last rotation
  *   listTokens(userId | null) -> [token]       newest first; null = everyone's
  *   revokeToken(id, now) -> true when this call revoked it
  *   revokeAllFor(userId, now) -> how many tokens it revoked; also spends that person's unused codes
  *   touchToken(id, {at, ip?})                  ip given: a new address, and its location is cleared
  *   setLocation(id, ip, location)              only while the token's last address is still ip
- *   rotateToken(id, refreshHash, {tokenHash, prefix, expiresAt, refreshHash, refreshExpiresAt}) -> true once per refreshHash
+ *   rotateToken(id, refreshHash, {tokenHash, prefix, expiresAt, refreshHash, refreshExpiresAt}) -> true once per refreshHash;
+ *       the old refreshHash is kept as the previous one, so using it again can be caught
  *   addClient(clientId, metadata, now)         getClient(clientId) -> metadata | null
  *   addCode({codeHash, clientId, userId, scope, codeChallenge, redirectUri, expiresAt})
  *   getCode(hash) -> code | null               claimCode(hash, now) -> true once, and only before it expires
+ *   setCodeToken(hash, tokenId)                which connection a claimed code bought
  *   pruneCodes(now)                            drops expired codes
  *
  * Tables default to mcp_tokens, mcp_oauth_clients and mcp_oauth_codes (prefix option). One set of SQL serves
@@ -46,6 +49,7 @@ CREATE TABLE IF NOT EXISTS ${t.tokens} (
   scope TEXT NOT NULL,
   client_id TEXT,
   refresh_hash TEXT UNIQUE,
+  prev_refresh_hash TEXT UNIQUE,
   refresh_expires_at BIGINT,
   expires_at BIGINT,
   last_used_at BIGINT,
@@ -68,7 +72,8 @@ CREATE TABLE IF NOT EXISTS ${t.codes} (
   code_challenge TEXT NOT NULL,
   redirect_uri TEXT NOT NULL,
   expires_at BIGINT NOT NULL,
-  used_at BIGINT
+  used_at BIGINT,
+  token_id TEXT
 );
 `;
 }
@@ -82,7 +87,7 @@ const tokenRow = (r) => ({
 });
 const codeRow = (r) => ({
   clientId: r.client_id, userId: r.user_id, scope: r.scope, codeChallenge: r.code_challenge, redirectUri: r.redirect_uri,
-  expiresAt: Number(r.expires_at), usedAt: num(r.used_at),
+  expiresAt: Number(r.expires_at), usedAt: num(r.used_at), tokenId: r.token_id ?? null,
 });
 
 function sqlMcpStore(q, opts) {
@@ -98,6 +103,7 @@ function sqlMcpStore(q, opts) {
     },
     tokenByHash: (hash) => one(`SELECT * FROM ${t.tokens} WHERE token_hash = $1`, [hash]),
     tokenByRefresh: (hash) => one(`SELECT * FROM ${t.tokens} WHERE refresh_hash = $1`, [hash]),
+    tokenByPrevRefresh: (hash) => one(`SELECT * FROM ${t.tokens} WHERE prev_refresh_hash = $1`, [hash]),
     getToken: (id) => one(`SELECT * FROM ${t.tokens} WHERE id = $1`, [String(id)]),
     async listTokens(userId) {
       const rows = userId == null
@@ -122,7 +128,7 @@ function sqlMcpStore(q, opts) {
     },
     async rotateToken(id, refreshHash, next) {
       const rows = await q(
-        `UPDATE ${t.tokens} SET token_hash = $3, prefix = $4, expires_at = $5, refresh_hash = $6, refresh_expires_at = $7
+        `UPDATE ${t.tokens} SET token_hash = $3, prefix = $4, expires_at = $5, refresh_hash = $6, refresh_expires_at = $7, prev_refresh_hash = $2
          WHERE id = $1 AND refresh_hash = $2 AND revoked_at IS NULL RETURNING id`,
         [id, refreshHash, next.tokenHash, next.prefix, next.expiresAt, next.refreshHash, next.refreshExpiresAt]);
       return rows.length === 1;
@@ -146,6 +152,7 @@ function sqlMcpStore(q, opts) {
     async claimCode(hash, now) {
       return (await q(`UPDATE ${t.codes} SET used_at = $2 WHERE code_hash = $1 AND used_at IS NULL AND expires_at > $2 RETURNING code_hash`, [hash, now])).length === 1;
     },
+    async setCodeToken(hash, tokenId) { await q(`UPDATE ${t.codes} SET token_id = $2 WHERE code_hash = $1`, [hash, tokenId]); },
     async pruneCodes(now) { await q(`DELETE FROM ${t.codes} WHERE expires_at < $1`, [now]); },
   };
 }
@@ -166,7 +173,7 @@ export function memoryMcpStore() {
   const codes = new Map(); // hash -> code
   const out = (r) => {
     if (!r) return null;
-    const { tokenHash: _t, refreshHash: _r, ...row } = r;
+    const { tokenHash: _t, refreshHash: _r, prevRefreshHash: _p, ...row } = r;
     return { ...row };
   };
   const find = (pred) => out([...tokens.values()].find(pred));
@@ -174,7 +181,7 @@ export function memoryMcpStore() {
     async addToken({ userId, name, tokenHash, prefix, scope, expiresAt, clientId = null, refreshHash = null, refreshExpiresAt = null, now }) {
       if (find((r) => r.tokenHash === tokenHash || (refreshHash && r.refreshHash === refreshHash))) throw new Error('addToken: that hash is already stored');
       const row = {
-        id: randomUUID(), userId: String(userId), name, tokenHash, prefix, scope, clientId, refreshHash, refreshExpiresAt, expiresAt,
+        id: randomUUID(), userId: String(userId), name, tokenHash, prefix, scope, clientId, refreshHash, prevRefreshHash: null, refreshExpiresAt, expiresAt,
         lastUsedAt: null, lastUsedIp: null, lastUsedLocation: null, revokedAt: null, createdAt: now,
       };
       tokens.set(row.id, row);
@@ -182,6 +189,7 @@ export function memoryMcpStore() {
     },
     tokenByHash: async (hash) => find((r) => r.tokenHash === hash),
     tokenByRefresh: async (hash) => find((r) => r.refreshHash === hash),
+    tokenByPrevRefresh: async (hash) => find((r) => r.prevRefreshHash === hash),
     getToken: async (id) => out(tokens.get(String(id))),
     async listTokens(userId) {
       return [...tokens.values()].filter((r) => userId == null || r.userId === String(userId))
@@ -209,7 +217,7 @@ export function memoryMcpStore() {
     async rotateToken(id, refreshHash, next) {
       const r = tokens.get(id);
       if (!r || r.refreshHash !== refreshHash || r.revokedAt != null) return false;
-      Object.assign(r, next);
+      Object.assign(r, next, { prevRefreshHash: refreshHash });
       return true;
     },
     async addClient(clientId, metadata, now) {
@@ -217,7 +225,7 @@ export function memoryMcpStore() {
       clients.set(clientId, { metadata: JSON.stringify(metadata), createdAt: now });
     },
     async getClient(clientId) { const c = clients.get(String(clientId)); return c ? JSON.parse(c.metadata) : null; },
-    async addCode({ codeHash, ...c }) { codes.set(codeHash, { ...c, userId: String(c.userId), usedAt: null }); },
+    async addCode({ codeHash, ...c }) { codes.set(codeHash, { ...c, userId: String(c.userId), usedAt: null, tokenId: null }); },
     async getCode(hash) { const c = codes.get(hash); return c ? { ...c } : null; },
     async claimCode(hash, now) {
       const c = codes.get(hash);
@@ -225,6 +233,7 @@ export function memoryMcpStore() {
       c.usedAt = now;
       return true;
     },
+    async setCodeToken(hash, tokenId) { const c = codes.get(hash); if (c) c.tokenId = tokenId; },
     async pruneCodes(now) { for (const [h, c] of codes) if (c.expiresAt < now) codes.delete(h); },
   };
 }

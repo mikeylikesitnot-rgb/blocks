@@ -112,6 +112,20 @@ describe('ConnectApp', () => {
     expect(api.answerConsent).toHaveBeenCalledWith({ request: 'REQ', approve: true, scope: 'write' });
   });
 
+  it('refuses to show Allow inside a frame', async () => {
+    const api = { consentInfo: vi.fn(async () => info), answerConsent: vi.fn() };
+    const top = Object.getOwnPropertyDescriptor(window, 'top');
+    Object.defineProperty(window, 'top', { configurable: true, get: () => ({}) });
+    try {
+      render(<ConnectApp api={api} request="REQ" />);
+      expect(screen.getByText(/can’t be shown inside another page/)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Allow' })).toBe(null);
+      expect(api.consentInfo).not.toHaveBeenCalled();
+    } finally {
+      if (top) Object.defineProperty(window, 'top', top);
+    }
+  });
+
   it('Deny answers no', async () => {
     const api = { consentInfo: vi.fn(async () => info), answerConsent: vi.fn(async () => ({ redirect: 'https://claude.ai/cb?error=access_denied' })) };
     const onRedirect = vi.fn();

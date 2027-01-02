@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { apiTokens, ipinfoLocate, isPrivateIp, mcpSchemaSql, memoryMcpStore, pgMcpStore, sqliteMcpStore } from '../server/mcp.js';
-import { createAuth, hashPassword, memoryUserStore } from '../server/index.js';
+import { createAuth, hashPassword, memorySecondStepStore, memoryUserStore } from '../server/index.js';
 import { onEveryStore } from './stores.js';
 
 const DAY = 86400000;
@@ -56,6 +56,9 @@ onEveryStore(stores, (make) => {
     expect(await s.rotateToken(b.id, 'r1', { tokenHash: 'h3', prefix: 'mk_ghi', expiresAt: 1900, refreshHash: 'r2', refreshExpiresAt: 9000 })).toBe(true);
     expect(await s.rotateToken(b.id, 'r1', { tokenHash: 'h4', prefix: 'x', expiresAt: 1, refreshHash: 'r3', refreshExpiresAt: 1 })).toBe(false);
     expect(await s.tokenByHash('h2')).toBe(null);
+    expect(await s.tokenByRefresh('r1')).toBe(null);
+    expect((await s.tokenByPrevRefresh('r1')).id).toBe(b.id);
+    expect(await s.tokenByPrevRefresh('r2')).toBe(null);
     expect((await s.tokenByHash('h3')).refreshExpiresAt).toBe(9000);
     await s.touchToken(a.id, { at: 300, ip: '8.8.8.8' });
     await s.setLocation(a.id, '8.8.8.8', 'Dallas, Texas');
@@ -77,6 +80,8 @@ onEveryStore(stores, (make) => {
     await s.addCode({ codeHash: 'k2', clientId: 'c1', userId: 7, scope: 'read', codeChallenge: 'cc', redirectUri: 'u', expiresAt: 1000 });
     expect(await s.revokeAllFor('7', 700)).toBe(1);
     expect(await s.claimCode('k2', 500)).toBe(false);
+    await s.setCodeToken('k1', b.id);
+    expect((await s.getCode('k1')).tokenId).toBe(b.id);
     await s.pruneCodes(1500);
     expect(await s.getCode('k1')).toBe(null);
   });
@@ -190,14 +195,27 @@ describe.each([['memory', () => memoryMcpStore()], ['sqlite', async () => sqlite
     expect(await tokens.findLive('xx_other')).toBe(null);
   });
 
-  it('revokeAllFor ends every token a person holds, and createAuth can call it on a password change', async () => {
+  it('a failed place lookup is an event, never a log line, and the request still works', async () => {
+    const store = await makeStore();
+    const logger = { warn: vi.fn(), error: vi.fn() };
+    const { app, mint, events } = setup(store, { locate: async () => { throw new Error('ipinfo down'); }, logger });
+    const t = await mint();
+    const res = await request(app).get('/api/thing').set('Authorization', `Bearer ${t.token}`).set('X-Forwarded-For', '8.8.8.8');
+    expect(res.status).toBe(200);
+    await vi.waitFor(() => expect(events.map((e) => e[0])).toContain('locate-failed'));
+    expect(events.find((e) => e[0] === 'locate-failed')[1]).toEqual({ tokenId: t.id, ip: '8.8.8.8', error: 'ipinfo down' });
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect((await store.getToken(t.id)).lastUsedIp).toBe('8.8.8.8');
+  });
+
+  it('revokeAllFor ends every token a person holds; createAuth calls onSignOutEverywhere on a password change and a code reset', async () => {
     const store = await makeStore();
     const { tokens, mint, app: tokenApp } = setup(store);
     const a = await mint('1');
     const b = await mint('2');
     const users = memoryUserStore([{ id: '1', email: 'ana@x.com', passwordHash: await hashPassword('correct horse'), role: 'admin' }]);
     const changed = [];
-    const auth = createAuth({ secret: 'y'.repeat(40), users, rateLimits: false, onPasswordChange: async (u) => { changed.push(u.email); await tokens.revokeAllFor(u.id); } });
+    const auth = createAuth({ secret: 'y'.repeat(40), users, rateLimits: false, onSignOutEverywhere: async (u, { why }) => { changed.push(`${u.email} ${why}`); await tokens.revokeAllFor(u.id); } });
     const app = express().use('/api/auth', auth.router);
     const login = await request(app).post('/api/auth/login').send({ email: 'ana@x.com', password: 'correct horse' });
     const cookie = login.headers['set-cookie'][0].split(';')[0];
@@ -206,9 +224,26 @@ describe.each([['memory', () => memoryMcpStore()], ['sqlite', async () => sqlite
     expect(changed).toEqual([]);
     const ok = await request(app).post('/api/auth/password').set('Cookie', cookie).send({ currentPassword: 'correct horse', password: 'a new long one' });
     expect(ok.status).toBe(200);
-    expect(changed).toEqual(['ana@x.com']);
+    expect(changed).toEqual(['ana@x.com password']);
     expect((await request(tokenApp).get('/api/thing').set('Authorization', `Bearer ${a.token}`)).status).toBe(401);
     expect((await request(tokenApp).get('/api/thing').set('Authorization', `Bearer ${b.token}`)).status).toBe(200);
+  });
+
+  it('an admin\'s Reset code signs the person out everywhere, tokens included', async () => {
+    const store = await makeStore();
+    const { tokens, mint, app: tokenApp } = setup(store);
+    const a = await mint('1');
+    const users = memoryUserStore([{ id: '1', email: 'ana@x.com', passwordHash: await hashPassword('correct horse'), role: 'admin' }]);
+    const changed = [];
+    const auth = createAuth({
+      secret: 'y'.repeat(40), users, rateLimits: false, secondStep: { store: memorySecondStepStore() },
+      onSignOutEverywhere: async (u, { why }) => { changed.push(`${u.email} ${why}`); await tokens.revokeAllFor(u.id); },
+    });
+    expect(await auth.resetSecondStep('nobody@x.com')).toBe(false);
+    expect(changed).toEqual([]);
+    expect(await auth.resetSecondStep('ana@x.com', { by: 'Boss' })).toBe(true);
+    expect(changed).toEqual(['ana@x.com reset-code']);
+    expect((await request(tokenApp).get('/api/thing').set('Authorization', `Bearer ${a.token}`)).status).toBe(401);
   });
 });
 
@@ -229,6 +264,18 @@ describe('helpers', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(String(fetch.mock.calls[0][0])).toBe('https://ipinfo.io/8.8.8.8/json?token=k');
     await expect(locate('9.9.9.9')).rejects.toThrow(/429/);
+  });
+  it('ipinfoLocate keeps at most `cacheSize` places, dropping the least recently used', async () => {
+    const fetch = vi.fn(async () => ({ ok: true, json: async () => ({ city: 'Dallas', region: 'Texas', country: 'US' }) }));
+    const locate = ipinfoLocate({ fetch, cacheSize: 2 });
+    await locate('1.1.1.1'); await locate('2.2.2.2');
+    await locate('1.1.1.1');
+    await locate('3.3.3.3');
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await locate('1.1.1.1');
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await locate('2.2.2.2');
+    expect(fetch).toHaveBeenCalledTimes(4);
   });
   it('refuses bad options', () => {
     expect(() => apiTokens({})).toThrow(/store/);

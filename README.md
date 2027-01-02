@@ -746,9 +746,9 @@ const mcp = createMcp({ name: 'my-app', version, tokens, oauth, tools: [
   defineTool({ name: 'list_leads', description: 'Recent leads', scope: 'read', input: { days: z.number().int().max(90).optional() },
     run: async ({ days = 7 }, { api }) => markUntrusted(await api('GET', `/leads?days=${days}`), ['name', 'message']) }),
 ] });
-const auth = createAuth({ /* … */ onPasswordChange: (u) => tokens.revokeAllFor(u.id) });
+const auth = createAuth({ /* … */ onSignOutEverywhere: (u) => tokens.revokeAllFor(u.id) });   // password change, Reset code
 
-app.use(oauth.router);                                                  // /.well-known/*, /oauth/*
+app.use(oauth.router);                                                  // /.well-known/*, /oauth/*; before static/SPA middleware
 app.use('/mcp', mcp.router);
 app.use('/api/api-tokens', auth.requireAuth, tokens.router);           // the card's API
 app.use('/api/oauth/consent', auth.requireAuth, oauth.consentRouter);  // the Connect page's API
@@ -756,7 +756,8 @@ app.get('/api/leads', tokens.requireTokenOr(auth.requireAuth), listLeads);
 ```
 
 In the page: `<ApiTokensCard api={mcpClient()} />` in settings, and `<ConnectApp api={mcpClient()} loginHref="/login?next=…" />`
-at `/connect` (both from `@mn/blocks/mcp`). Then claude.ai → Settings → Connectors → Add custom connector with
+at `/connect` (both from `@mn/blocks/mcp`). Mount `oauth.router` before your static files or SPA fallback: it adds
+the no-framing headers to `/connect`, and a page served first goes out without them. Then claude.ai → Settings → Connectors → Add custom connector with
 `https://<site>/mcp`, or `claude mcp add --transport http my-app https://<site>/mcp --header "Authorization: Bearer mk_…"`.
 `npm run example` serves `whoami` and `echo` on http://localhost:3009/mcp. Why: [docs/decisions/mcp.md](docs/decisions/mcp.md).
 
