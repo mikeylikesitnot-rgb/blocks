@@ -40,6 +40,7 @@ import { SplitPaneDemo } from './SplitPaneDemo.jsx';
 import { PdfDemo } from './PdfDemo.jsx';
 import { MarketplaceDemo } from './MarketplaceDemo.jsx';
 import { MailBridgeDemo } from './MailBridgeDemo.jsx';
+import { McpDemo } from './McpDemo.jsx';
 import { AndroidDemo } from './AndroidDemo.jsx';
 import { PopoverDemo } from './PopoverDemo.jsx';
 import { DisclosureDemo } from './DisclosureDemo.jsx';
@@ -52,7 +53,7 @@ import { ErrorsDemo } from './ErrorsDemo.jsx';
 import { FormatDemo } from './FormatDemo.jsx';
 import { SecondStepDemo } from './SecondStepDemo.jsx';
 
-const TABS = [{ value: 'components', label: 'Components' }, { value: 'list', label: 'List page' }, { value: 'table', label: 'Table' }, { value: 'formats', label: 'Money and CSV' }, { value: 'board', label: 'Board' }, { value: 'errors', label: 'Errors' }, { value: 'filters', label: 'Filters' }, { value: 'popover', label: 'Popover' }, { value: 'accordion', label: 'Accordion' }, { value: 'palette', label: 'Palette' }, { value: 'pickers', label: 'Pickers' }, { value: 'site', label: 'Site' }, { value: 'states', label: 'States' }, { value: 'hub', label: 'Project hub' }, { value: 'editor', label: 'Editor' }, { value: 'attachments', label: 'Attachments' }, { value: 'changelog', label: 'Changelog' }, { value: 'autosave', label: 'Autosave' }, { value: 'sections', label: 'Long page' }, { value: 'sidepane', label: 'Side pane' }, { value: 'splitpane', label: 'Split pane' }, { value: 'qa', label: 'Q&A' }, { value: 'drive', label: 'Files' }, { value: 'marketplace', label: 'Marketplace' }, { value: 'mail-bridge', label: 'Mail bridge' }, { value: 'android', label: 'Android' }, { value: 'pdf', label: 'PDF' }, { value: 'login', label: 'Login' }, { value: 'second-step', label: 'Sign-in code' }];
+const TABS = [{ value: 'components', label: 'Components' }, { value: 'list', label: 'List page' }, { value: 'table', label: 'Table' }, { value: 'formats', label: 'Money and CSV' }, { value: 'board', label: 'Board' }, { value: 'errors', label: 'Errors' }, { value: 'filters', label: 'Filters' }, { value: 'popover', label: 'Popover' }, { value: 'accordion', label: 'Accordion' }, { value: 'palette', label: 'Palette' }, { value: 'pickers', label: 'Pickers' }, { value: 'site', label: 'Site' }, { value: 'states', label: 'States' }, { value: 'hub', label: 'Project hub' }, { value: 'editor', label: 'Editor' }, { value: 'attachments', label: 'Attachments' }, { value: 'changelog', label: 'Changelog' }, { value: 'autosave', label: 'Autosave' }, { value: 'sections', label: 'Long page' }, { value: 'sidepane', label: 'Side pane' }, { value: 'splitpane', label: 'Split pane' }, { value: 'qa', label: 'Q&A' }, { value: 'drive', label: 'Files' }, { value: 'marketplace', label: 'Marketplace' }, { value: 'mail-bridge', label: 'Mail bridge' }, { value: 'mcp', label: 'MCP' }, { value: 'android', label: 'Android' }, { value: 'pdf', label: 'PDF' }, { value: 'login', label: 'Login' }, { value: 'second-step', label: 'Sign-in code' }];
 
 const TRIPS = Array.from({ length: 40 }, (_, i) => ({
   id: i + 1,
@@ -341,6 +342,7 @@ function Demo() {
       {tab === 'drive' && <DriveDemo />}
       {tab === 'marketplace' && <MarketplaceDemo />}
       {tab === 'mail-bridge' && <MailBridgeDemo />}
+      {tab === 'mcp' && <McpDemo />}
       {tab === 'android' && <AndroidDemo />}
       {tab === 'board' && <BoardDemo />}
       {tab === 'errors' && <ErrorsDemo />}

@@ -2094,14 +2094,29 @@
       "id": "BLK-165",
       "name": "MCP server kit: Streamable HTTP, API tokens, claude.ai OAuth",
       "area": "Server",
-      "status": "planned",
+      "status": "live",
       "priority": "high",
-      "since": null,
+      "since": "2027-01-01",
       "description": "`@mn/blocks/server/mcp`: a tool registry served as JSON-only Streamable HTTP, hashed prefixed API tokens with a settings card to make and revoke them, and the OAuth 2.1 provider claude.ai needs to connect. Promoted from AutoDealer (server/routes/mcp.js, lib/apiTokens.js, lib/oauth.js, routes/oauth.js, src/pages/admin/ApiTokensCard.jsx). Project Hub (server/aiops-mcp.ts) and AIOps (labadmin/mcp_server.py, hub.py device tokens) each have their own. First adoption: AutoDealer AD-169. From the 2027-01-01 Blocks review of AIOps, AutoDealer and Project Hub.",
-      "branch": null,
+      "branch": "blk-165-mcp",
       "spec": null,
       "mockup": null,
-      "fromRequest": null
+      "fromRequest": null,
+      "acceptance": [
+        "A token is returned in plain once (mk_ prefix); only its SHA-256 and a short prefix are stored, and no list or store read ever returns a hash.",
+        "requireToken reloads the owner with loadUser on every request; a deleted owner ends the token; a read token gets 403 on anything but GET/HEAD/OPTIONS; a bad Bearer is 401 even beside a valid cookie.",
+        "Making, listing and revoking tokens need a browser session (a token or Authorization header gets 403); each person sees their own, isAdmin sees all; someone else's token is 404.",
+        "Last use is written at most once a minute but at once on a new public IP; private addresses never replace a real one; locate is off by default.",
+        "revokeAllFor(userId) revokes every token and connection and spends unused codes; createAuth's optional onPasswordChange calls it after a password change, and createAuth without it behaves as before.",
+        "POST /mcp answers initialize, tools/list and tools/call statelessly with JSON; GET and DELETE are 405 with Allow: POST.",
+        "Write tools are hidden from read tokens and refused if called; thrown errors become isError text, and only unexpected ones are logged.",
+        "No or bad token: 401 with WWW-Authenticate Bearer resource_metadata=\".../.well-known/oauth-protected-resource/mcp\", plus error=\"invalid_token\" when a token was sent.",
+        "Dynamic registration is refused (400, nothing stored) unless every redirect is a Claude callback, http localhost/127.0.0.1 or in allowRedirects.",
+        "/oauth/authorize stores nothing and sends the browser to the consent path with a 10-minute HMAC-signed request; a forged or expired request is refused; the consent page and API can't be framed.",
+        "Codes are single-use (three exchanges at once give one connection), 10 minutes, hashed, bound to app and redirect; a connection is a token row with a 1-hour access token and a rotating refresh (30 days from last use); a replayed refresh fails; revoking either token, or the card's Revoke, ends both.",
+        "ApiTokensCard shows loading, empty, failed, the new token once with copy, Connected app, Unused after 30 days and revoked tokens greyed, and fits 390px; ConnectApp shows app, redirect host, account, read vs read & write, Allow and Deny.",
+        "Live: npm run example, then initialize, tools/list and tools/call whoami and echo on http://localhost:3009/mcp with a minted token answer as the demo account."
+      ]
     },
     {
       "id": "BLK-166",
