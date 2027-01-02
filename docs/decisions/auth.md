@@ -39,6 +39,8 @@ sign-in, `POST /password` needs no current password; otherwise it does. The
 change bumps `token_version` (other devices are signed out), keeps this
 device signed in, and emails a "password changed" notice. It ends the 15-minute window and doesn't
 restart `maxHours` (until v0.137.0 it did both, so the window could be kept open for good).
+An app with API tokens passes `onPasswordChange: (u) => tokens.revokeAllFor(u.id)` (BLK-165), so the change
+also ends every token and Claude connection; see [mcp.md](mcp.md).
 
 **Rate limits are per category** (login 10, code request 8, code verify 15,
 per 15 minutes per IP), in memory. That is right for single-process apps; pass a

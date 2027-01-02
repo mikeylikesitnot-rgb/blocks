@@ -1,0 +1,8 @@
+{
+  "date": "2027-01-01",
+  "type": "feature",
+  "feature": "BLK-165",
+  "title": "MCP server kit: tokens, Streamable HTTP and claude.ai sign-in",
+  "summary": "Apps can now let Claude use them: people make and revoke their own API tokens on a settings card, Claude Code connects with a token, and claude.ai connects by signing in and pressing Allow, with read-only or read and write access.",
+  "highlight": true
+}

@@ -90,6 +90,8 @@ export function createAuth(options) {
     // proxy sets. Null/empty falls back to the socket's address.
     rateLimitKey = null,
     publicUser = (u) => ({ id: u.id, email: u.email, name: u.name ?? null, role: u.role ?? 'user' }),
+    // (user) => after a password change, e.g. apiTokens' revokeAllFor(user.id), so a stolen token dies with the old password.
+    onPasswordChange = null,
     logger = console,
   } = options || {};
 
@@ -329,6 +331,7 @@ export function createAuth(options) {
     await users.setPassword(user.email, await hashPassword(password));
     await users.bumpTokenVersion(user.email, Number(user.tokenVersion ?? 0));
     await second?.afterPasswordChange(user);
+    await onPasswordChange?.(publicUser(user));
     const fresh = await users.findUser(user.email);
     // The same sign-in goes on: its time limit doesn't start over, and the reset it allowed is used up.
     const out = await startSession(res, fresh, req.session.via === 'code' ? 'password' : req.session.via, { two: req.session.two, loginAt: req.session.loginAt });

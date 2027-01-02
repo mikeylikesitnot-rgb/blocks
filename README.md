@@ -731,6 +731,35 @@ await claude.usage({ days: 30 });                  // calls, tokens and dollars 
 
 Why: [docs/decisions/claude.md](docs/decisions/claude.md).
 
+## MCP server: tokens, /mcp and Claude sign-in
+
+Install the optional peers first: `npm install @modelcontextprotocol/sdk zod` (plus `express express-rate-limit`).
+
+```js
+import { z } from 'zod';
+import { apiTokens, createMcp, defineTool, mcpOAuth, pgMcpStore, mcpSchemaSql, markUntrusted } from '@mn/blocks/server/mcp';
+
+await pool.query(mcpSchemaSql());
+const tokens = apiTokens({ store: pgMcpStore(pool), loadUser: (id) => users.findById(id), isAdmin: (u) => u.role === 'admin' });
+const oauth = mcpOAuth({ tokens, secret: process.env.SESSION_SECRET, publicOrigin: process.env.PUBLIC_ORIGIN });
+const mcp = createMcp({ name: 'my-app', version, tokens, oauth, tools: [
+  defineTool({ name: 'list_leads', description: 'Recent leads', scope: 'read', input: { days: z.number().int().max(90).optional() },
+    run: async ({ days = 7 }, { api }) => markUntrusted(await api('GET', `/leads?days=${days}`), ['name', 'message']) }),
+] });
+const auth = createAuth({ /* … */ onPasswordChange: (u) => tokens.revokeAllFor(u.id) });
+
+app.use(oauth.router);                                                  // /.well-known/*, /oauth/*
+app.use('/mcp', mcp.router);
+app.use('/api/api-tokens', auth.requireAuth, tokens.router);           // the card's API
+app.use('/api/oauth/consent', auth.requireAuth, oauth.consentRouter);  // the Connect page's API
+app.get('/api/leads', tokens.requireTokenOr(auth.requireAuth), listLeads);
+```
+
+In the page: `<ApiTokensCard api={mcpClient()} />` in settings, and `<ConnectApp api={mcpClient()} loginHref="/login?next=…" />`
+at `/connect` (both from `@mn/blocks/mcp`). Then claude.ai → Settings → Connectors → Add custom connector with
+`https://<site>/mcp`, or `claude mcp add --transport http my-app https://<site>/mcp --header "Authorization: Bearer mk_…"`.
+`npm run example` serves `whoami` and `echo` on http://localhost:3009/mcp. Why: [docs/decisions/mcp.md](docs/decisions/mcp.md).
+
 ## Board
 
 ```bash
